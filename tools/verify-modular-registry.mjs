@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 
 const root = process.cwd();
 const catalogPath = path.join(root, "assets", "modular", "catalog.json");
@@ -133,6 +134,16 @@ function assertAttachmentRig(rig, label) {
 const catalog = readJson(catalogPath);
 const registry = readJson(registryPath);
 if (!catalog || !registry) process.exit(1);
+
+// Comparer tous les champs, y compris les rigs directionnels, sans dépendre
+// de la version de zlib qui a produit le fichier.
+const rebuildCache = "Relancer node tools/build-registry-cache.mjs";
+try {
+  const compact = gunzipSync(fs.readFileSync(`${registryPath}.gz`)).toString("utf8");
+  assert(compact === JSON.stringify(registry), `registry.json.gz obsolète. ${rebuildCache}`);
+} catch (error) {
+  errors.push(`registry.json.gz illisible (${error.message}). ${rebuildCache}`);
+}
 
 const expectedCounts = {
   characters: 106,

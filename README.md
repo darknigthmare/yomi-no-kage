@@ -8,8 +8,10 @@ Le dépôt contient désormais une campagne jouable de bout en bout sur le plan
 des données et de la progression. Ce n’est cependant pas encore une version
 commerciale terminée : la durée réelle, la qualité visuelle exhaustive, les
 performances et l’équilibrage doivent encore être validés par des playtests.
-La liste mesurable de ce qu’il reste à produire se trouve dans
-[`GAME_DESIGN_ROADMAP.md`](GAME_DESIGN_ROADMAP.md).
+Le [bilan de complétion](docs/COMPLETION.md) distingue le parcours testé, les
+dessins disponibles et les vérifications encore nécessaires pour la
+[version 1.0](GAME_DESIGN_ROADMAP.md). La commande `node tools/audit-completion.mjs`
+recalcule les compteurs par acte. [Voir les sept actes en 2D et en FPS](docs/parcours-2d-fps.jpg).
 
 ## État actuel
 
@@ -23,10 +25,14 @@ La liste mesurable de ce qu’il reste à produire se trouve dans
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | Props placés | 552 |
-| Plateformes | 154 |
+| Plateformes | 246 |
+| Parcours facultatifs en hauteur | 7 vers des fragments, 5 vers des sauvetages |
+| Fragments du Yomi | 21, trois par acte |
 | Placements ennemis | 152 |
 | Missions FPS de campagne | 7, une par acte |
 | Missions FPS historiques conservées | 5 |
+| Sauvetages FPS | 5 missions, 10 lanternes |
+| Coffres cachés en FPS | 7 |
 | Boss liés aux objectifs | 9 |
 
 La route principale traverse :
@@ -63,15 +69,55 @@ masqués dans une nouvelle chronique.
 - commandes tactiles, zone de glisse pour regarder en FPS et réduction des
   mouvements.
 
-La sauvegarde utilise le schéma `2`. Une zone déjà nettoyée ne doit pas
-repeupler ses ennemis après `Continuer`, et les récompenses d’objectif sont
-idempotentes.
+Le refuge (`C`) affiche un pourcentage par acte, la route principale sur 35 étapes
+(28 zones et sept sceaux) et la chronique complète sur 100. La chronique ajoute
+28 foyers, 21 fragments, sept caches FPS, cinq intérieurs annexes et quatre contrats.
+Les objectifs comptent dans leur zone. Les sauvetages et l’équipement ont
+leurs propres compteurs. Une chronique à 100 % garde ses 100 points.
+Après la victoire, « Exploration libre » permet de finir les collectes et les
+contrats en conservant la fin. Les pauses, le refuge et le dōjō suspendent le chronomètre.
+Le bouton « Arsenal · Dōjō » indique les récompenses en attente. Ouvrir le
+dōjō les attribue, même en quittant sans changer d’équipement.
+
+La sauvegarde conserve le schéma `2`. Elle mémorise les emplacements vaincus
+en 2D et en FPS. Si le stockage local refuse l’écriture, la partie continue en
+mémoire avec un avertissement. Quitter la page avant la reprise des écritures
+peut alors faire perdre des progrès.
+
+## Exploration
+
+Dans chaque acte, un chemin en hauteur mène à l’un des trois fragments et rejoint
+la rue. Les sauts se font sans sprint. Le plan en bas de l’écran montre les appuis
+et la prochaine cible. Les chevrons des portes distinguent l’aller du retour.
+La caméra anticipe les changements de direction. Le relief des paysages combine
+quatre plans de parallaxe. Dans huit zones, un panorama peint défile derrière
+une architecture et des nappes de brume mobiles. La réduction des mouvements
+fige les fonds et coupe les particules atmosphériques.
+
+Ouvrir le refuge avec `C` puis le **Chemin des foyers** pour retourner dans une
+zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs et
+purifié les éventuels sceaux de ces zones. Le menu signale les fragments, les caches et
+les sauvetages restants. Le voyage est gratuit et se fait hors combat, en 2D.
 
 ## FPS et matériaux
 
-Les sept missions obligatoires utilisent une mission dédiée par acte. Les cinq
-missions historiques restent disponibles pour compatibilité et contenu
-secondaire, soit douze missions FPS référencées au total.
+Les **17 intérieurs FPS** comprennent sept missions de campagne, cinq
+missions historiques et [cinq sauvetages](docs/sauvetages.jpg). Chaque acte
+propose maintenant au moins un intérieur facultatif.
+
+Dans les actes I, II, III, VI et VII, monte sur les deux passerelles qui mènent
+au portique éclairé et presse `E`. Récupère les deux lanternes signalées en
+rose sur le plan, dans l’ordre de ton choix. À l’autel doré, `E` libère les
+esprits, même si des gardes ont survécu. Le repli par `V` ou l’interaction au
+point de départ conservent les lanternes. Le journal du refuge indique où
+chercher les entrées et garde le récit de chaque sauvetage.
+
+Chaque mission principale comprend une boucle et un coffre facultatif.
+Le journal des fragments donne des indices. Le plan garde la trace de la
+progression dans la mission et du coffre aperçu. Le récupérer rapporte une
+cendre du Yomi, 250 points et jusqu’à 12 PV, une seule fois. À l’autel,
+`E` indique en rouge la dernière position des infectés encore présents.
+Une fois le lieu purifié, on peut y revenir et ressortir avec `V`.
 
 Les sols, murs, portes et autels utilisent des matériaux sémantiques. Le Japon
 contemporain et Neo-Edo possèdent leurs propres atlas OpenAI, sans mélange
@@ -92,16 +138,23 @@ certaines orientations : elles ne sont plus fusionnées, mais devront être
 remplacées par de vraies vues dessinées pour la version 1.0. L’inspection
 anatomique de tous les sockets d’armes reste également à terminer.
 
-La première vague haute fidélité couvre sept ennemis fréquents. Pour chacun,
-six vues (`front`, les quatre trois-quarts et `back`) possèdent un atlas OpenAI
-distinct réellement dessiné, sans miroir, fusion, projection ni interpolation.
-Les profils `left/right` historiques restent deux banques séparées ; ils sont
-recalibrés phase par phase depuis une archive pristine versionnée et vérifiée,
-mais ne sont pas comptés
-comme des vues nouvellement dessinées. Le dépôt contient donc 42 atlas authored
-prêts sur les 630 requis pour convertir les 105 ennemis, avec 588 atlas encore
-à produire. La file reproductible et les prompts se trouvent dans
-`assets/modular/manifests/directional-authoring-prompts.json`.
+Dans la campagne, les **30 personnages des sept missions** ont chacun un
+atlas ImageGen pour la face, le dos et les quatre diagonales. Cela représente
+**180/180 vues dessinées** et 5 400 poses, hors profils historiques.
+Les cinq annexes utilisent 24 personnages, dont 12 également présents en
+campagne. Les [sauvetages](docs/bestiaire-sauvetages.jpg) en utilisent 25,
+dont 18 inédits en FPS. Les **60 personnages distincts** des 17 intérieurs
+ont leurs **360/360 vues**. La couverture du bestiaire entier atteint
+**360/630 (57,14 %)**.
+Les profils gauche et droit des sept premiers ennemis ont été recalibrés
+à partir de leurs originaux archivés. Pour les autres, le moteur ajuste la
+taille d’affichage à chaque pose en gardant les pieds au sol.
+
+[L’artbook](assets.html) donne les pourcentages des actes, des intérieurs
+annexes, des sauvetages et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
+une même pose sous tous les angles. Le [bilan détaillé](docs/COMPLETION.md)
+explique le calcul et présente les planches de contrôle. Les consignes de
+dessin sont dans `assets/modular/manifests/directional-authoring-prompts.json`.
 
 ## Pack visuel modulaire
 
@@ -116,8 +169,7 @@ Les manifests sources déclarent :
 - 6 personnages historiques conservés ;
 - 5 planches 2D par personnage (`idle`, `move`, `attack`, `hurt`, `death`) ;
 - 6 frames par planche ;
-- 61 sprites d’armes disponibles dans les manifests, dont 53 intégrés à
-  l’arsenal jouable ;
+- 61 sprites d’équipement au catalogue et 53 entrées dans l’arsenal jouable.
 - 7 identités environnementales ;
 - des bâtiments, murs, tours, foyers, plateformes et objets de premier plan
   indépendants.
@@ -131,14 +183,19 @@ d’armes.
 Les assets originaux générés avec OpenAI ImageGen conservent leurs sources et
 leur provenance dans les manifests. Les exports runtime se trouvent dans
 `assets/modular/`, tandis que `registry.json` alimente le moteur et
-`catalog.json` l’artbook interactif.
+`catalog.json` l’artbook interactif. Le navigateur local charge d’abord
+`registry.json.gz` quand la décompression est disponible. Le catalogue régénère
+ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
 résout les assets lourds depuis le tag GitHub immuable
 `authored-fps-v1`. Le moteur et l’interface restent ainsi sous la limite
 du plan Hobby, tandis que les planches servies correspondent exactement au
-commit de publication. Les frames PNG unitaires ne sont pas versionnées :
-elles se régénèrent depuis les planches complètes avec le pipeline.
+commit de publication. Les nouveaux atlas locaux ne figurent pas dans ce tag.
+Les quatre panoramas de `assets/scenery/` sont servis avec le moteur. Leurs
+empreintes et leurs descriptions figurent dans `assets/scenery/manifest.json`.
+Pour reconstituer les images unitaires avant les validations Python, lancer
+`python3 tools/materialize-frame-cache.py` avec Pillow installé.
 
 ## Lancer le jeu
 
@@ -164,11 +221,16 @@ L’artbook interactif est disponible sur
 - `H` : esquive ;
 - `K`, `3` ou clic droit : projectile ;
 - `1` / `2` / `Q` : sélectionner ou permuter les armes ;
-- `I` : ouvrir le dōjō et l’interface de campagne ;
+- `I` ouvre le dōjō.
+- `C` ouvre le refuge, le journal et le bilan de progression.
 - `E` : interagir, entrer, activer une cible ou sceller un autel ;
 - `V` : raccourci de seuil près d’une entrée ;
 - `Échap` ou `P` : pause ;
 - `M` : couper ou réactiver le son.
+
+Les options permettent de réaffecter 21 commandes clavier et 16 boutons de
+manette standard. Les axes sont fixes. Le mixage sépare musique, bruitages
+et ambiance. Chaque acte a son thème et son ambiance.
 
 ## Vérification locale
 
@@ -178,6 +240,11 @@ Les contrôles principaux sont :
 node --check game.js
 node --check level-data.js
 node --check save.js
+node tools/audit-completion.mjs --json
+node campaign-playthrough-smoke-test.js
+node dojo-rewards-smoke-test.js
+node audio-campaign-smoke-test.js
+node bitmap-cache-smoke-test.js
 node asset-runtime-smoke-test.js
 node campaign-runtime-smoke-test.js
 node campaign-fps-smoke-test.js
@@ -190,7 +257,7 @@ node coherence-smoke-test.js
 node visual-data-smoke-test.js
 py tools/validate-fps-player.py
 py tools/validate-fps-enemies.py
-py tools/validate-fps-authored-directions.py
+node tools/audit-completion.mjs --validate-mission-art
 py tools/harmonize-fps-lateral-scale.py --check --categories regular special --ids r05-kome-porter r06-yama-woodcutter s01-kusa-shinobi s02-doku-kunoichi s05-raimei-yamabushi s13-kegare-sumotori s19-wana-trapper
 py tools/validate-2d-spatial.py
 node tools/validate-modular-pack.mjs
@@ -199,7 +266,11 @@ node tools/build-directional-authoring-prompts.mjs --check
 py tools/sprite_pipeline.py validate --root assets/modular
 ```
 
-Un test automatisé valide un contrat de données ; il ne remplace pas un
+Sans filtre, `python3 tools/validate-fps-authored-directions.py` reste en échec
+tant que des projections subsistent. Le [bilan](docs/COMPLETION.md) détaille
+ce contrôle et les tests Chromium.
+
+Un test automatisé valide un contrat de données. Il ne remplace pas un
 playthrough naturel, une inspection frame par frame, un test sur téléphone
 réel, une écoute humaine ou un profilage de performance.
 

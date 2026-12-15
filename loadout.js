@@ -55,6 +55,8 @@
   let selectedSlot = "primary";
   let selectedCategory = "all";
   let selectedWeaponId = pendingLoadout.primary;
+  let rewards = new Map();
+  let newlyUnlocked = new Set();
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -84,6 +86,28 @@
 
   function isUnlocked(weaponId) {
     return profile.unlocks.weapons.includes(String(weaponId || ""));
+  }
+
+  function collectRewards() {
+    rewards = new Map(arsenal.dojoRewards(profile).map((reward) => [reward.id, reward]));
+    newlyUnlocked = new Set();
+    for (const { id, earned } of rewards.values()) {
+      if (earned && !isUnlocked(id)) newlyUnlocked.add(id);
+    }
+    if (newlyUnlocked.size) {
+      // Les droits gagnés restent acquis même si l’on annule la configuration.
+      profile.unlocks.weapons.push(...newlyUnlocked);
+      profile = save.save(profile);
+    }
+  }
+
+  function unlockCondition(entry) {
+    return rewards.get(entry.id)?.label || entry.unlock.label;
+  }
+
+  function previewUrl(entry) {
+    const path = entry.sprites.preview;
+    return global.KageAssets?.resolve(path) || path;
   }
 
   function setStatus(message, tone = "neutral") {
@@ -151,6 +175,17 @@
     }
     dom.weapons.innerHTML = entries.map((entry) => {
       const unlocked = isUnlocked(entry.id);
+      const reward = rewards.get(entry.id);
+      const recent = newlyUnlocked.has(entry.id);
+      let caption = categoryById(entry.category).label;
+      let description = entry.name;
+      if (!unlocked) {
+        if (reward) caption = `ACTE ${reward.actOrder}`;
+        description += `, verrouillée, ${unlockCondition(entry)}`;
+      } else if (recent) {
+        caption = "NOUVEAUTÉ";
+        description += ", nouveauté";
+      }
       const equipped = pendingLoadout[selectedSlot] === entry.id;
       const selected = selectedWeaponId === entry.id;
       return `
@@ -159,16 +194,16 @@
           type="button"
           data-loadout-weapon="${escapeHtml(entry.id)}"
           aria-pressed="${equipped}"
-          aria-label="${escapeHtml(entry.name)}${unlocked ? "" : ", verrouillée"}"
+          aria-label="${escapeHtml(description)}"
         >
           <span class="dojo-card-visual">
-            <img src="${escapeHtml(entry.sprites.preview)}" alt="" loading="lazy" />
+            <img src="${escapeHtml(previewUrl(entry))}" alt="" loading="lazy" />
             <i aria-hidden="true">${unlocked ? "" : "封"}</i>
           </span>
           <span class="dojo-card-copy">
             <small>${escapeHtml(entry.rarityLabel)}</small>
             <b>${escapeHtml(entry.name)}</b>
-            <em>${escapeHtml(categoryById(entry.category).label)}</em>
+            <em>${escapeHtml(caption)}</em>
           </span>
         </button>
       `;
@@ -199,7 +234,7 @@
 
     if (dom.preview) {
       dom.preview.hidden = false;
-      dom.preview.src = entry.sprites.preview;
+      dom.preview.src = previewUrl(entry);
       dom.preview.alt = entry.name;
       dom.preview.onerror = () => {
         dom.preview.hidden = true;
@@ -221,7 +256,7 @@
     if (dom.passiveName) dom.passiveName.textContent = entry.passive.name;
     if (dom.passiveDescription) dom.passiveDescription.textContent = entry.passive.description;
     if (dom.unlock) {
-      dom.unlock.textContent = unlocked ? "ARME DÉBLOQUÉE" : entry.unlock.label;
+      dom.unlock.textContent = unlocked ? "ARME DÉBLOQUÉE" : unlockCondition(entry);
       dom.unlock.dataset.unlocked = String(unlocked);
     }
     if (dom.stats) {
@@ -263,6 +298,7 @@
   function open(currentLoadout, options = {}) {
     if (active) return false;
     profile = save.load();
+    collectRewards();
     pendingLoadout = normalizePending(currentLoadout);
     previousBodyState = document.body.dataset.state || "briefing";
     sourceContext = String(
@@ -285,7 +321,12 @@
     document.body.classList.add("dojo-open");
     screen.classList.add("active");
     screen.setAttribute("aria-hidden", "false");
-    setStatus("Choisissez un emplacement, puis une arme. La configuration n’est appliquée qu’après validation.");
+    if (newlyUnlocked.size) {
+      const count = newlyUnlocked.size;
+      setStatus(`${count} ${count === 1 ? "nouvelle arme débloquée" : "nouvelles armes débloquées"} au dōjō.`, "success");
+    } else {
+      setStatus("Choisissez un emplacement, puis une arme. La configuration n’est appliquée qu’après validation.");
+    }
     render();
     requestAnimationFrame(() => {
       dom.slots?.querySelector(`[data-loadout-slot="${selectedSlot}"]`)?.focus({ preventScroll: true });
@@ -386,7 +427,7 @@
       pendingLoadout[selectedSlot] = entry.id;
       setStatus(`${entry.name} préparée comme ${slotById(selectedSlot).shortLabel.toLowerCase()}.`, "success");
     } else {
-      setStatus(`VERROUILLÉE — ${entry.unlock.label}`, "locked");
+      setStatus(`VERROUILLÉE — ${unlockCondition(entry)}`, "locked");
     }
     render();
     return true;
@@ -406,7 +447,7 @@
     if (dom.hudWeapon) dom.hudWeapon.dataset.weapon = entry.id;
     if (dom.hudWeaponIcon) {
       dom.hudWeaponIcon.hidden = false;
-      dom.hudWeaponIcon.src = entry.sprites.preview;
+      dom.hudWeaponIcon.src = previewUrl(entry);
       dom.hudWeaponIcon.alt = "";
       dom.hudWeaponIcon.onerror = () => { dom.hudWeaponIcon.hidden = true; };
     }

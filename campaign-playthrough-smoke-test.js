@@ -1,0 +1,585 @@
+"use strict";
+
+// Trois chroniques sans saut de zone ni appel de validation d'objectif.
+// Test technique, pas un playtest d'équilibrage. Les commandes de debug
+// positionnent Akio, rapprochent les adversaires à 1 PV et accélèrent le
+// temps. Les coups, objectifs, récompenses, autels et transitions restent
+// ceux du jeu. Aucun clearSide, clearFps, setSideArea ou campaignEvaluate.
+const assert = require("node:assert/strict");
+const registry = require("./assets/modular/registry.json");
+const storage = new Map();
+let quotaExceeded = false;
+let nextFrame;
+global.window = global;
+global.localStorage = {
+  getItem: key => storage.get(key) ?? null,
+  setItem(key, payload) {
+    if (quotaExceeded) throw new Error("QuotaExceededError");
+    storage.set(key, payload);
+  },
+  removeItem: key => storage.delete(key),
+};
+const gradient = { addColorStop() {} };
+const context = new Proxy({
+  createLinearGradient: () => gradient,
+  createRadialGradient: () => gradient,
+  measureText: () => ({ width: 64 }),
+}, { get: (target, key) => target[key] ?? (() => {}) });
+class Element {
+  style = {};
+  dataset = {};
+  classList = {
+    add() {}, remove() {}, toggle() {}, contains() { return false; },
+  };
+  addEventListener() {}
+  setAttribute() {}
+  focus() {}
+  getContext() { return context; }
+}
+const elements = new Map();
+global.document = {
+  body: new Element(),
+  getElementById(id) {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  },
+  querySelectorAll: () => [],
+  addEventListener() {},
+  exitPointerLock() {},
+};
+const listeners = {};
+global.addEventListener = (event, callback) => { listeners[event] = callback; };
+global.requestAnimationFrame = callback => { nextFrame = callback; return 1; };
+global.cancelAnimationFrame = () => {};
+global.matchMedia = () => ({ matches: false });
+global.fetch = async url => ({
+  ok: String(url).startsWith("assets/modular/registry.json"),
+  json: async () => registry,
+});
+require("./level-data.js");
+require("./arsenal.js");
+require("./save.js");
+require("./game.js");
+
+const { KageGame: game, KageSave: save, KageLevels: levels } = global;
+const { debug, getState } = game;
+const { linearRoute, legacyShortcutPortalIds } = levels.campaignRuntime;
+const snapshot = debug.areaSnapshot;
+const portal = id => snapshot().portals.find(entry => entry.id === id);
+let walkRoute = false;
+const rewards = () => {
+  const { progress, currencies, hub, mastery } = save.load();
+  return { kills: progress.kills, score: progress.score, currencies, hub, mastery };
+};
+
+function settle() {
+  for (let i = 0; i < 5; i++) debug.step(0.2);
+}
+
+// La première chronique parcourt aussi le terrain 2D au clavier, y compris
+// les retours en arrière. Elle détecte une porte placée hors d'atteinte.
+function walkTo(x, radius = 12) {
+  const distance = () => x - (getState().player2d.x + getState().player2d.w / 2);
+  const key = distance() < 0 ? "a" : "d";
+  debug.setPlayerCombat({ invulnerable: 60 });
+  listeners.keydown({ key });
+  for (let i = 0; i < 220 && Math.abs(distance()) > radius; i++) debug.step(0.2);
+  listeners.keyup({ key });
+  assert.ok(Math.abs(distance()) <= radius, `${getState().sideAreaId} : cible ${x} inaccessible`);
+}
+
+function interact(id) {
+  assert.ok(debug.gameplayPortalIds().includes(id), id);
+  if (walkRoute) walkTo(portal(id).x);
+  else debug.warpToPortal(id);
+  assert.equal(getState().nearbyPortal, id, id);
+  game.interact();
+}
+
+function knockOut(index, fps) {
+  const before = getState();
+  debug.setPlayerCombat({ invulnerable: 5, attackCooldown: 0, stamina: 100 });
+  if (fps) {
+    const { x, y, angle } = before.playerFps;
+    debug.setFpsEnemy(index, {
+      x: x + 0.15 * Math.cos(angle), y: y + 0.15 * Math.sin(angle), hp: 1,
+    });
+  } else {
+    const { x, y, w, h } = before.player2d;
+    const target = snapshot().enemies[index];
+    debug.setSideEnemy(index, {
+      x: x + w / 2 - target.w / 2 - 10, y: y + h - target.h, hp: 1,
+    });
+    // Le test place aussi Akio face au centre des géants.
+    debug.setPlayer2d({ facing: -1 });
+  }
+  assert.ok(game.attack());
+  debug.step(0.2);
+  debug.step(0.1);
+  assert.ok(getState().kills > before.kills, before.sideAreaId + " / " + index);
+}
+
+async function resume() {
+  const before = rewards();
+  const area = getState().sideAreaId;
+  await game.continue();
+  assert.equal(getState().sideAreaId, area);
+  assert.equal(getState().kills, before.kills);
+  assert.equal(getState().mode, "side");
+  assert.deepEqual(rewards(), before, area + " : récompense dupliquée à la reprise");
+}
+
+async function dieAndResume() {
+  const { areaId, spawnId } = save.getProgress();
+  debug.setPlayerCombat({ invulnerable: 0 });
+  assert.ok(debug.damagePlayer(999));
+  const now = performance.now();
+  for (let i = 1; i <= 90 && getState().status === "dying"; i++) {
+    nextFrame(now + i * 33);
+  }
+  assert.equal(getState().status, "ended");
+  assert.ok(save.hasContinue());
+  await resume();
+  assert.equal(getState().player2d.x, levels.areas[areaId].spawns[spawnId].x);
+}
+
+// Recherche en largeur sur la grille réellement chargée. On suit le chemin
+// trouvé avec les commandes du joueur pour éprouver aussi les collisions.
+function walkFps(destination = "altar") {
+  const mission = debug.fpsMissionSnapshot();
+  const { walkable, id } = mission;
+  const target = typeof destination === "number" ? mission.lanterns[destination] : mission[destination];
+  const { x, y, angle } = getState().playerFps;
+  const forward = [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))];
+  const [dx, dy] = forward;
+  const directions = { w: forward, s: [-dx, -dy], a: [dy, -dx], d: [-dy, dx] };
+  // Les sauvetages restent praticables sans élimination. Réserver les
+  // cellules des gardes immobiles pour tester les itinéraires d’évitement.
+  if (mission.rescue && !getState().fpsPurified) {
+    for (const [ex, ey] of levels.rescueFpsMissions.find(m => m.id === id).enemies) {
+      walkable[Math.floor(ey)][Math.floor(ex)] = false;
+    }
+  }
+  const queue = [[Math.floor(x), Math.floor(y), ""]];
+  walkable[queue[0][1]][queue[0][0]] = false;
+  for (const [column, row, path] of queue) {
+    if (column === Math.floor(target.x) && row === Math.floor(target.y)) {
+      for (const key of path) {
+        listeners.keydown({ key });
+        // Une cellule à 2,25 unités/s, en deux pas de moins de 250 ms.
+        debug.step(0.5 / 2.25);
+        debug.step(0.5 / 2.25);
+        listeners.keyup({ key });
+      }
+      const player = getState().playerFps;
+      assert.ok(Math.hypot(player.x - target.x, player.y - target.y) <= (destination === "altar" ? 1.35 : 0.62), id);
+      return;
+    }
+    for (const [key, [mx, my]] of Object.entries(directions)) {
+      if (!walkable[row + my]?.[column + mx]) continue;
+      walkable[row + my][column + mx] = false;
+      queue.push([column + mx, row + my, path + key]);
+    }
+  }
+  assert.fail(id + " : aucun chemin vers " + destination);
+}
+
+async function purify(portalId, explore = false) {
+  interact(portalId);
+  assert.equal(getState().mode, "fps");
+  settle();
+  const count = getState().fpsRemaining;
+  assert.ok(count > 1);
+  knockOut(0, true);
+  await resume();
+  interact(portalId);
+  assert.equal(getState().fpsRemaining, count - 1);
+  settle();
+  for (let i = 1; i < count; i++) knockOut(i, true);
+  if (explore) {
+    const { detour } = debug.fpsMissionSnapshot();
+    assert.equal(detour.found, false);
+    const before = rewards();
+    walkFps("detour");
+    assert.ok(save.getProgress().takenPickupIds.includes(detour.id));
+    assert.equal(rewards().currencies.yomiAsh, before.currencies.yomiAsh + 1);
+    assert.equal(rewards().score, before.score + 250);
+  }
+  walkFps();
+  game.interact();
+  assert.equal(getState().mode, "side");
+  const before = rewards();
+  await resume();
+  interact(portalId);
+  assert.ok(getState().fpsPurified);
+  assert.equal(getState().fpsRemaining, 0);
+  settle();
+  if (explore) {
+    assert.equal(debug.fpsMissionSnapshot().detour.found, true);
+    walkFps("detour");
+    assert.deepEqual(rewards(), before, portalId + " : double récompense pour la cache");
+  }
+  walkFps();
+  game.interact();
+  assert.equal(getState().mode, "side");
+  assert.deepEqual(rewards(), before, portalId + " : autel crédité deux fois");
+  settle();
+  return count;
+}
+
+// Rejouer les intérieurs après le générique détecte aussi les retours vers
+// d'anciens chapitres qui pourraient effacer la victoire ou bloquer la suite.
+async function completeEpilogue() {
+  const overall = () => game.campaignSnapshot().completion.overall;
+  assert.equal(overall().done, 64);
+  for (const id of linearRoute) {
+    const area = levels.areas[id];
+    if (id !== getState().sideAreaId) {
+      assert.ok(game.openCampaign());
+      assert.ok(game.campaignAction("travel", id).ok, id);
+      settle();
+      assert.equal(getState().sideAreaId, id);
+    }
+    for (const item of area.pickups.filter(p => p.kind === "fragment")) {
+      if (save.getProgress().takenPickupIds.includes(item.id)) continue;
+      debug.setPlayer2d({ x: item.x - 7, y: item.y - 7, vx: 0, vy: 0 });
+      debug.step(1 / 60);
+      assert.ok(save.getProgress().takenPickupIds.includes(item.id));
+    }
+    for (const gate of area.portals.filter(p => p.type === "fps" && !p.rescue)) {
+      const before = overall().done;
+      if (gate.campaignMission) {
+        interact(gate.id);
+        settle();
+        assert.equal(getState().fpsRemaining, 0);
+        walkFps("detour");
+        walkFps();
+        game.interact();
+        settle();
+      } else {
+        await purify(gate.id);
+      }
+      assert.equal(overall().done, before + 1, gate.id);
+      assert.equal(save.getProgress().completed, true, gate.id);
+    }
+  }
+  assert.equal(overall().done, 96);
+  assert.ok(game.openCampaign());
+  for (const quest of game.campaignSnapshot().quests) {
+    if (quest.state.status === "available") assert.ok(game.campaignAction("accept-quest", quest.id).ok);
+    assert.ok(game.campaignAction("claim-quest", quest.id).ok, quest.id);
+  }
+  game.closeCampaign();
+  await resume();
+  assert.deepEqual(overall(), { done: 100, total: 100, percent: 100 });
+  const { weapons, pendingRewards } = game.campaignSnapshot().completion;
+  assert.equal(weapons.done + pendingRewards, weapons.total);
+  assert.equal(getState().kills, 252);
+  console.log("Épilogue terminé, 100 étapes sur 100 après reprise");
+  await completeRescues();
+}
+
+async function completeRescues() {
+  const progress = () => game.campaignSnapshot().completion;
+  assert.deepEqual(progress().rescues, { done: 0, total: 5 });
+  assert.deepEqual(progress().lanterns, { done: 0, total: 10 });
+  for (const [index, mission] of levels.rescueFpsMissions.entries()) {
+    const area = levels.areas[mission.sourceAreaId];
+    const gate = area.portals.find(p => p.rescue);
+    assert.ok(game.openCampaign());
+    assert.ok(game.campaignSnapshot().travel.destinations.find(d => d.areaId === area.id).rescue);
+    assert.ok(game.campaignAction("travel", area.id).ok);
+    settle();
+    const enter = () => {
+      interact(gate.id);
+      assert.equal(getState().mode, "fps");
+      assert.equal(debug.fpsMissionSnapshot().id, mission.id);
+      mission.enemies.forEach(([x, y], i) => debug.setFpsEnemy(i, { x, y, hurtTimer: 300 }));
+      settle();
+    };
+    enter();
+    game.interact(); // Repli au point de départ avec la commande tactile.
+    assert.equal(getState().mode, "side");
+    settle();
+    enter();
+    walkFps();
+    game.interact();
+    assert.equal(getState().mode, "fps", "Autel ouvert sans les deux lanternes");
+    const first = index % 2;
+    walkFps(first);
+    assert.equal(progress().lanterns.done, index * 2 + 1);
+    if (index === 0) {
+      await dieAndResume();
+      assert.equal(progress().lanterns.done, 1);
+      assert.equal(progress().rescues.done, 0);
+      assert.match(elements.get("end-completion").textContent, /Sauvetages bonus 0\/5 · Lanternes 1\/10/);
+      enter();
+    }
+    listeners.keydown({ key: "v" });
+    listeners.keyup({ key: "v" });
+    assert.equal(getState().mode, "side");
+    assert.equal(getState().nearbyPortal, gate.id);
+    await resume();
+    enter();
+    assert.equal(debug.fpsMissionSnapshot().lanterns[first].found, true);
+    const before = rewards();
+    walkFps(1 - first);
+    assert.equal(progress().lanterns.done, index * 2 + 2);
+    game.interact();
+    assert.equal(getState().mode, "fps", "Autel activé à distance");
+    walkFps();
+    assert.equal(getState().fpsRemaining, mission.enemies.length);
+    game.interact();
+    assert.equal(getState().mode, "side");
+    assert.equal(rewards().kills, before.kills);
+    assert.equal(rewards().score, before.score + mission.reward.score);
+    for (const [id, value] of Object.entries(mission.reward.currencies)) {
+      assert.equal(rewards().currencies[id], before.currencies[id] + value);
+    }
+    const after = rewards();
+    await resume();
+    assert.equal(progress().rescues.done, index + 1);
+    assert.equal(progress().overall.percent, 100);
+    assert.ok(save.getProgress().completed);
+    enter();
+    assert.equal(getState().fpsRemaining, 0);
+    walkFps();
+    game.interact();
+    settle();
+    assert.deepEqual(rewards(), after);
+  }
+  console.log("5 sauvetages, 10 lanternes, chronique conservée à 100 %");
+}
+
+async function traverse(run) {
+  walkRoute = run === 1;
+  game.newGame();
+  await game.start();
+  assert.equal(save.load().settings.reducedMotion, true);
+  assert.equal(getState().campaignCompatibilityMode, false);
+  assert.equal(getState().kills, 0);
+  assert.equal(getState().campaignSeals, 0);
+  const start = game.campaignSnapshot();
+  assert.deepEqual(start.completion.story, { done: 0, total: 35, percent: 0 });
+  assert.deepEqual(start.completion.overall, { done: 0, total: 100, percent: 0 });
+  assert.deepEqual(start.completion.weapons, { done: 3, total: 53 });
+  assert.deepEqual(start.completion.rescues, { done: 0, total: 5 });
+  assert.deepEqual(start.completion.lanterns, { done: 0, total: 10 });
+  assert.equal(start.completion.elapsed, 0);
+  assert.deepEqual(start.travel.destinations, []);
+  assert.ok(game.openCampaign());
+  assert.equal(game.campaignAction("travel", linearRoute.at(-1)).ok, false);
+  game.closeCampaign();
+  game.pause();
+  nextFrame(performance.now() + 120000);
+  assert.equal(game.campaignSnapshot().completion.elapsed, 0);
+  game.pause();
+  debug.step(0.2);
+  assert.equal(game.campaignSnapshot().completion.elapsed, 0.2);
+  if (run === 3) {
+    for (const quest of start.quests.filter(q => q.state.status === "available")) {
+      assert.ok(game.campaignAction("accept-quest", quest.id).ok);
+    }
+  }
+  assert.equal(start.completion.fragments.done, 0);
+  let kills = 0;
+  let seals = 0;
+  for (const [index, areaId] of linearRoute.entries()) {
+    const area = levels.areas[areaId];
+    const exit = area.objectivePortalId;
+    const checkpoint = area.checkpoints[0];
+    assert.equal(getState().sideAreaId, areaId);
+    assert.equal(snapshot().aliveEnemyIds.length, area.enemies.length, areaId);
+    assert.ok(debug.gameplayPortalIds().every(id => !legacyShortcutPortalIds.includes(id)));
+    assert.ok(portal(exit).locked, exit);
+    if (!walkRoute) {
+      interact(exit);
+      assert.equal(getState().pendingTravel, null);
+      assert.equal(getState().portalConfirmation, null);
+    }
+    if (index === 0) await dieAndResume();
+    if (walkRoute) walkTo(checkpoint.x);
+    else debug.setPlayer2d({ x: checkpoint.x - getState().player2d.w / 2, y: 273, vx: 0, vy: 0 });
+    debug.step(1 / 60);
+    assert.ok(getState().consumedCheckpoints.includes(checkpoint.id), checkpoint.id);
+    if (index === 0) await dieAndResume();
+    const fps = area.portals.find(p => p.type === "fps" && !p.rescue && (p.campaignMission || run === 3));
+    if (fps && run === 2) {
+      kills += await purify(fps.id);
+      assert.ok(portal(exit).locked);
+    }
+    const enemies = area.enemies.map((_, i) => i);
+    if (run === 2) enemies.reverse();
+    for (const i of enemies) {
+      if (snapshot().enemies[i].dead) continue;
+      knockOut(i, false);
+      if (i === enemies[0]) {
+        const alive = snapshot().aliveEnemyIds;
+        await resume();
+        assert.deepEqual(snapshot().aliveEnemyIds, alive, areaId);
+      }
+    }
+    kills += enemies.length;
+    if (run === 3) {
+      const fragment = area.pickups.find((p) => p.kind === "fragment");
+      if (fragment) {
+        const surface = area.platforms.find(p => p.id === fragment.platformId);
+        assert.equal(fragment.y, surface.y - 20);
+        debug.setPlayer2d({ x: fragment.x - 7, y: surface.y - 27, vx: 0, vy: 0 });
+        debug.step(1 / 60);
+        assert.ok(save.getProgress().takenPickupIds.includes(fragment.id), areaId);
+        await resume();
+        assert.ok(!snapshot().remainingPickupIds.includes(fragment.id));
+      }
+    }
+    for (const target of area.objectiveTargets || []) interact(target.portalId);
+    assert.ok(snapshot().objective.completed, areaId);
+    assert.ok(save.load().campaign.completedZoneIds.includes(area.campaignZoneId), areaId);
+    if (fps && run !== 2) {
+      if (fps.campaignMission) assert.ok(portal(exit).locked);
+      if (fps.campaignMission) assert.equal(game.campaignSnapshot().travel.available, false);
+      kills += await purify(fps.id, run === 3 && fps.campaignMission);
+    }
+    if (area.requiredFpsMissionId) seals++;
+    await resume();
+    assert.equal(getState().campaignSeals, seals);
+    const { completion } = game.campaignSnapshot();
+    assert.equal(completion.story.done, index + 1 + seals);
+    assert.equal(completion.zones.done, index + 1);
+    assert.equal(completion.objectives.done, index + 1);
+    assert.equal(completion.seals.done, seals);
+    assert.equal(completion.story.percent, Math.floor(100 * (index + 1 + seals) / 35));
+    if (run === 3 && index === linearRoute.length - 1) {
+      const travel = game.campaignSnapshot().travel;
+      assert.deepEqual(travel.destinations.map(d => d.areaId), linearRoute);
+      assert.ok(travel.destinations.every(d => !d.fragment && !d.cache));
+      const { score, currencies } = rewards();
+      debug.warpToPortal(fps.id);
+      assert.equal(getState().nearbyPortal, fps.id);
+      for (const target of [linearRoute[0], areaId]) {
+        assert.ok(game.openCampaign());
+        assert.ok(game.campaignAction("travel", target).ok);
+        game.interact();
+        assert.equal(getState().mode, "side", "ignorer le seuil FPS pendant le voyage");
+        assert.equal(getState().pendingTravel.areaId, target);
+        settle();
+        assert.equal(getState().sideAreaId, target);
+        assert.equal(save.getProgress().checkpoint, levels.areas[target].checkpoints[0].id);
+        await resume();
+        assert.equal(getState().sideAreaId, target);
+        assert.equal(rewards().score, score);
+        assert.deepEqual(rewards().currencies, currencies);
+        assert.equal(game.campaignSnapshot().completion.story.done, 35);
+      }
+      for (const quest of game.campaignSnapshot().quests) {
+        assert.equal(quest.state.status, "ready", quest.id);
+        assert.ok(game.campaignAction("claim-quest", quest.id).ok);
+        assert.equal(game.campaignAction("claim-quest", quest.id).ok, false);
+      }
+    }
+    assert.equal(getState().kills, kills);
+    assert.deepEqual(snapshot().aliveEnemyIds, []);
+    if (index === 1 || (run === 2 && index > 0)) {
+      const previous = levels.areas[linearRoute[index - 1]];
+      const forward = previous.portals.find(p => p.id === previous.objectivePortalId);
+      const back = area.portals.find(p => p.linkId === forward.linkId && p.bidirectional);
+      assert.equal(back.destination.areaId, previous.id);
+      if (forward.type !== "warp") assert.equal(back.visual, forward.visual);
+      for (const [gate, destination] of [[back, previous.id], [forward, areaId]]) {
+        assert.equal(portal(gate.id).locked, false, gate.id);
+        interact(gate.id);
+        if (gate.requiresConfirmation) {
+          assert.ok(getState().portalConfirmation, gate.id);
+          game.interact();
+        }
+        settle();
+        assert.equal(getState().sideAreaId, destination, gate.id);
+        assert.deepEqual(snapshot().aliveEnemyIds, []);
+      }
+      assert.equal(game.campaignSnapshot().completion.story.done, index + 1 + seals);
+    }
+    assert.equal(portal(exit).locked, false, exit);
+    interact(exit);
+    if (area.portals.find(p => p.id === exit).requiresConfirmation) {
+      assert.ok(getState().portalConfirmation, exit);
+      assert.equal(getState().status, "playing");
+      game.interact();
+    }
+    settle();
+  }
+  const { campaign, progress } = save.load();
+  assert.equal(campaign.completedObjectiveIds.length, 28);
+  assert.equal(campaign.completedZoneIds.length, 28);
+  assert.equal(campaign.completedActs.length, 7);
+  assert.equal(progress.defeatedEnemyIds.length, kills);
+  assert.equal(progress.consumedCheckpointIds.length, 28);
+  assert.equal(progress.legacySealIds.length, run === 3 ? 2 : 0);
+  assert.equal(getState().campaignSeals, 7);
+  assert.equal(getState().status, "ended");
+  assert.equal(progress.completed, true);
+  assert.equal(save.hasContinue(), true, "la chronique reste accessible après la victoire");
+  assert.equal(elements.get("restart-button").dataset.action, "continue");
+  const { completion } = game.campaignSnapshot();
+  assert.equal(completion.fragments.total, 21);
+  for (let order = 1; order <= 7; order++) {
+    const pages = completion.fragments.entries.filter(p => p.act === order);
+    assert.equal(pages.length, 3);
+    if (run === 3) assert.ok(pages.every(p => p.found));
+  }
+  assert.deepEqual(completion.contracts, { done: run === 3 ? 4 : 0, total: 4 });
+  assert.deepEqual(completion.optional, { done: run === 3 ? 3 : 0, total: 3 });
+  assert.deepEqual(completion.caches, { done: run === 3 ? 7 : 0, total: 7 });
+  assert.equal(Object.keys(progress.timeByAct).length, 7);
+  assert.ok(completion.route.every(act => act.time.side > 0 && act.time.fps > 0));
+  const measured = completion.route.reduce((sum, act) => sum + act.time.side + act.time.fps, 0);
+  assert.ok(Math.abs(measured - completion.elapsed) < 0.001);
+  assert.deepEqual(progress.timeByAct, Object.fromEntries(completion.route.map(act => [act.id, act.time])));
+  assert.ok(completion.route.every(act => act.zones.done === act.zones.total && act.seals.done === 1));
+  assert.match(elements.get("end-completion").textContent, /Route 100 %/);
+  if (run === 3) {
+    assert.deepEqual(completion.overall, { done: 100, total: 100, percent: 100 });
+    assert.ok(completion.route.every(a => a.completion.percent === 100));
+    const summary = elements.get("end-completion").textContent;
+    assert.match(summary, /Contrats 4\/4 · Fragments 21\/21/);
+    assert.match(summary, /Intérieurs secrets 3\/3 · Arsenal \d+\/53/);
+  }
+  await resume();
+  assert.deepEqual(game.campaignSnapshot().completion.overall, completion.overall);
+  assert.ok(game.openCampaign());
+  assert.ok(game.campaignAction("travel", linearRoute[0]).ok);
+  settle();
+  assert.equal(getState().sideAreaId, linearRoute[0]);
+  assert.equal(save.getProgress().completed, true);
+  assert.deepEqual(snapshot().aliveEnemyIds, []);
+  if (run === 2) {
+    const page = levels.areas[linearRoute[0]].pickups.find(p => p.kind === "fragment");
+    assert.ok(!save.getProgress().takenPickupIds.includes(page.id));
+    debug.setPlayer2d({ x: page.x - 7, y: page.y - 7, vx: 0, vy: 0 });
+    debug.step(1 / 60);
+    assert.equal(game.campaignSnapshot().completion.overall.done, completion.overall.done + 1);
+  }
+  await resume();
+  assert.equal(save.getProgress().completed, true);
+  assert.equal(game.campaignSnapshot().completion.story.percent, 100);
+  assert.equal(game.campaignSnapshot().completion.overall.done, completion.overall.done + Number(run === 2));
+  if (run === 2) await completeEpilogue();
+  console.log({ run, zones: campaign.completedZoneIds.length, seals, kills });
+}
+
+(async () => {
+  save.reset();
+  quotaExceeded = true;
+  save.setProgress({ kills: 9 });
+  save.setProgress({ score: 100 });
+  assert.equal(save.getProgress().kills, 9);
+  assert.ok(save.storageStatus().fallback);
+  quotaExceeded = false;
+  save.setProgress({ started: true });
+  assert.equal(JSON.parse(storage.get(save.key)).progress.kills, 9);
+  assert.ok(save.storageStatus().persistent);
+  storage.set(save.key, JSON.stringify({ schema: 1, progress: { started: true, seals: 2 } }));
+  assert.equal(save.load().campaign.compatibilityMode, true);
+  save.setSetting("reducedMotion", true);
+  for (let run = 1; run <= 3; run++) await traverse(run);
+  console.log("Campaign playthrough smoke test passed.");
+})();

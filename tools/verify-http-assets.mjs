@@ -22,6 +22,10 @@ const refs = new Set([
   "assets-gallery.css",
   "assets/modular/registry.json",
   "assets/modular/catalog.json",
+  "assets/scenery/clinic.png",
+  "assets/scenery/donjon.png",
+  "assets/scenery/station.png",
+  "assets/scenery/archive.png",
   "assets/generated/cinematics/prologue-01-peste.png",
   "assets/generated/cinematics/prologue-02-cloche.png",
   "assets/generated/cinematics/prologue-03-foyers.png",
@@ -29,6 +33,7 @@ const refs = new Set([
   "assets/generated/cinematics/prologue-05-serment.png",
   "assets/generated/cinematics/prologue-06-kurokawa.png",
 ]);
+if (!productionAssets) refs.add("assets/modular/registry.json.gz");
 
 function isRuntimeDeployFile(file) {
   const normalized = String(file || "").replaceAll("\\", "/");
@@ -90,7 +95,7 @@ function head(url) {
 }
 
 function deployedUrl(file) {
-  if (productionAssets && String(file).startsWith("assets/")) {
+  if (productionAssets && String(file).startsWith("assets/") && !file.startsWith("assets/scenery/")) {
     return new URL(String(file), assetRepositoryRoot);
   }
   return new URL(file, baseUrl);

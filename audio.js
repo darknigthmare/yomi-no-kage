@@ -118,6 +118,68 @@
     },
   });
 
+  // Phrases de deux mesures en demi-tons relatifs à la basse de la scène.
+  // Elles restent reconnaissables quand la musique change à l'entrée du FPS.
+  const ACT_THEMES = Object.freeze({
+    1: { // Kai, appels dans la canopée
+      phrase: [0, null, 7, 10, 12, null, 10, null, 7, null, 5, 7, 3, null, null, null],
+      windHz: 920,
+    },
+    2: { // Shigure, tiges de bambou
+      phrase: [12, 7, null, 8, 7, null, 5, null, 7, 5, null, 3, 1, null, 0, null],
+      windHz: 1530,
+    },
+    3: { // Tsuru, réponse au fil de l'eau
+      phrase: [0, null, null, 3, 5, null, 7, null, 10, null, null, 7, 5, null, 3, null],
+      windHz: 610,
+    },
+    4: { // Kurokawa, cloches parmi les braises
+      phrase: [7, null, 7, 8, null, 12, null, 7, 5, null, 5, 3, null, 1, 0, null],
+      windHz: 380,
+    },
+    5: { // Château, cortège funèbre
+      phrase: [0, null, 1, null, 0, null, -5, null, 0, 1, 7, null, 8, 7, 1, null],
+      windHz: 220,
+    },
+    6: { // Métro de Tokyo, avertisseur à deux tons
+      phrase: [7, 12, null, 7, 12, null, 10, null, 5, 10, null, 5, 10, 7, 5, null],
+      windHz: 135,
+    },
+    7: { // Neo-Edo, séquence de relais
+      phrase: [0, 12, 7, null, 1, 8, 5, 1, 0, 12, 7, 10, 8, null, 5, 1],
+      windHz: 465,
+    },
+  });
+
+  // Une mesure propre à chacun des neuf gardiens, entre l'appel de danger
+  // et sa résolution. Le motif de l'acte reprend ensuite à la basse.
+  const BOSS_PHRASES = Object.freeze({
+    "giant-03-take-mori": [38, null, 38, 45, 50, null, 45, 38],
+    "boss-14-maitre-shinobi-kumo": [57, 65, null, 64, 57, 62, null, 60],
+    "giant-07-shiro-kabuto": [50, 45, 50, 45, 53, 45, 52, null],
+    "boss-11-brigadier-engeki": [45, 45, 52, null, 57, 57, 60, 57],
+    "06-daimyo-corrupted": [62, null, 60, 57, 56, null, 53, 52],
+    "giant-10-yomi-no-kanrei": [38, 39, 38, null, 45, 46, 45, null],
+    "new-modern-metro-colossus": [45, 50, 45, 50, 46, 51, 46, 51],
+    "new-cyber-yomi-hacker": [64, null, 52, 65, null, 53, 67, 55],
+    "new-cyber-shogun-zero": [45, 57, 53, 64, 62, 60, 57, 56],
+  });
+
+  function musicProfile(state, actOrder, bossId) {
+    const base = MUSIC_STATES[state];
+    const theme = ACT_THEMES[actOrder];
+    if (!theme || state === "purified") return base;
+    const combat = state === "combat" || state === "boss";
+    const root = Math.round(69 + 12 * Math.log2(base.drone[0] / 440)) + (combat ? 24 : 36);
+    const motif = theme.phrase.map((interval) => interval === null ? null : root + interval);
+    // Le signal de danger reste immédiat, la réponse de l'acte vient ensuite.
+    const cue = base.melody.slice();
+    const bossPhrase = state === "boss" && BOSS_PHRASES[bossId];
+    if (Array.isArray(bossPhrase)) cue.splice(4, bossPhrase.length, ...bossPhrase);
+    const melody = combat ? cue.concat(motif) : motif.concat(cue);
+    return { ...base, melody };
+  }
+
   const WEAPON_AUDIO_FAMILIES = Object.freeze({
     katana: "blade",
     tachi: "blade",
@@ -161,6 +223,7 @@
       this.masterGain = null;
       this.musicGain = null;
       this.sfxGain = null;
+      this.ambienceGain = null;
       this.compressor = null;
       this.noiseBuffer = null;
 
@@ -170,6 +233,7 @@
       this.masterVolume = clamp(options.masterVolume ?? 0.72, 0, 1);
       this.musicVolume = clamp(options.musicVolume ?? 0.19, 0, 1);
       this.sfxVolume = clamp(options.sfxVolume ?? 0.72, 0, 1);
+      this.ambienceVolume = clamp(options.ambienceVolume ?? 0.55, 0, 1);
 
       // État de la musique : le souhait de lecture est mémorisé même avant
       // l'autorisation audio du navigateur.
@@ -180,6 +244,12 @@
       this.nextMusicTime = 0;
       this.droneNodes = [];
       this.musicState = MUSIC_STATES[options.musicState] ? options.musicState : "title";
+      this.actOrder = 0;
+      this.bossId = null;
+      this.indoors = false;
+      this.score = musicProfile(this.musicState, this.actOrder);
+      this.nextAmbienceTime = 0;
+      this.ambienceStep = 0;
       this.musicIntensity = clamp(options.musicIntensity ?? 0.5, 0, 1);
       this._spatialNodes = new Set();
 
@@ -278,7 +348,11 @@
     }
 
     toggleMute() {
-      return this.setMuted(!this.muted);
+      const muted = this.setMuted(!this.muted);
+      if (this === global.gameAudio && typeof global.CustomEvent === "function") {
+        global.dispatchEvent?.(new global.CustomEvent("yomi:mute-changed", { detail: { muted } }));
+      }
+      return muted;
     }
 
     isMuted() {
@@ -300,6 +374,11 @@
       this._setBusVolume(this.sfxGain, this.sfxVolume);
     }
 
+    setAmbienceVolume(value) {
+      this.ambienceVolume = clamp(value, 0, 1);
+      this._setBusVolume(this.ambienceGain, this.ambienceVolume);
+    }
+
     /**
      * Change la couleur musicale sans interrompre le gameplay.
      * Les notes déjà programmées finissent naturellement, puis le nouveau motif
@@ -309,10 +388,24 @@
       const requested = String(state || "").toLowerCase();
       const nextState = MUSIC_STATES[requested] ? requested : "village";
       const nextIntensity = clamp(options.intensity ?? this.musicIntensity, 0, 1);
-      const changed = nextState !== this.musicState;
+      const nextAct = nextState === "title" || nextState === "prologue"
+        ? 0 : Number(options.actOrder ?? this.actOrder);
+      const actOrder = ACT_THEMES[nextAct] ? nextAct : 0;
+      const indoors = options.mode === "fps" || nextState === "interior";
+      const bossId = nextState === "boss" ? options.bossId || null : null;
+      const changed = nextState !== this.musicState || actOrder !== this.actOrder || bossId !== this.bossId;
+      if (actOrder !== this.actOrder || indoors !== this.indoors) {
+        this.nextAmbienceTime = 0;
+        this.ambienceStep = 0;
+      }
+      this.indoors = indoors;
+      this.actOrder = actOrder;
+      this.bossId = bossId;
       this.musicState = nextState;
       this.musicIntensity = nextIntensity;
-      if (!changed || !this.context || !this.musicPlaying) return this.musicState;
+      if (!changed) return this.musicState;
+      this.score = musicProfile(nextState, actOrder, bossId);
+      if (!this.context || !this.musicPlaying) return this.musicState;
 
       this.musicStep = 0;
       this.nextMusicTime = this.context.currentTime + 0.12;
@@ -837,6 +930,57 @@
       return true;
     }
 
+    /** Retour unique à l'activation. Les visites suivantes restent silencieuses. */
+    playObjectiveCue(cue) {
+      if (!this._canPlay()) return false;
+      const now = this.context.currentTime;
+      const tone = (delay, frequency, endFrequency, duration, gain, type = "sine") =>
+        this._tone({ start: now + delay, frequency, endFrequency, duration,
+          gain, type, destination: this.sfxGain });
+      const noise = (delay, frequency, duration, gain) =>
+        this._noiseBurst({ start: now + delay, frequency, duration, gain });
+      switch (cue) {
+        case "bell":
+          noise(0, 560, 0.11, 0.14);
+          tone(0, 196, 196, 1.75, 0.14);
+          tone(0, 397, 391, 1.45, 0.085);
+          tone(0, 1059, 1050, 0.91, 0.04);
+          break;
+        case "sluice":
+          tone(0, 157, 59, 0.19, 0.11, "triangle");
+          noise(0.1, 730, 1.2, 0.23);
+          noise(0.28, 1800, 0.7, 0.08);
+          break;
+        case "generator":
+          noise(0, 1700, 0.06, 0.21);
+          tone(0.06, 48, 130, 0.62, 0.13, "triangle");
+          tone(0.44, 660, 660, 0.2, 0.06);
+          break;
+        case "overload":
+          tone(0, 980, 48, 0.38, 0.072, "triangle");
+          noise(0.18, 1170, 0.34, 0.17);
+          break;
+        case "snap":
+          noise(0, 2600, 0.08, 0.19);
+          tone(0.03, 410, 65, 0.18, 0.12, "triangle");
+          break;
+        case "embers":
+          noise(0, 405, 0.9, 0.28);
+          for (const t of [0.06, 0.12, 0.31]) noise(t, 1850, 0.09, 0.12);
+          break;
+        case "memory":
+        case "sample":
+        case "rescue":
+        case "blessing": {
+          const notes = { memory: [72, 79, 84], sample: [81, 81], rescue: [62, 69, 72], blessing: [69, 76, 81, 84] };
+          notes[cue].forEach((note, i) => tone(i * 0.1, midiToHz(note), midiToHz(note), 0.43, 0.075));
+          break;
+        }
+        default: return this.playPickup();
+      }
+      return true;
+    }
+
     /** Petit arpège pentatonique pour les objets ramassés. */
     playPickup() {
       if (!this._canPlay()) return false;
@@ -918,6 +1062,7 @@
       this.masterGain = this.context.createGain();
       this.musicGain = this.context.createGain();
       this.sfxGain = this.context.createGain();
+      this.ambienceGain = this.context.createGain();
       this.compressor = this.context.createDynamicsCompressor();
 
       // Le compresseur évite les crêtes quand plusieurs zombies/impacts jouent.
@@ -929,10 +1074,12 @@
 
       this.musicGain.gain.value = this.musicVolume;
       this.sfxGain.gain.value = this.sfxVolume;
+      this.ambienceGain.gain.value = this.ambienceVolume;
       this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
 
       this.musicGain.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
+      this.ambienceGain.connect(this.masterGain);
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.context.destination);
 
@@ -1123,17 +1270,87 @@
       this.musicPlaying = true;
       this.musicStep = 0;
       this.nextMusicTime = this.context.currentTime + 0.055;
+      this.ambienceStep = 0;
+      this.nextAmbienceTime = this.nextMusicTime;
       this._startDrone();
       this._scheduleMusic();
       this.musicTimer = global.setInterval(() => this._scheduleMusic(), 90);
     }
 
+    // Une seule horloge pour tout le mix. La cadence du décor reste indépendante
+    // du tempo et ne repart pas à chaque changement d'intensité du combat.
+    _scheduleAmbience(now) {
+      const theme = ACT_THEMES[this.actOrder];
+      if (!theme || !this.ambienceVolume || this.nextAmbienceTime > now + 0.12) return;
+      const start = Math.max(now, this.nextAmbienceTime);
+      this.nextAmbienceTime = start + 1.04 + Math.random() * 0.24;
+      const destination = this.ambienceGain;
+      const level = (this.indoors ? 0.52 : 1) * (1 - 0.48 * this.musicIntensity);
+      this._noiseBurst({
+        start, destination, duration: 1.45, attack: 0.4, gain: 0.09 * level,
+        frequency: theme.windHz * (0.82 + Math.random() * 0.36) * (this.indoors ? 0.65 : 1),
+        q: 1.1,
+      });
+      if (this.ambienceStep++ % 4 !== 0) return;
+
+      const ring = (delay, frequency, endFrequency, duration, gain = 0.018) => {
+        this._tone({
+          start: start + delay, destination, frequency, endFrequency,
+          type: "sine", duration, attack: 0.018, gain: gain * level,
+        });
+      };
+      switch (this.actOrder) {
+        case 1:
+          ring(0, 1260, 1850, 0.14, 0.009);
+          ring(0.17, 1700, 1100, 0.24, 0.008);
+          break;
+        case 2:
+          ring(0, 610, 480, 0.12);
+          ring(0.13, 420, 350, 0.18);
+          break;
+        case 3:
+          ring(0, 390, 880, 0.11);
+          ring(0.29, 330, 770, 0.16);
+          break;
+        case 4:
+          for (const delay of [0, 0.09, 0.24]) {
+            this._noiseBurst({ start: start + delay, destination, duration: 0.08,
+              frequency: 1750 + Math.random() * 1000, gain: 0.052 * level });
+          }
+          break;
+        case 5:
+          ring(0, 196, 194, 1.45, 0.033);
+          ring(0, 579, 575, 0.89, 0.012);
+          break;
+        case 6:
+          this._noiseBurst({ start, destination, duration: 1.4, type: "lowpass",
+            frequency: 290, attack: 0.39, gain: 0.16 * level });
+          ring(0.19, 119, 82, 1.12, 0.028);
+          break;
+        case 7:
+          ring(0, 740, 740, 0.1, 0.01);
+          ring(0.13, 1109, 1109, 0.16, 0.008);
+          ring(0.31, 370, 358, 0.3, 0.014);
+          break;
+      }
+    }
+
     _scheduleMusic() {
       if (!this.musicPlaying || !this.context || this.context.state !== "running") return;
-      const lookAhead = this.context.currentTime + 0.22;
-      const profile = MUSIC_STATES[this.musicState] || MUSIC_STATES.village;
+      const now = this.context.currentTime;
+      const lookAhead = now + 0.22;
+      this._scheduleAmbience(now);
+      const profile = this.score;
       const stepDuration = 60 / profile.bpm / 2;
       const melody = profile.melody;
+
+      // Au retour d'un onglet gelé, sauter les temps manqués. Les superposer au
+      // même instant créerait un pic brutal et des centaines de nœuds inutiles.
+      if (this.nextMusicTime < now - stepDuration) {
+        const missed = Math.floor((now - this.nextMusicTime) / stepDuration);
+        this.musicStep += missed;
+        this.nextMusicTime += missed * stepDuration;
+      }
 
       while (this.nextMusicTime < lookAhead) {
         const index = this.musicStep % melody.length;

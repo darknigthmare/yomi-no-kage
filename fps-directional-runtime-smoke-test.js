@@ -115,6 +115,23 @@ assert.equal(enemies.length, 105, "Le contrat FPS doit couvrir les 105 ennemis")
 let resolvedBanks = 0;
 let oppositePathPairs = 0;
 for (const entry of enemies) {
+  const scales = entry.fpsWeaponRig?.lateralRenderScales;
+  if (fs.existsSync(path.join(root, "assets/modular/fps/characters", entry.category, entry.id,
+      "sources-authored-six-way-v1", "lateral-pristine-v1"))) {
+    assert.equal(scales, undefined, `${entry.id}: profils déjà recalibrés`);
+  } else if (entry.fpsDirections?.front.authoredDirection) {
+    assert.ok(scales, `${entry.id}: réglage des profils historiques absent`);
+  }
+  if (["r09-haka-digger", "mb-09-pisteur-kegare"].includes(entry.id)) {
+    assert.ok(scales?.idle?.[0] > 0.55 && scales.idle[0] < 0.8,
+      `${entry.id}: saut d'échelle entre les profils historiques et les nouvelles vues`);
+  }
+  if (scales) {
+    for (const animation of ["idle", "move", "attack", "hurt", "death"]) {
+      assert.equal(scales[animation].length, 6);
+      assert.ok(scales[animation].every(n => Number.isFinite(n) && n > 0 && n <= 1));
+    }
+  }
   assert.deepEqual(
     Object.keys(entry.fpsDirections || {}),
     directions,

@@ -1,11 +1,11 @@
 # Yomi no Kage — atlas authored, vague 02 (20 novembre 2026)
 
-## Baseline vérifiée
-Le dépôt contient 105 ennemis avec huit directions techniques (dont certaines projetées). La conversion des six directions non latérales demande 105 × 6 = **630** atlas individuels de 6 colonnes × 5 lignes. L'état de main documenté est **42/630** (sept personnages, six vues chacun), soit **588 vues authored manquantes**.
+## État de la vague
+Les six personnages de cette vague ont rejoint les sept premiers ennemis équipés. **36/36 atlas et 1 080/1 080 poses** sont intégrés. Le Palefrenier d’Umaya et le Sumotori Namazu complètent les trois premières missions.
 
-Les 36 atlas/1 080 poses évoqués dans la session précédente ne figurent pas dans `main` et n'étaient pas disponibles en fichiers pour cette PR. **Aucun PNG n'est donc déclaré intégré par anticipation.** Cette vague fournit le suivi, six manifestes d'accueil, puis des contrôles de provenance avant import.
+Pour ces six personnages, les PNG latéraux restent intacts. Le moteur aligne leur taille de rendu sur les six nouvelles vues selon la pose, avec un point fixe au sol. L’inspection artistique de chaque pose et de chaque point d’attache reste ouverte. Le [bilan général](COMPLETION.md) donne les chiffres à jour pour le bestiaire.
 
-## Priorité immédiate — six personnages / 36 atlas / 1 080 poses
+## Personnages intégrés et points à inspecter
 | Mission FPS | Personnage | Identifiant | Contrôle artistique |
 |---|---|---|---|
 | Forêt racinaire | Fossoyeur | `r09-haka-digger` | Pelle et silhouette dissociées |
@@ -32,4 +32,4 @@ Les prompts existants sont dans `assets/modular/manifests/directional-authoring-
 4. Vérifier physiquement les sockets d'armes dans les huit directions FPS, notamment le chigiriki du Palefrenier, et revoir la pose latérale de la Danseuse.
 5. Exécuter : `node tools/audit-fps-authored-coverage.mjs --check`, `node tools/audit-fps-authored-coverage-smoke-test.mjs`, `python tools/validate-fps-authored-directions.py`, `python tools/validate-fps-enemies.py`, `node fps-directional-runtime-smoke-test.js`, `node campaign-fps-smoke-test.js`. Le navigateur reste requis pour la validation visuelle.
 
-Vague suivante après ces 36 atlas : compléments des trois premières missions, puis les sous-boss/boss récurrents et les autres ennemis du roster jusqu'à **630/630** originaux réellement importés.
+Les trois premières missions et les quatre actes suivants sont couverts. Les nouveaux lots sont comptés dans le [bilan général](COMPLETION.md). La cible finale reste **630/630** originaux importés. Le contrôle strict de la campagne s’exécute avec `node tools/audit-completion.mjs --validate-campaign-art`.

@@ -12,7 +12,15 @@
   let activeType = "all";
   const assetUrl = (path) => window.KageAssets?.resolve?.(path) || path;
 
+  const directionLabels = {
+    side: "2D", front: "Face", "front-left": "Avant G", left: "Gauche",
+    "back-left": "Dos G", back: "Dos", "back-right": "Dos D", right: "Droite", "front-right": "Avant D",
+  };
+  const views = ["front", "front-left", "back-left", "back", "back-right", "front-right"];
+  const drawn = asset => views.filter(id => asset?.fpsDirections?.[id]?.authoredDirection === true).length;
+  const hasOriginalViews = asset => drawn(asset) === views.length;
   const labels = {
+    original: "6 VUES DESSINÉES",
     all: "TOUT",
     character: "PERSONNAGES",
     weapon: "ARMES",
@@ -54,11 +62,14 @@
     return asset.animations?.idle || asset.file;
   }
 
+  let frameRequest = 0;
   function showSheetFrame(imageElement, sheetPath, frameIndex, alt) {
+    const request = ++frameRequest;
     const sheet = new Image();
     const source = assetUrl(sheetPath);
     if (/^https?:\/\//i.test(source)) sheet.crossOrigin = "anonymous";
     sheet.onload = () => {
+      if (request !== frameRequest) return;
       const sourceX = Math.round(frameIndex * sheet.naturalWidth / 6);
       const sourceRight = Math.round((frameIndex + 1) * sheet.naturalWidth / 6);
       const canvas = document.createElement("canvas");
@@ -81,6 +92,7 @@
       imageElement.alt = alt;
     };
     sheet.onerror = () => {
+      if (request !== frameRequest) return;
       imageElement.src = source;
       imageElement.alt = alt;
     };
@@ -88,7 +100,7 @@
   }
 
   function renderFilters() {
-    const types = ["all", ...new Set(catalog.map((asset) => asset.type))];
+    const types = ["all", "original", ...new Set(catalog.map((asset) => asset.type))];
     filters.innerHTML = types.map((type) => `
       <button class="filter" type="button" data-filter="${escapeHtml(type)}"
         aria-pressed="${type === activeType}">${escapeHtml(typeLabel(type))}</button>
@@ -115,12 +127,72 @@
       <span><b>${sheets}</b><small>PLANCHES</small></span>
       <span><b>${frames}</b><small>FRAMES PNG</small></span>
       <span><b>${weapons}</b><small>ARMES</small></span>
+      <span><b>${catalog.filter(hasOriginalViews).length}/${catalogCounts.enemies}</b><small>ENNEMIS À 6 VUES DESSINÉES</small></span>
       <span><b>${decor}</b><small>SPRITES DÉCOR</small></span>
     `;
   }
 
+  function renderCampaignAudit() {
+    const levels = window.KageLevels;
+    const audit = document.getElementById("campaign-audit");
+    if (!levels?.campaignFpsMissions?.length || !audit) return;
+    const byId = new Map(catalog.map(asset => [asset.id, asset]));
+    const missions = levels.campaignFpsMissions;
+    const count = ids => {
+      const unique = [...new Set(ids)];
+      const done = unique.reduce((n, id) => n + drawn(byId.get(id)), 0);
+      const total = unique.length * views.length;
+      const percent = (total ? done * 100 / total : 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+      return { done, total, ratio: `${done}/${total} (${percent} %)` };
+    };
+    const annexes = levels.annexFpsMissions || [];
+    const distribution = m => m.bossRosterId ? [...m.rosterIds, m.bossRosterId] : m.rosterIds;
+    const campaign = count(missions.flatMap(distribution));
+    const additional = count(annexes.flatMap(distribution));
+    const rescues = levels.rescueFpsMissions || [];
+    const bonus = count(rescues.flatMap(distribution));
+    const encounters = count([...missions, ...annexes, ...rescues].flatMap(distribution));
+    const bestiary = count(catalog.filter(c => c.fpsDirections).map(c => c.id));
+    audit.querySelector("summary").textContent =
+      `Vues FPS dessinées · Campagne ${campaign.ratio} · Bestiaire ${bestiary.ratio}`;
+    const container = document.getElementById("coverage-acts");
+    function group(label, ids, info) {
+      const { done, total, ratio } = count(ids);
+      const characters = [...new Set(ids)].map(id => {
+        const asset = byId.get(id);
+        if (!asset) return `<span>${escapeHtml(id)} indisponible</span>`;
+        return `<button type="button" data-character="${escapeHtml(id)}">
+          ${escapeHtml(asset.name)} · ${drawn(asset)}/${views.length}</button>`;
+      }).join("");
+      return `<details><summary><span>${escapeHtml(label)}</span>
+        <progress max="${total}" value="${done}" aria-label="Vues FPS dessinées"></progress>
+        <b>${ratio}</b></summary>
+        <p>${info} · ${total - done} vues à dessiner</p>
+        <div>${characters}</div></details>`;
+    }
+    const acts = Object.values(levels.campaignActs).sort((a, b) => a.order - b.order)
+      .map(act => {
+        const ids = missions.filter(m => m.actId === act.id).flatMap(distribution);
+        const areas = act.areaIds.map(id => levels.areas[id]);
+        const objectives = areas.reduce((n, a) => n + a.objectives.length, 0);
+        const fragments = areas.flatMap(a => a.pickups).filter(p => p.kind === "fragment").length;
+        return group(act.label, ids, `${areas.length} zones · ${objectives} objectifs · ${fragments} fragments`);
+      }).join("");
+    const extra = list => list.map(m => group(m.label, distribution(m),
+      `${m.enemies.length + Number(Boolean(m.boss))} apparitions`)).join("");
+    container.innerHTML = `<p id="mission-coverage">Toutes les missions · ${encounters.ratio}</p>
+      ${acts}<h3>Intérieurs annexes · ${additional.ratio}</h3>${extra(annexes)}
+      <h3>Sauvetages · ${bonus.ratio}</h3>${extra(rescues)}`;
+    container.onclick = event => {
+      const id = event.target.closest("[data-character]")?.dataset.character;
+      if (id) openAsset(id, "front");
+    };
+    audit.hidden = false;
+  }
+
   function renderGrid() {
-    const visible = activeType === "all" ? catalog : catalog.filter((asset) => asset.type === activeType);
+    const visible = activeType === "original" ? catalog.filter(hasOriginalViews)
+      : activeType === "all" ? catalog : catalog.filter((asset) => asset.type === activeType);
     resultCount.textContent = `${visible.length} ASSET${visible.length > 1 ? "S" : ""}`;
     emptyState.hidden = visible.length !== 0;
     grid.innerHTML = visible.map((asset, index) => `
@@ -150,9 +222,10 @@
     });
   }
 
-  function openAsset(id) {
+  function openAsset(id, initialDirection = "side") {
     const asset = catalog.find((entry) => entry.id === id);
     if (!asset) return;
+    frameRequest++;
     const dialogImage = document.getElementById("dialog-image");
     const animationPicker = document.getElementById("dialog-animations");
     const framePicker = document.getElementById("dialog-frames");
@@ -179,50 +252,124 @@
       weaponValue.textContent = "Sprite autonome et repositionnable";
     }
     document.getElementById("dialog-generation").textContent = asset.generationTool || "OpenAI ImageGen built-in";
-    document.getElementById("dialog-file").textContent = previewFile(asset);
-    const animations = Object.entries(asset.animations || {});
-    animationPicker.hidden = animations.length === 0;
-    framePicker.hidden = true;
-    framePicker.innerHTML = "";
-    const renderFrames = (animation) => {
-      const sheetPath = asset.animations?.[animation];
-      framePicker.hidden = !sheetPath;
-      framePicker.innerHTML = sheetPath ? Array.from({ length: 6 }, (_, index) => `
-        <button type="button" data-frame-index="${index}" aria-label="Frame ${index + 1}">
-          <i class="frame-slice" aria-hidden="true"
-            style="background-image:url('${escapeHtml(assetUrl(sheetPath))}');background-position:${index * 20}% center"></i>
-          <span>${String(index + 1).padStart(2, "0")}</span>
-        </button>
-      `).join("") : "";
-      framePicker.querySelectorAll("[data-frame-index]").forEach((button) => {
-        button.addEventListener("click", () => {
-          showSheetFrame(
-            dialogImage,
-            sheetPath,
-            Number(button.dataset.frameIndex),
-            `${asset.name} — ${animationLabels[animation] || animation}`,
-          );
-        });
+    const directions = document.getElementById("dialog-directions");
+    const comparison = document.getElementById("dialog-comparison");
+    let compare = false;
+    comparison.hidden = true;
+    comparison.replaceChildren();
+    dialogImage.hidden = false;
+    const sourceLabel = document.getElementById("direction-source");
+    const fileLabel = document.getElementById("dialog-file");
+    fileLabel.textContent = previewFile(asset);
+    let direction = asset.fpsDirections?.[initialDirection] ? initialDirection : "side";
+    let animation = Object.keys(asset.animations || {})[0];
+    let frame = null;
+    const choices = ["side", ...Object.keys(directionLabels).filter(id => asset.fpsDirections?.[id])];
+    directions.hidden = choices.length === 1;
+    sourceLabel.hidden = directions.hidden;
+    directions.innerHTML = directions.hidden ? "" : choices.map(id =>
+      `<button type="button" data-view="${id}">${directionLabels[id]}</button>`).join("")
+      + (choices.length === 9 ? '<button type="button" data-compare aria-controls="dialog-comparison">Comparer les 8 vues</button>' : "");
+    animationPicker.hidden = !animation;
+    framePicker.hidden = !animation;
+    animationPicker.innerHTML = Object.keys(asset.animations || {}).map(name =>
+      `<button type="button" data-animation="${escapeHtml(name)}">${escapeHtml(animationLabels[name] || name)}</button>`).join("");
+
+    const bankForView = id => asset.fpsDirections?.[window.KageLevels.fpsArtDirection(asset.id, id)];
+    function renderComparison() {
+      const pose = frame ?? 0;
+      const cards = choices.slice(1).map(id => {
+        const bank = bankForView(id);
+        const lateral = id === "left" || id === "right";
+        const scale = lateral ? asset.fpsWeaponRig?.lateralRenderScales?.[animation]?.[pose] ?? 1 : 1;
+        const label = lateral ? "Profil" : bank.authoredDirection ? "Dessin" : "Projection";
+        const card = document.createElement("button");
+        card.type = "button";
+        card.dataset.angle = id;
+        card.innerHTML = `<i aria-hidden="true"></i><b>${directionLabels[id]}</b><small>${label}</small>`;
+        const sprite = card.firstElementChild;
+        sprite.style.backgroundImage = `url("${assetUrl(bank.animations[animation])}")`;
+        sprite.style.backgroundPosition = `${pose * 20}% center`;
+        sprite.style.transform = `scale(${scale})`;
+        return card;
       });
-    };
-    animationPicker.innerHTML = animations.map(([animation]) => `
-      <button type="button" data-animation="${escapeHtml(animation)}">${escapeHtml(animationLabels[animation] || animation)}</button>
-    `).join("");
-    animationPicker.querySelectorAll("[data-animation]").forEach((button) => {
-      button.addEventListener("click", () => {
-        dialogImage.src = assetUrl(asset.animations[button.dataset.animation]);
-        dialogImage.alt = `${asset.name} — ${animationLabels[button.dataset.animation] || button.dataset.animation}`;
-        animationPicker.querySelectorAll("button").forEach((entry) =>
-          entry.setAttribute("aria-pressed", String(entry === button)));
-        renderFrames(button.dataset.animation);
-      });
-    });
-    if (animations.length) {
-      const initialAnimation = animations[0][0];
-      animationPicker.querySelector(`[data-animation="${initialAnimation}"]`)
-        ?.setAttribute("aria-pressed", "true");
-      renderFrames(initialAnimation);
+      comparison.replaceChildren(...cards);
+      sourceLabel.textContent = `${animationLabels[animation]} · Pose ${pose + 1} · ${drawn(asset)}/6 vues dessinées`;
+      fileLabel.textContent = "Choisissez un angle pour afficher sa planche.";
     }
+
+    function renderSheet() {
+      const bank = bankForView(direction);
+      const sheet = (bank?.animations || asset.animations)[animation];
+      const description = `${asset.name} — ${directionLabels[direction]} · ${animationLabels[animation] || animation}`;
+      sourceLabel.textContent = direction === "side" ? "Planche de profil 2D"
+        : ["left", "right"].includes(direction) ? "Profil latéral FPS"
+        : bank.authoredDirection ? "Vue FPS dessinée" : "Projection FPS du profil";
+      fileLabel.textContent = sheet;
+      for (const button of directions.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(compare ? button.hasAttribute("data-compare") : button.dataset.view === direction));
+      }
+      for (const button of animationPicker.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button.dataset.animation === animation));
+      }
+      framePicker.innerHTML = Array.from({ length: 6 }, (_, i) => `
+        <button type="button" data-frame-index="${i}" aria-label="Pose ${i + 1}" aria-pressed="${frame === i}">
+          <i class="frame-slice" aria-hidden="true" style="background-position:${i * 20}% center"></i>
+          <span>${String(i + 1).padStart(2, "0")}</span>
+        </button>
+      `).join("");
+      for (const icon of framePicker.querySelectorAll("i")) {
+        icon.style.backgroundImage = `url("${assetUrl(sheet)}")`;
+      }
+      dialogImage.hidden = compare;
+      comparison.hidden = !compare;
+      if (compare) {
+        frameRequest++;
+        renderComparison();
+      } else if (frame === null) {
+        frameRequest++;
+        dialogImage.src = assetUrl(sheet);
+        dialogImage.alt = description;
+      } else {
+        showSheetFrame(dialogImage, sheet, frame, description + " · Pose " + (frame + 1));
+      }
+    }
+
+    comparison.onclick = (event) => {
+      const angle = event.target.closest("[data-angle]")?.dataset.angle;
+      if (!angle) return;
+      compare = false;
+      direction = angle;
+      renderSheet();
+      directions.querySelector(`[data-view="${angle}"]`).focus({ preventScroll: true });
+    };
+    directions.onclick = (event) => {
+      const button = event.target.closest("[data-view], [data-compare]");
+      if (!button) return;
+      compare = button.hasAttribute("data-compare") && !compare;
+      if (button.dataset.view) direction = button.dataset.view;
+      if (compare) {
+        if (direction === "side") direction = "front";
+        frame ??= 0;
+      }
+      renderSheet();
+    };
+    animationPicker.onclick = (event) => {
+      const button = event.target.closest("[data-animation]");
+      if (!button) return;
+      animation = button.dataset.animation;
+      renderSheet();
+    };
+    framePicker.onclick = (event) => {
+      const button = event.target.closest("[data-frame-index]");
+      if (!button) return;
+      const index = Number(button.dataset.frameIndex);
+      frame = !compare && frame === index ? null : index;
+      renderSheet();
+      framePicker.children[index].focus({ preventScroll: true });
+    };
+    if (animation) renderSheet();
+    dialog.querySelector(".dialog-copy").scrollTop = 0;
     dialog.showModal();
   }
 
@@ -231,7 +378,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=20260722-authored-fps-v1"))
+  fetch(assetUrl("assets/modular/catalog.json?v=chronique-v7"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();
@@ -240,6 +387,7 @@
       catalog = Array.isArray(data.assets) ? data.assets : [];
       catalogCounts = data.counts || {};
       renderStats();
+      renderCampaignAudit();
       renderFilters();
       renderGrid();
     })

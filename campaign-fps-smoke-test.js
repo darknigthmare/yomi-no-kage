@@ -3,9 +3,9 @@
 /*
  * Contrat executable de l'alternance 2D/FPS sur la campagne complete.
  *
- * Le test verifie les donnees (sept actes, cartes et profils semantiques),
- * puis joue la boucle minimale de chaque fin d'acte : sortie verrouillee,
- * entree manuelle, purification, retour dans la zone source et sauvegarde.
+ * Vérifie le plan et rejoint les ennemis à leur emplacement d'origine en
+ * utilisant les collisions du jeu. Leur IA est figée et leur vie ramenée à
+ * un point pour tester aussi les salles qui ne sont pas visibles à l'entrée.
  */
 
 const assert = require("node:assert/strict");
@@ -121,7 +121,8 @@ global.document = {
   removeEventListener() {},
   exitPointerLock() {},
 };
-global.addEventListener = () => {};
+const controls = {};
+global.addEventListener = (type, callback) => { controls[type] = callback; };
 global.removeEventListener = () => {};
 global.dispatchEvent = () => true;
 global.matchMedia = () => ({
@@ -147,6 +148,114 @@ function findPortal(snapshot, portalId) {
   return snapshot.portals.find((portal) => portal.id === portalId);
 }
 
+const moves = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const key = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
+
+function pathsFrom(grid, x, y, blocked = new Set(), steps = moves) {
+  const paths = new Map([[key(x, y), []]]);
+  const queue = [[Math.floor(x), Math.floor(y)]];
+  for (const [col, row] of queue) {
+    for (const [dx, dy] of steps) {
+      const next = key(col + dx, row + dy);
+      if (!grid[row + dy]?.[col + dx] || paths.has(next) || blocked.has(next)) continue;
+      queue.push([col + dx, row + dy]);
+      paths.set(next, [...paths.get(key(col, row)), [dx, dy]]);
+    }
+  }
+  return paths;
+}
+
+function verifyMap(mission, snapshot) {
+  const { walkable, columns, rows, doorCells, detour, id } = snapshot;
+  assert.deepEqual(detour, { ...mission.detour, found: false });
+  assert.notEqual(detour.id, mission.secretId);
+  assert.ok(detour.label && detour.hint);
+  assert.equal(new Set(doorCells.map(cell => key(...cell))).size, 4, id);
+  assert.deepEqual(snapshot.invalidDoorCells, [], id);
+  for (const [x, y] of doorCells) {
+    assert.ok(moves.some(([dx, dy]) => walkable[y + dy]?.[x + dx]), id + " : porte invisible");
+    assert.ok(Math.hypot(x + 0.5 - snapshot.altar.x, y + 0.5 - snapshot.altar.y) > 2.25,
+      id + " : porte masquée par la texture de l’autel");
+  }
+  assert.ok(walkable.every((row, y) =>
+    row.length === columns && !row[0] && !row.at(-1)
+    && (y > 0 && y < rows - 1 || !row.some(Boolean))), id + " : enceinte ouverte");
+  const openCells = walkable.flat().filter(Boolean).length;
+  // Les murs qui se touchent en diagonale ferment aussi le passage. Un
+  // obstacle séparé de l'enceinte doit pouvoir être contourné entièrement.
+  const walls = walkable.map(row => row.map(cell => !cell));
+  const adjacent = [...moves, [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const perimeter = pathsFrom(walls, 0, 0, new Set(), adjacent);
+  assert.ok(perimeter.size + openCells < rows * columns, id + " : aucune boucle de circulation");
+  const [sx, sy, angle] = mission.start;
+  const paths = pathsFrom(walkable, sx, sy);
+  assert.equal(paths.size, openCells, id + " : salle inaccessible");
+  for (const step of [1, 2]) {
+    assert.ok(walkable[Math.floor(sy + step * Math.sin(angle))][Math.floor(sx + step * Math.cos(angle))],
+      id + " : entrée face à un mur");
+  }
+  assert.ok(walkable.some((row, y) => row.some((_, x) =>
+    x + 4 <= columns && y + 4 <= rows
+    && walkable.slice(y, y + 4).every(line => line.slice(x, x + 4).every(Boolean)))),
+    id + " : aucune arène dégagée de 4 × 4");
+  const altar = key(...mission.altar);
+  const cache = key(detour.x, detour.y);
+  assert.ok(paths.has(cache), id + " : cache hors du plan");
+  const extra = paths.get(cache).length + pathsFrom(walkable, detour.x, detour.y).get(altar).length
+    - paths.get(altar).length;
+  assert.ok(extra >= 8, id + " : cache sur la route directe");
+  const blocked = new Set([cache, ...mission.enemies.map(cell => key(...cell))]);
+  assert.equal(blocked.size, mission.enemies.length + 1, id + " : emplacements superposés");
+  assert.ok(mission.enemies.every(([x, y]) => Math.hypot(x - sx, y - sy) >= 4),
+    id + " : départ trop proche d'un adversaire");
+  return { blocked, openCells, extra };
+}
+
+// La caméra est orientée par le test. Akio avance avec la commande clavier,
+// sans téléportation ni passage à travers un ennemi ou la cache facultative.
+function walk(path) {
+  const { debug, getState } = global.KageGame;
+  for (const [dx, dy] of path) {
+    const { x, y } = getState().playerFps;
+    debug.setFpsPlayer({ angle: Math.atan2(dy, dx) });
+    controls.keydown({ key: "w" });
+    debug.step(0.5 / 2.25);
+    debug.step(0.5 / 2.25);
+    controls.keyup({ key: "w" });
+    const player = getState().playerFps;
+    assert.ok(Math.hypot(player.x - x - dx, player.y - y - dy) < 0.001,
+      `Collision inattendue à ${x},${y}`);
+  }
+}
+
+function explore(mission, grid, blocked) {
+  const { debug, getState, attack } = global.KageGame;
+  const paths = () => {
+    const { x, y } = getState().playerFps;
+    return pathsFrom(grid, x, y, blocked);
+  };
+  const settle = () => { for (let i = 0; i < 6; i++) debug.step(0.2); };
+  mission.enemies.forEach((_, index) => debug.setFpsEnemy(index, { hp: 1, hurtTimer: 1000 }));
+  settle();
+  for (const [index, [x, y]] of mission.enemies.entries()) {
+    const reachable = paths();
+    const approach = moves.map(([dx, dy]) => reachable.get(key(x + dx, y + dy)))
+      .filter(Boolean).sort((a, b) => a.length - b.length)[0];
+    assert.ok(approach, `${mission.id} : ennemi inaccessible en ${x},${y}`);
+    walk(approach);
+    const player = getState().playerFps;
+    debug.setFpsPlayer({ angle: Math.atan2(y - player.y, x - player.x) });
+    assert.ok(attack());
+    settle();
+    assert.ok(debug.combatSnapshot().fpsEnemies[index].dead, `${mission.id} : ennemi hors de portée`);
+  }
+  const toAltar = paths().get(key(...mission.altar));
+  assert.ok(toAltar, mission.id + " : autel inaccessible");
+  walk(toAltar);
+  assert.equal(getState().fpsRemaining, 0);
+  assert.equal(debug.fpsMissionSnapshot().detour.found, false, mission.id + " : cache imposée");
+}
+
 (async () => {
   const missions = global.KageLevels.campaignFpsMissions;
   const profiles = global.KageLevels.visualStandards.fpsMaterials.profiles;
@@ -166,10 +275,8 @@ function findPortal(snapshot, portalId) {
   );
 
   for (const mission of missions) {
-    assert.ok(
-      Number.isInteger(mission.mapIndex) && mission.mapIndex >= 0 && mission.mapIndex < 5,
-      `${mission.id}: mapIndex doit reutiliser une des cinq cartes composees`,
-    );
+    assert.equal(mission.mapIndex, mission.missionIndex,
+      `${mission.id}: il faut un plan dédié à chaque intérieur de campagne`);
     assert.ok(profiles[mission.materialProfile], `${mission.id}: profil semantique inconnu`);
     assert.equal(mission.required, true, `${mission.id}: mission non obligatoire`);
     assert.equal(mission.optional, false, `${mission.id}: mission marquee optionnelle`);
@@ -193,6 +300,8 @@ function findPortal(snapshot, portalId) {
 
   global.KageSave.reset();
   await global.KageGame.start();
+  const plans = new Set();
+  const geometry = [];
 
   for (const mission of missions) {
     const area = global.KageLevels.areas[mission.sourceAreaId];
@@ -237,8 +346,10 @@ function findPortal(snapshot, portalId) {
       `${mission.id}: ennemi place dans un mur`,
     );
 
-    global.KageGame.debug.clearFps();
-    global.KageGame.debug.warpToAltar();
+    const { blocked, openCells, extra } = verifyMap(mission, mapSnapshot);
+    plans.add(JSON.stringify(mapSnapshot.walkable));
+    geometry.push({ id: mission.id, openCells, extra });
+    explore(mission, mapSnapshot.walkable, blocked);
     global.KageGame.interact();
 
     state = global.KageGame.getState();
@@ -278,9 +389,13 @@ function findPortal(snapshot, portalId) {
     "La purification FPS doit survivre au rechargement",
   );
 
+  assert.equal(plans.size, missions.length, "Un plan est partagé entre deux actes");
+  assert.equal(new Set(missions.map(m => m.detour.id)).size, missions.length);
   console.log("Campaign FPS smoke test passed.");
   console.log(JSON.stringify({
     legacyMissionsPreserved: 5,
+    geometry,
+    enemiesReached: missions.reduce((sum, m) => sum + m.enemies.length, 0),
     campaignMissions: missions.length,
     coveredActs: new Set(missions.map((mission) => mission.actId)).size,
     semanticProfiles: new Set(missions.map((mission) => mission.materialProfile)).size,

@@ -5,7 +5,9 @@
   const BACKUP_KEY = `${SAVE_KEY}-backup`;
   const SAVE_SCHEMA = 2;
   let memoryPayload = "";
+  let memoryCatalog = null;
   let memoryBackupPayload = "";
+  let pendingWrite = false;
   let lastStorageError = null;
   let lastDataError = null;
   let recoverySource = "none";
@@ -53,6 +55,15 @@
       xp: number(value?.xp, 0, 0, 999999),
       lastUsedAt: number(value?.lastUsedAt, 0, 0),
     };
+  }
+
+  function normalizeActTimes(value) {
+    return Object.fromEntries(Object.entries(objectMap(value, 7))
+      .filter(([id]) => /^act-0[1-7]-[a-z0-9-]+$/.test(id))
+      .map(([id, time]) => [id, {
+        side: number(time.side, 0, 0, 99999999),
+        fps: number(time.fps, 0, 0, 99999999),
+      }]));
   }
 
   function normalizeDetachedEquipment(value) {
@@ -121,9 +132,12 @@
         kills: 0,
         score: 0,
         elapsed: 0,
+        timeByAct: {},
         visitedAreas: [],
         takenPickupIds: [],
         consumedCheckpointIds: [],
+        defeatedEnemyIds: [],
+        legacySealIds: [],
         started: false,
         completed: false,
       },
@@ -315,9 +329,12 @@
         kills: number(source.progress?.kills, defaults.progress.kills, 0, 99999),
         score: number(source.progress?.score, defaults.progress.score, 0, 999999999),
         elapsed: number(source.progress?.elapsed, defaults.progress.elapsed, 0, 99999999),
+        timeByAct: normalizeActTimes(source.progress?.timeByAct),
         visitedAreas: uniqueStrings(source.progress?.visitedAreas).slice(0, 64),
         takenPickupIds: uniqueStrings(source.progress?.takenPickupIds).slice(0, 512),
         consumedCheckpointIds: uniqueStrings(source.progress?.consumedCheckpointIds).slice(0, 128),
+        defeatedEnemyIds: uniqueStrings(source.progress?.defeatedEnemyIds).slice(0, 1024),
+        legacySealIds: uniqueStrings(source.progress?.legacySealIds).slice(0, 2),
         started: Boolean(source.progress?.started),
         completed: Boolean(source.progress?.completed),
       },
@@ -423,6 +440,8 @@
   }
 
   function readStorageKey(key, memoryFallback = "") {
+    // Un quota dépassé peut laisser les lectures opérationnelles mais périmées.
+    if (pendingWrite && key === SAVE_KEY) return memoryPayload;
     try {
       const payload = global.localStorage?.getItem(key);
       lastStorageError = null;
@@ -445,11 +464,15 @@
       }
     }
     memoryPayload = payload;
+    memoryCatalog = arsenal();
     try {
-      global.localStorage?.setItem(SAVE_KEY, payload);
+      if (!global.localStorage) throw new Error("Stockage local indisponible");
+      global.localStorage.setItem(SAVE_KEY, payload);
+      pendingWrite = false;
       lastStorageError = null;
       return true;
     } catch (error) {
+      pendingWrite = true;
       lastStorageError = error;
       return false;
     }
@@ -474,9 +497,14 @@
       return defaultProfile();
     }
     try {
-      const profile = normalizeProfile(JSON.parse(payload));
+      // Le HUD consulte la chronique à chaque image. Les écritures de cette
+      // session sont déjà normalisées, mais chaque lecture doit rester isolée.
+      const raw = JSON.parse(payload);
+      const profile = payload === memoryPayload && memoryCatalog === arsenal()
+        ? raw
+        : normalizeProfile(raw);
       lastDataError = null;
-      recoverySource = "primary";
+      recoverySource = pendingWrite ? "memory" : "primary";
       return profile;
     } catch (error) {
       lastDataError = error;
@@ -486,6 +514,7 @@
           const recovered = normalizeProfile(JSON.parse(backupPayload));
           recoverySource = "backup";
           memoryPayload = JSON.stringify(recovered);
+          memoryCatalog = arsenal();
           try { global.localStorage?.setItem(SAVE_KEY, memoryPayload); } catch (_) { /* mémoire seulement */ }
           return recovered;
         } catch (_) {
@@ -548,8 +577,13 @@
   }
 
   function hasContinue() {
-    const progress = load().progress;
-    return Boolean(progress.started && !progress.completed);
+    const { progress, campaign } = load();
+    if (!progress.started) return false;
+    if (!progress.completed) return true;
+    // Les fins historiques de Kurokawa ne disposent pas du monde de l'épilogue.
+    const levels = global.KageLevels;
+    const final = levels?.areas?.[levels?.campaignRuntime?.finalAreaId];
+    return Boolean(final && campaign.completedZoneIds.includes(final.campaignZoneId));
   }
 
   function markBossDefeated(bossId, defeated = true) {
@@ -741,14 +775,35 @@
     return clone(save(profile).campaign.quests[id]);
   }
 
-  function recordWeaponMastery(weaponId, xp = 0) {
+  function addWeaponMastery(profile, weaponId, xp) {
     const id = string(weaponId);
     const amount = number(xp, 0, 0, 999999);
-    if (!id || amount <= 0) return clone(load().mastery);
-    const profile = load();
+    if (!id || amount <= 0) return false;
     profile.mastery.weapons[id] = number(profile.mastery.weapons[id], 0, 0, 9999999) + amount;
     profile.mastery.totalXp += amount;
+    return true;
+  }
+
+  function recordWeaponMastery(weaponId, xp = 0) {
+    const profile = load();
+    if (!addWeaponMastery(profile, weaponId, xp)) return clone(profile.mastery);
     return clone(save(profile).mastery);
+  }
+
+  // Une seule écriture pour le placement vaincu et le gain associé. La vie et
+  // le point de reprise restent ceux du dernier enregistrement de la zone.
+  function recordEnemyDefeat(placementId, { weaponId, xp, kills, score, elapsed, timeByAct } = {}) {
+    const profile = load();
+    const progress = profile.progress;
+    if (!string(placementId) || progress.defeatedEnemyIds.includes(placementId)) return false;
+    progress.defeatedEnemyIds.push(placementId);
+    progress.kills = number(kills, progress.kills, 0);
+    progress.score = number(score, progress.score, 0);
+    progress.elapsed = number(elapsed, progress.elapsed, 0);
+    if (timeByAct) progress.timeByAct = normalizeActTimes(timeByAct);
+    addWeaponMastery(profile, weaponId, xp);
+    save(profile);
+    return true;
   }
 
   function upgradeFacility(facilityId, payment = {}) {
@@ -800,8 +855,9 @@
     return load().unlocks.weapons.includes(String(weaponId || ""));
   }
 
-  function reset() {
+  function reset({ preserveSettings = false } = {}) {
     const profile = defaultProfile();
+    if (preserveSettings) profile.settings = load().settings;
     const persisted = writePayload(JSON.stringify(profile));
     dispatchUpdated(profile, persisted);
     return clone(profile);
@@ -810,6 +866,7 @@
   function clear() {
     memoryPayload = "";
     memoryBackupPayload = "";
+    pendingWrite = false;
     try {
       global.localStorage?.removeItem(SAVE_KEY);
       global.localStorage?.removeItem(BACKUP_KEY);
@@ -858,6 +915,7 @@
     setCampaignObjectiveState,
     completeCampaignObjective,
     setQuestState,
+    recordEnemyDefeat,
     recordWeaponMastery,
     upgradeFacility,
     setSetting,

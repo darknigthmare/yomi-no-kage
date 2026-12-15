@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#080a0e" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111217'/%3E%3Ccircle cx='16' cy='16' r='13' fill='%23b62f33'/%3E%3Cpath stroke='%23f0d8b0' stroke-width='3' d='M5 10h22M8 16h16M11 11v14m10-14v14'/%3E%3C/svg%3E" />
     <title>Yomi no Kage — Artbook & arsenal</title>
-    <link rel="stylesheet" href="assets-gallery.css" />
+    <link rel="stylesheet" href="assets-gallery.css?v=chronique-v6" />
   </head>
   <body>
     <header class="gallery-hero">
@@ -22,6 +23,11 @@
     </header>
 
     <main>
+      <details id="campaign-audit" hidden>
+        <summary>Bilan visuel des sept actes</summary>
+        <p>Six vues par ennemi, hors profils gauche et droit. Chaque personnage compte une seule fois dans le total. Ouvrez un acte pour inspecter ses personnages.</p>
+        <div id="coverage-acts"></div>
+      </details>
       <section class="toolbar" aria-label="Filtres du catalogue">
         <div id="filters" class="filters"></div>
         <p id="result-count"></p>
@@ -32,11 +38,16 @@
 
     <dialog id="asset-dialog">
       <button id="dialog-close" class="dialog-close" type="button" aria-label="Fermer">×</button>
-      <div class="dialog-visual"><img id="dialog-image" alt="" /></div>
+      <div class="dialog-visual">
+        <img id="dialog-image" alt="" />
+        <div id="dialog-comparison" hidden role="group" aria-label="Comparer les huit vues FPS"></div>
+      </div>
       <div class="dialog-copy">
         <p id="dialog-type" class="eyebrow"></p>
         <h2 id="dialog-title"></h2>
         <p id="dialog-subtitle" class="subtitle"></p>
+        <div id="dialog-directions" class="dialog-animations" role="group" aria-label="Orientation du personnage"></div>
+        <small id="direction-source" aria-live="polite"></small>
         <div id="dialog-animations" class="dialog-animations" aria-label="Planches d'animation"></div>
         <div id="dialog-frames" class="dialog-frames" aria-label="Frames individuelles"></div>
         <p id="dialog-lore"></p>
@@ -54,7 +65,8 @@
       <a href="https://github.com/darknigthmare/yomi-no-kage/blob/authored-fps-v1/assets/modular/README.md">STANDARD MODULAIRE</a>
     </footer>
 
-    <script src="asset-runtime.js?v=3"></script>
-    <script src="assets-gallery.js?v=20260722-authored-fps-v1"></script>
+    <script src="asset-runtime.js?v=4"></script>
+    <script src="level-data.js?v=18"></script>
+    <script src="assets-gallery.js?v=chronique-v7"></script>
   </body>
 </html>

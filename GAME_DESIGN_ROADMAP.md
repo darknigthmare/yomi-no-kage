@@ -1,5 +1,9 @@
 # Yomi no Kage — ce qu’il reste pour atteindre le jeu complet
 
+Le [bilan par acte et par système](docs/COMPLETION.md) consigne les résultats
+de la passe actuelle et les écarts ouverts. Les listes ci-dessous servent de
+critères de sortie, y compris pour les travaux déjà engagés.
+
 ## Position honnête du projet
 
 `Yomi no Kage` n’est plus un prototype à une rue. Le runtime contient une
@@ -14,10 +18,14 @@ route complète de la forêt de Kai au Shogun Zero :
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | Props placés | 552 |
-| Plateformes | 154 |
+| Plateformes | 246 |
+| Parcours en hauteur | 7 pour les fragments et 5 pour les sauvetages |
+| Caches FPS | 7 |
+| Fragments narratifs | 21 |
 | Placements ennemis | 152 |
 | Missions FPS obligatoires | 7 |
 | Missions FPS historiques | 5 |
+| Sauvetages FPS | 5 missions et 10 lanternes |
 | Largeur 2D cumulée | 86 400 px |
 
 Le jeu possède également un refuge, quatre services, quatre contrats, une
@@ -66,6 +74,10 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 - 105 ennemis sont déclarés et résolus dans le registre ;
 - 8 directions, 5 animations et 6 frames sont disponibles ;
 - 4 200 planches logiques et 25 200 cellules sont exportées ;
+- 360 des 630 vues non latérales ont une source indépendante vérifiée.
+  Les 60 personnages utilisés dans les 17 intérieurs FPS ont tous leurs
+  six vues dessinées. Les 18 nouveaux personnages apparaissent dans les
+  [sauvetages](docs/sauvetages.jpg).
 - l’anti-fusion, le phase-lock, les axiales et diagonales passent les
   validateurs exhaustifs ;
 - les orientations historiques dérivées restent des projections propres, pas
@@ -73,8 +85,8 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 
 Travail restant :
 
-- remplacer progressivement les projections des ennemis historiques utilisés
-  dans la campagne par des vues `front`, `back` et diagonales authored ;
+- produire les 270 vues manquantes pour les 13 sous-boss restants, les
+  22 boss et les dix géants.
 - conserver le contrat anti-composite et le phase-lock lors de ces remplacements ;
 - inspecter visuellement 100 % des boss et sous-boss après remplacement ;
 - valider le chargement à la demande et l’éviction du cache.
@@ -134,9 +146,17 @@ Critères de sortie :
 
 ### P0.4 — cohérence spatiale des 28 zones
 
+Les captures couvrent les 28 zones au début, au milieu et à la fin.
+Les 246 plateformes sont accessibles hors combat à deux pas de simulation.
+En FPS, les captures montrent l’entrée, une rencontre et l’autel de chacun
+des 17 intérieurs, ainsi qu’une lanterne pour chacun des cinq sauvetages.
+Les tests vérifient les sept coffres et les dix lanternes, la reprise après
+un repli ou une défaite et le retour à l’exploration après les sauvetages.
+
 Travail restant :
 
-- produire des captures de début, milieu et fin pour chaque zone ;
+- renouveler les 84 captures avec `python3 tools/capture-2d-spatial.py` après
+  tout changement des décors ou des collisions ;
 - contrôler baseline, sol, profondeur, parallaxe et perspective des props ;
 - vérifier que murs, maisons et bâtiments forment des compositions continues ;
 - supprimer les props de premier plan sans fonction visuelle ou ludique ;
@@ -211,7 +231,11 @@ observée et non la durée souhaitée.
 
 ### P1.2 — donner de la profondeur à chaque acte
 
-Chaque acte doit proposer autre chose qu’une succession de zones horizontales.
+Les sept actes proposent chacun un chemin en hauteur, trois fragments,
+un détour vers un coffre FPS et un raccourci persistant entre les foyers
+sécurisés. Les interactions modifient des éléments du décor au retour.
+Il reste à mesurer la découverte spontanée de ces chemins et à vérifier
+que les choix proposés se distinguent suffisamment d’un acte à l’autre.
 
 Contenu cible par acte :
 
@@ -329,13 +353,12 @@ Présent :
 
 Travail restant :
 
-- définir le rythme d’acquisition des 53 armes ;
+- vérifier en partie le rythme de déblocage au dōjō, de 3 à 53 entrées ;
 - empêcher une arme ou un projectile de dominer toutes les situations ;
 - équilibrer coût, Ki, posture, portée et cadence ;
 - limiter les ressources garanties pour préserver les choix ;
 - créer des recettes, armures, omamori et techniques réellement jouables ;
-- afficher clairement l’effet des niveaux de forge, infirmerie, dōjō et
-  sanctuaire ;
+- faire tester la lisibilité des coûts et des effets affichés au refuge ;
 - tester une partie sans farm et une partie de complétion.
 
 Critères de sortie :
@@ -350,7 +373,7 @@ Critères de sortie :
 
 ### P2.1 — narration et cohérence du monde
 
-- écrire les introductions, transitions et bilans des sept actes ;
+- relire les introductions et bilans du journal et mettre les transitions en scène ;
 - ajouter dialogues de refuge, survivants et antagonistes ;
 - montrer les conséquences entre 1638, le Japon contemporain et Neo-Edo ;
 - intégrer journaux, indices et codex sans interrompre le rythme ;

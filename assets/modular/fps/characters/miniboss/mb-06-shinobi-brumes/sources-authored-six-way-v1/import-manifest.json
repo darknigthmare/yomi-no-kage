@@ -1,0 +1,412 @@
+{
+  "schema": 1,
+  "kind": "yomi-fps-authored-direction-import",
+  "category": "miniboss",
+  "characterId": "mb-06-shinobi-brumes",
+  "importFingerprint": "db455e961185eadd381422619c11b534f270d4e845ca1ceb03a83cb2907ebb0c",
+  "sourceManifest": {
+    "name": "import-input.json",
+    "sha256": "8eb502451eddda62fe660b372494d53e3a98284148ebd7f62c654e09632c9715"
+  },
+  "sourceContract": {
+    "layout": "6 columns x 5 action rows",
+    "cellSegmentation": "transparent-gutters-v1",
+    "rowOrder": [
+      "idle",
+      "move",
+      "attack",
+      "hurt",
+      "death"
+    ],
+    "directions": [
+      "front",
+      "front-left",
+      "back-left",
+      "back",
+      "back-right",
+      "front-right"
+    ],
+    "handsEmpty": true,
+    "weaponsBakedIntoBody": false,
+    "oneCompleteSilhouettePerCell": true
+  },
+  "normalization": {
+    "canvas": [
+      96,
+      128
+    ],
+    "globalScale": 98.91079812206573,
+    "scaleMode": "global-character",
+    "resampling": "nearest",
+    "grounding": "bottom-center",
+    "phaseValidation": "semantic-v1",
+    "phaseComparison": "per-view normalized temporal geometry across six authored directions; no raw cross-camera area comparison",
+    "fusion": false,
+    "mirror": false,
+    "projection": false,
+    "interpolation": false,
+    "phaseSynthesis": false
+  },
+  "sources": {
+    "front": {
+      "file": "front-imagegen-raw.png",
+      "sha256": "205af7b9c9717fc601e909285b443c088acbb81083fdb4dbd21d736d787cd392",
+      "runtimeUse": "normalized-exports"
+    },
+    "front-left": {
+      "file": "front-left-imagegen-raw.png",
+      "sha256": "2583ede01d87deae1fb8cec46aabda5fdde3482ec437fbbd483e837d7ba9d4fa",
+      "runtimeUse": "normalized-exports"
+    },
+    "back-left": {
+      "file": "back-left-imagegen-raw.png",
+      "sha256": "ff02dfb74e08776b7cdef8b062cc42962c033ef04ebf38df920f306a61cb3d53",
+      "runtimeUse": "normalized-exports"
+    },
+    "back": {
+      "file": "back-imagegen-raw.png",
+      "sha256": "24dd9faa389529606d5ebaa313e22e2f48231dc345d9b736a5c708b7f932e75e",
+      "runtimeUse": "normalized-exports"
+    },
+    "back-right": {
+      "file": "back-right-imagegen-raw.png",
+      "sha256": "805b7b23b4a9bcf245f610b6a0807f2c2acdd11373835f1b3c20a10281f50779",
+      "runtimeUse": "normalized-exports"
+    },
+    "front-right": {
+      "file": "front-right-imagegen-raw.png",
+      "sha256": "3bff748db71ad085680059f0c19204d30f1b16265b56342c7afa4df6376bd85c",
+      "runtimeUse": "normalized-exports"
+    }
+  },
+  "outputs": {
+    "front": {
+      "sheets": {
+        "idle": "e453a06f9ae51ee7cbc7a071d28a1aa6c21bdedd32564ea1c8fb1c6bd5bdf006",
+        "move": "9a2605e818e3df4739f31e70d804b53b5eab0fbcdad6169bb10100de373e58ca",
+        "attack": "a64391657ccfe9e96ec10ba3ac8edc587255282569621c1a04e1d240ea1ce2db",
+        "hurt": "d0b27e001c459c968af3813a6c4aaf6da94b743f705ca6ce68156ea777e23088",
+        "death": "4b5f954652c24cc13007dfd622cb86715ddb94fbc1aeed2a1ab7f49ab636511c"
+      },
+      "frames": {
+        "idle": [
+          "17d939760e812c06b5464d72a3ab8a4a463e3c4e7a65b132cbb7701d86c8b4d0",
+          "253380e7346445de5033e22b1ac832b308f3e382e9c251841f5db8f1aaacee47",
+          "ae7249499fa9c6f53da2313e803e128b605353c3214ef275777da4c5a463c58d",
+          "073d73c0e29a2fb8dd3f16b3bd53616bdcba0b905ecd5fe37c4cf5ce15929cce",
+          "0d233d97a1e551b54f0ca63bc1366e52944e2cd6ff063280f317354fefaa8d1c",
+          "c925cc638119f94898f6f2fedcca46fe58a657badef33a26bb2d724be77d1778"
+        ],
+        "move": [
+          "2b4768b7fbb516e1ab2ba98e0ef7a1b18837ec2b8e670af0cfc8b3700f5ac117",
+          "9e722603f72d48379c28d1e7e7846816d4bed37c0201a19c32a5dd7401520517",
+          "c1e8d36174831a7000c9497e259af5392ca4ff395805090821e1aac10f94735d",
+          "e50592fc2f5401289ea6e48d5b6d70f616fdc5bbf6fce2c05bdfe68bc0947d4c",
+          "36e99a8d1d8b23bcc0c817923fb3fbf681b61e537be366088702260875c20590",
+          "a51bdb3bd8ce41d9a57ff042b017b8e0a42455954262ce9a624774f21ce159c2"
+        ],
+        "attack": [
+          "edca864ff52966f453fbfb292ef3b60702660e60a6a7a98e688f83491cd58258",
+          "f32ebc09babc0f6d62c9fc5a5fdd3dd5a456075ab0142dad7cf8deec2126d52b",
+          "fff2e4c71a5fdbd8fd52d844a5b8d27174c07b6d470450bcda572fa006e87d78",
+          "e55104343f3d02e27639ba88c9d7edac7d8f1624160986d0c5ecf1ca6babbb90",
+          "2bf9e5af658bf0621d3aa68fb15bbf7a65fbe3930ec52f30d790fc34576a028a",
+          "df53adb6a835de66919e434476576ef0c2a6e4a983ffdf4259e60556bd0a502d"
+        ],
+        "hurt": [
+          "5da9d4dc749db41aac80d2982125302b756c4770f8c13fbb60e13e750dd361e1",
+          "3c4ee0a6d5739f1c05721ce30e3c6176ed44803994b4753fb9a444ab4a4b6a03",
+          "a7d3434b3a8f5c3317fa4943ec232f0b80923838c5ab4a42de455765abba876c",
+          "f66ebb46cd527faef92580cae20c5056345e6a604e0fab9d4089137bcfef5786",
+          "6e8305d823cfe9a0ae84a66c55000077027baab162fafdc83b430de697ea3698",
+          "d08da89917de092fc51dabaf158ab3b317893f1b91ea57c25cd1138d274abdfd"
+        ],
+        "death": [
+          "014cff6d1b8f4c83599b95e060723eeb28ec84ea86a197f2952e5dc89bd52507",
+          "9409ad1f82e64766a1b97c8df53a67d66b1d9f2123ef5d26f7bad3b3fd4d3996",
+          "7f82a80e2ae6987e560da07dbe78586598df7d74feb7dbb70c3cf0adcdb4cfe2",
+          "6cfb6446b2a1929da075fe2a4099fc79a05109a2cae5865003ae158ddf9a9db8",
+          "96f9ead500179101574c646a8044ac7a84096f8c96d2a19a7bd79bc86ffb26b7",
+          "6aecebc46f9ec6a99c34d2ee4eb5c8825b34eebf5c90090518b860c35fb5929f"
+        ]
+      }
+    },
+    "front-left": {
+      "sheets": {
+        "idle": "c41f463fd4a0d002c1ccf041a61fa010e33f791392ea11c68b1396999c507dc7",
+        "move": "9109320235fdb19ed7b638217f30b660eb48a620c9d6920197c5810bd42320e0",
+        "attack": "276aff0328e3125377770e149d6a40443112225faa73ec5ddfeddfa9ba44c718",
+        "hurt": "186d8ba313ce6d9bf83c114378fda5b31981a011085b2f6e59dfff1f171bdc43",
+        "death": "44f518c495e2e8c7e0ee76407b53bd82cba7020e59a13a300a748474293d0c0b"
+      },
+      "frames": {
+        "idle": [
+          "74f7e67c0ad63074978fb5e1a98412fbd52b4d0fd4107c6afb653c1989d084f1",
+          "484201589ae0114177fd8f187853884d7cdd655f28aab90544a4fb17a19f0a48",
+          "b349af8865861a4cdac24e2467b23b2f460b697fb769d9050b80e139c907b5cb",
+          "a28a9403eeff212f5ff0f5f4c13132d538910d5c4fb16e960409ca20bca13c8d",
+          "8847ec0976e67e7b3c34791ab1acfdd93f5a4c61e12c6b56435bb86b0f4081af",
+          "a73f186e42e2676e94b227862f8d6d50e0bd21eacb37d452112e928060e01b2f"
+        ],
+        "move": [
+          "cb9ff4e4885174010775606873995d77ab85c45e6358fd89d31131a509823684",
+          "d5fa561512608a13e7c2fe807ebe3036d70869b39b8f7adf94413d7604dae687",
+          "17d2962553b72397f5ba92be59c754fecbd3c7b8804558d582a9b7948d4f787e",
+          "7933d49782fe1044dc35f45e980494f4f8aa47ecbc31a00a0b878e2fdf29ceff",
+          "d7c58265f4bbc6d259d5f35f37f041b13e65051f135758c44a72be0f106888f4",
+          "5babe88b3b3e3db20713f327e9cae58eafcbaaf73282108ba7675f6da7cbd550"
+        ],
+        "attack": [
+          "3d07f7796132ece5402cc4809bc10cdbc7e0cee79ab6ef5eb1f2a2439236c095",
+          "65c2692905a2256d087a6c72368e84f19860747c22b16152921559cc2849bf35",
+          "b6f51d3b0457723ea97cb26d277b9d0a629d03407b5195965bf8d696bb8979bf",
+          "566a168fbb09cfbee59c74bfe67f68f97fb605e5f05aa5919d484d8363ad76d3",
+          "1ecef71865d591790593f785b6c074e2ad98a5dad8251b91bfe34f5097a1b367",
+          "b169ee6638fbc174fc1b9306165830fed385811e89c555a93948edc3cd26d880"
+        ],
+        "hurt": [
+          "c503f285d95613f8acaa4272746ca3fc5ac0d281dba700ff9d101b99cce8f4ab",
+          "be8545ce6f1d3e4d4778f0aee327e607442a6196eaebcdcd9f192283939e4f8b",
+          "a7dd036127a011dacf4dab5369d742e4b76736e312aca47902da830c5869c8c7",
+          "298535cc5e0599a4878ce9c9b78298e4701d1e41a8abd8d95492a3e31ad6ba50",
+          "a2a1f175d5933cdf65895db31e2530ce49800c777aa3a65dfb16351dd85e064c",
+          "808481fcbdf7f3104ec0a423f1b8a077ec64e7a92f3a69de6cf513d900120965"
+        ],
+        "death": [
+          "795451d6a6e4de510e315f31e350c875d9ecab7052037ea1572c383af41261fc",
+          "2cf63617700d38e20ec6c3b0ebeca103091a2ca1f19e7106616a72cfe3dcf80d",
+          "c20ff5489c1cb15898008330a334bb9ebf5580f6387a0ff80110a9cd0aceae79",
+          "6f8de14cf08d5d0c1331c3258eaab0e49cf75c41b963ae75eb289958a001d29f",
+          "bfd44237f633a25b227b663265769da23d1ef0e53487185ab3628e05089345f6",
+          "49b146eaa98d0fcf194faaf3ef25f79201be76105f0be81436899259ebe35a40"
+        ]
+      }
+    },
+    "back-left": {
+      "sheets": {
+        "idle": "63d22f6dfd986c45e6e14ea01688ff6dd1a95beb140b2ffedcfbb5764281f052",
+        "move": "65d3d9ba12dcf5bc0ea479289fee579afc6e3a01310b0d12568717321c8b2524",
+        "attack": "dbe256edad60ba157e033d9566b3cb1752409a32f49341a7cc2abf2369e6ae21",
+        "hurt": "2e4c7653ad8d4345f04e8dc41a4a62252d52b1f64cea1887945b5bb81892efe5",
+        "death": "76b0162cd1a84752ebffc0ff2ddeec038a6b0aa169a645a5cf606ec234e10658"
+      },
+      "frames": {
+        "idle": [
+          "bc9e3a3c9ec940adc21e7f267d7cb7960d62cbf92fe896bf0688ee646d9b7db7",
+          "0263727698cd115cbf7ead5413f6d49a653ba63363ad0fbaf2b97cb31594d2ad",
+          "a3226a67983c77d2b3eefde541c0f4e26a54fcfcd948987f3074e95e7844c56e",
+          "3bc3c9bf70c7ff9385026488a335cc57d9a15c788100d0d41b8693a3af50db35",
+          "a7e9a0f3c333ce35ca7c07d75f9b0b7eb8b699dabd2846e65e304ab1b99d7ea7",
+          "8bad99874eba27be9ff0d9ec2744a1919a0c35b0d0bc2645d1b81f35cf30057b"
+        ],
+        "move": [
+          "6a7d87ae18d76d2a98b29a4e7b1e36a78937f81381ae0b37182012df5cf2cb4d",
+          "707bdaed15707a6a22acde9f337cb9817f55265438475e3d825a66495d44fc69",
+          "f1c41a5d0c6436be0194bc3d461dade0ff68e6e090849b133c4120519b55ce5e",
+          "a6ba1803883de50cea14048be36962ecb6fe8bf8a761462de555d8930c0c8f43",
+          "817b39e273bbc5c1849ba47fdb114a6adb09ce941bff0f53c82e0519b3ccf2a3",
+          "6a210c29ba374747f6d7bbe2d83486b50b1e969f2790fdbd74390d69d32aa047"
+        ],
+        "attack": [
+          "38f151aeace6db96b6bc8a467b054300f7289b5d44cdacff8365b077e756fd9d",
+          "02b85942b17068e8863a7e05491642e6abcc37dfa86e498010f040d354b53665",
+          "3f9004ff21ce1128ed0532a49c932c3283fac7ea656e9e09b5e672da968b3a08",
+          "10728387d4f6145922c07e13a45705019a510a7ae98c0d7874f999917950e13e",
+          "c31c8a73276acf89ca3be5af81db7f78b608dbd9cac4d8dad9e41972503ae549",
+          "1ff1ed28ab1262687686983cd0f3aeb18ba1c146592245ff5d628c5525b9f189"
+        ],
+        "hurt": [
+          "2cdc31bcfa076232eb7d73119dacd204494c162a33f3e579e8dc9c5702ae170f",
+          "0fef963a4635287bddc665ed28409424e73dbd618d8bd2d1eab9d77352e4f4d7",
+          "8d3204a2aa1997e684a2b2a758c0d2f7e3a5e9ce8e3c2e63d41ee2a5315878e8",
+          "e1582be8a714d33487ecd022f55591f468b06056af96c308562745242c1b1b74",
+          "f3de113ddb267e7be79a29d2379bb1d9cacb2fc868a7559ba2f98b7f266b12b4",
+          "ae983da0132a16cfbf2dc3e4eb6d1618a2f42a682cd66b356a55675a6bf1bf96"
+        ],
+        "death": [
+          "d62ae4b773e2765711b2334776c472321202b503586dd08fa9d7ee84c24aa170",
+          "9e2c571211c24fa7869782888982c2aac0ba7cecaeec22865d6ae3541dd5f6df",
+          "5e14220434b2857a701abb9b4b42531653434f8a07f94b95ef725f899ed0a84c",
+          "387aea0893a0acde88153312f39d992583c6ceeb061262729c520d88d2943bfe",
+          "04922a41c6d873831c2e4073aa26fe8b6cef27999506eeae068377189ce0b743",
+          "0b77953929327d958b9351ec82f59234ccf0b3f491c9f52da52e46b5fa299cb4"
+        ]
+      }
+    },
+    "back": {
+      "sheets": {
+        "idle": "d6d6bab56e13c623715aecbe1296848c6ac65f31fe3d841de237e2114d27dadd",
+        "move": "b05517caac02fcd08844a091e011d0497328c93accf3e77625c901ebc1b51584",
+        "attack": "b13904f50c457487e0f3536718c7f036672067eb0ac30701ce7d6996727de006",
+        "hurt": "372ad155cab4486a601b674ef8db6450106d556a4a2470da7a9cd5154ccff87f",
+        "death": "10f536bb849a7c254c4c9457001e5b2475c9144326850cc30a42b9eccccbc339"
+      },
+      "frames": {
+        "idle": [
+          "deb5afe0e8225dd1fc32b639a6614ccb9439de1cd0c2dd63905d8482a8796b61",
+          "747688cba6f2ac7356480ed576f3f61f635290885e546623c78ce74ff0ec7385",
+          "2eb2926d9f4ccf4831b4c2775f5b7fd01a80c4136811e1dcb4dd824f3213ab08",
+          "4f88ad0c7bb950319f86d0969e327aad06940f1cfdbffad33ea43efa8bdd7395",
+          "597ebae170588da6aafb80bf1044578e4ee58b6e7c61d6d122837fd16b08f966",
+          "a0b5ff20770cfcaeb3be2d75be9ad7753b1f16345b343d351701f313b26f6aee"
+        ],
+        "move": [
+          "dcf5927d71547d9c2c96e35d83ba27dd49a26d12d69063dc6ef246866f9a483d",
+          "efd23321de8d799205266afb87f6bc7b951794dab346f877a68c7a2c1855e7cd",
+          "564325971537580de88c569f760108e1b0e14176ff21472aedcce6ff571016d5",
+          "5ff7f35341b53fedaf26012d93b6069cc37f2239ad3219d8e98882460776a7c5",
+          "e6791abcbec0e6d4e2062fe49758807804ea5262bc26115f403f31ff68e3df85",
+          "7ce653865e28bc81bb5a95b9b018ec98aa408aa994549879c0e460b42659e6ca"
+        ],
+        "attack": [
+          "85a3c9c426c2013b2661405bc630e5948833a0dc72f087f8d7a9eed7cb331cbd",
+          "aa09c5ddff09119f4de0813ebe6b947d2061b763ffd2d867d415242b29dbe7dc",
+          "7f881eb08ffce2d9acc6d87291489cab12e5e9fd0149ecc2579c6e6dddcfd010",
+          "e50f4746ec10be4e7d73822ae9b21d16e199cfb0b8381054d126e2748401019f",
+          "dcd4f94704833e78950d62812392d86cd6553a6fd4186419c8a9c98ae90f99f7",
+          "ca4b2b8dd9c5782393b34d246e874eb17052822ff074570f2a027fd9e97fdc3a"
+        ],
+        "hurt": [
+          "ad9d725331cabcc258ea60e30c26449bbf96e62d6f603fa07654e3c6871ffcd5",
+          "a9197b5513cba14aa7bd673d1058724b374d5b672844d71f9bc1d2fcad721063",
+          "882cbde07ada28aa17d79b34ff8495732fd9ae8eb397224643d6e00f6ebba6af",
+          "32a3338976e1f2c68981df344d275977e643874d1b8336ccdd11d6d1d444a547",
+          "94632f60e6c10b7979aaedf16c777dd3c987c005b8dc6961908f9f8c737a75a1",
+          "834969a8baa4e7ae23faf27bb9ccb1c40c3b39ae73b1f6ad4c2e7a89354dc5e8"
+        ],
+        "death": [
+          "526af33d9854150595cbde62015e1dadec722a5ba05cf65182670eb0305a5075",
+          "da20993eb0cec31758d09e817636638423963ace98105953d943e1999f79df90",
+          "cf6018d8df0dcab60cb617313b42d3014a3532bd090b5426aa46dfbc17c0f6a2",
+          "cde7ec0e9e2431989975961533cf2f9ef433037df9ac2b189cb1af7a3837354d",
+          "30714fa9a372f30bc46b78a5229ead2ab03bef64a8aa007fc545ec28271cec0e",
+          "d0a4e07775b44fbdce782de65bc81fc7601d8fb277a5a69c9fde0e292444ec38"
+        ]
+      }
+    },
+    "back-right": {
+      "sheets": {
+        "idle": "ec18a730de7d73497871a0c2c1ece983e8ac18f0d4d0df92af7c80cdfb13721e",
+        "move": "bf2766e86156aaffcac523e412fd7f2d0347d56486fe5c7f7503decf5781d941",
+        "attack": "93397a5e55601cedf70cd9db476270abd5af3d19e779f8b54b88b0d4af38bdf3",
+        "hurt": "e37e2466ac6d76539d3c455566af7d508272360a1def557cac18940dccde1db6",
+        "death": "055858152da26b6b31dc35a71872a3c4ff904f95a02f5552e9db6251da8ba8e3"
+      },
+      "frames": {
+        "idle": [
+          "dd34d0b829d5363b127ba87c8e4442b66062d02e18747362e4905542dec0e55f",
+          "74c1999ec5a9f8559b6c1983484583fe31606595f18d006a7e46c029bab26311",
+          "930bae72650c200f622b932689f3897d8d1cde8c9c7a55405cdd5c63a1f04e75",
+          "3cf1f51f7baaa4f98f91748965c060a0d474227aba5eb8e206542536497d1843",
+          "8d0c82f83e36060998237c716de42f9d49c8974de4f7167d60ec225f6a93988d",
+          "1da4b945bb650a4b73fc251d6156803bf84554585918cd5d3783564e05577850"
+        ],
+        "move": [
+          "65c3ff6c81feeef3be554f4590835399b1d957fd64e9e7a660066e88c6618449",
+          "ea83d98e684d4ffb500056468df73cfa23fc051236debb935df55882f5728869",
+          "6dc31372b0619e6dcb01dfa3322a1f180e1e04dde08b7237065b42c1643a14b9",
+          "444175d2e9cad2addf32bec76117ff6dc8dca7aa525ed6d6cf2a2129b8d85dac",
+          "fce70103c299a52b33c0706bc8be2d1cd245f85a2b5697e70b4a1920571eedc1",
+          "ac9dbbdd5662f183abcd3ae778c3487445e2f9125d01a7101886970182e032c6"
+        ],
+        "attack": [
+          "0a63f88415b5288f88a0756e50853f436579ccdab6def952e6e90605e2d21ba0",
+          "0b52b39bb51e009f87eb11ca6529207cf7819a86237af57617b7c19e4d697a96",
+          "c996aa5b3e480a56c80f0321864e57aa3c7f722709233f4e854797798bdc2327",
+          "7b9af38dda8bebb149e15db4fa7608171ba95d006a4b93f2705008d1cb1d5034",
+          "be2f85ac518b685c8aded3aeb6fd421a031f20ae128b59e6e36cf8a6fd70985f",
+          "fc01a880bbb67bb92d58ccddc4effd762b1c47fd767e086a4a031ec94a2e1f1d"
+        ],
+        "hurt": [
+          "ac4b12bc67ce08447759bca36e631ed762fcab52cc24601f26762f5937e7631d",
+          "b2a92f17025ba73cedf0fec969d0c93d25673d41e8b0f489e7e713cd15257e82",
+          "4983b2b10bc74f5729ef2027bf68a38966c60ed822c88317b4bf4fb15e8b297c",
+          "e7922fa3abc5d52904ebd55733f80e8cfa1c80fd5834c493af9609b55978623f",
+          "c825d79c7b142228d2c8049f969172ebcd11a8134ba816bcf822cb9017ec2933",
+          "9c441b5e48c5ed841226c3385b4c3f5826b918de27ef4f1e2a57ac556231d32e"
+        ],
+        "death": [
+          "396df1d35b8de02b8795fcb0dc11d6caee84719123020ee94f26b9cd445287eb",
+          "ab047336e71f745d44cd7341244702faefbf018b0919fb94b2f2b7399ee9c83b",
+          "edd30fb65e3bf571149e0d33c81a2ff327a58e347e8c28a53fb051446cf8b0be",
+          "52345d3fa336d993813efe0fd97a327e15abbd2e2b0692d6caab02195acdf075",
+          "33613ffc37324e7bc915069ab88af289982d96ea4bf5248becd4731355dcc59a",
+          "402f88663e72a9bbfe5e420ad74f662ce769b6f15e47401dc55fbacc835f2070"
+        ]
+      }
+    },
+    "front-right": {
+      "sheets": {
+        "idle": "f6046bbbdb68c1ee078b17026dd9c24b88e21aa80aeabdc8ab526de5a65cbb1b",
+        "move": "57cb4ec9a4a63203c3f5893340dd489a394cd5201ecfc1d5ebb4652fb33b9cc4",
+        "attack": "634bd44feda8dcbe9947f264487d871753ed88638fca1bc8a1234bb2e34ed4a4",
+        "hurt": "40384ea6416cb7cd89cb063c4df61b3a0c9328053db918c27b955b7353e05443",
+        "death": "d4cfb1d6aacbeba33bce8b3cba9a29b0078530563da267b513431a96377a53b0"
+      },
+      "frames": {
+        "idle": [
+          "5d84b722b5bbd4727f0927354a374e6766918e5a7908b19f57b1902e95d61724",
+          "20e71f44711d43fc2d5940a5b445575048337bf762cff480f5c5ebc1988e70e6",
+          "a903c045592c23fd5cd2bfa452df218294c4e1aa8a38443cc25032fa0deb07d9",
+          "af46e28b714ec18d43be81b8fd880cae1a5516ac6ca567852d6b4f97f3f3380e",
+          "46d8d1944f54c307eb6a1b06691b4ee9e1b34b8e94f83de18297afbda84fde1a",
+          "532a92b28981808ae04f9160694646df0bb58b4bee2dd8bac98e705f690ae9f1"
+        ],
+        "move": [
+          "2bb840e189a4f88e6f87a634a4ab95e59a33a9aebb4846e5c7586743fd5cd4ea",
+          "1f2788b83e44b273a1e444b11b25c49858c9448b21e06884bb943069a9e822f1",
+          "54fdd7b08377a9a64f233665286e7f1c7c6f3d3b42e73eb5f58baf7d3a3ce81e",
+          "a737cadedc54cf265c4b29aff95c9b21b8b3a94234180417b049f78818fceef6",
+          "c9555a9ab161f89a1cd653de29e96533c31ba789fa4f122863d62b5dce499da9",
+          "a1b2f416065fb38c59583883a84161f8dbafc66796afc504939bd352a76f2474"
+        ],
+        "attack": [
+          "da5b54039c19b7adf914a60c693643e21dfbbcb107a3b5beeb3dd137399fe0a1",
+          "adfbcdf36c4d758e2cd83ab44891ed2b34d6c883bfbebe9d1c0e8f067980fd10",
+          "d3c9a7dfb3600cbcb6954f79bdba243d531c32aa4dbb7173faf9d8a8327225b1",
+          "df08de173691600bc19c25a49e4e102da28e8117ff5048b7d7eb913c1990df29",
+          "1391041655f1b66d1d176fe0f3e796299221913377a227e5bbf502d46203b12f",
+          "4260e81f0a058c9e6526a4d7cba4d72dca07f72a3a39fcb96be5f71ce2c7ded9"
+        ],
+        "hurt": [
+          "e1c1ec84e802e7aca1df7bab8c8b3e34b02e1254209b44317ba9023ecd375657",
+          "fc4a001c950130d133017de15f50be92bfca26cf745791ba738b25e39dd1664c",
+          "dfd27ea36aaa0132a32309a19b01f78ca7ba08859c39a06c86157b0fb1de5a9a",
+          "a1cbdb7c3184687e48d10a2d2d15f13016cb65c7de97a849df6c8a92ff3d34fc",
+          "ecde96c2bf678a3457f2b1f30bdfad6bdb6fcb97c5ff9d6b753f76012b86ebd3",
+          "4767e281670a38bc23072336d06af6cdd0df2056cda87a34c4dab5c5b76871a8"
+        ],
+        "death": [
+          "62448fcfdc88e79e1a24e310d3757e9e2e12f04fd2a306fde2fcbee1bf158d1e",
+          "7570180911f02d2b5ba72603e33ca7073611f9adc9dd59c431f4464a68fdb00e",
+          "3c7ba3e4e1c5195da65560cf1ae09df11c935387318ffc7ce65fc9250fbbeef4",
+          "aa2cc90c65e9b129272db5f2fe2737c05b4e38bfd1b29438c9e906bcceaef79d",
+          "863edc5cb2082288c1cc86cf20fafec9ea2eb1114b8f4540394e3c2cf0bb79de",
+          "10a0f74f607ecb74c2a50d16df5a85cf7aabbc171ad1b42a34db3605d17242f1"
+        ]
+      }
+    }
+  },
+  "lateralPreservation": {
+    "left": {
+      "sha256Before": "b9a9e8efd94b65ef7b3fe297e77bf24ca7561500b839a26c9c36136781a4571d",
+      "modified": false,
+      "sha256After": "b9a9e8efd94b65ef7b3fe297e77bf24ca7561500b839a26c9c36136781a4571d"
+    },
+    "right": {
+      "sha256Before": "92ff8affacc3717f78876a44a84955472a3e636922b877db4a5079c6a5c418e9",
+      "modified": false,
+      "sha256After": "92ff8affacc3717f78876a44a84955472a3e636922b877db4a5079c6a5c418e9"
+    }
+  },
+  "lateralDerivedFrames": {
+    "authority": "unchanged left/right animation sheets",
+    "expected": 60,
+    "missingBeforeImport": 0,
+    "materialization": "exact 96x128 sheet-cell crops",
+    "sheetFingerprintsRemainAuthoritative": true,
+    "stagedForMaterialization": 0
+  },
+  "backup": "tmp/fps-authored-import-backups/miniboss/mb-06-shinobi-brumes/20261215T053245Z-db455e961185-5ec71869",
+  "importedAt": "2026-12-15T05:32:46.243104+00:00"
+}

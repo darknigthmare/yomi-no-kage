@@ -44,7 +44,7 @@ class StubElement {
 
 const gradient = { addColorStop() {} };
 const context = new Proxy(
-  { createLinearGradient: () => gradient },
+  { createLinearGradient: () => gradient, createRadialGradient: () => gradient },
   {
     get(target, property) {
       if (property in target) return target[property];

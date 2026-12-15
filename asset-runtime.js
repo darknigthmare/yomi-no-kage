@@ -14,7 +14,8 @@
 
   function resolve(path) {
     const value = String(path || "");
-    if (!remoteAssets || !value.startsWith("assets/")) return value;
+    // Les panoramas propres à cette version accompagnent le moteur.
+    if (!remoteAssets || !value.startsWith("assets/") || value.startsWith("assets/scenery/")) return value;
     return `${repositoryRoot}${value}`;
   }
 

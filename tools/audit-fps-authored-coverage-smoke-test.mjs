@@ -23,9 +23,10 @@ try {
   const base = 'assets/modular/fps/characters/regular/r09-haka-digger';
   const b = Buffer.alloc(64); Buffer.from('89504e470d0a1a0a','hex').copy(b);
   b.writeUInt32BE(576,16); b.writeUInt32BE(640,20);
-  const sha = crypto.createHash('sha256').update(b).digest('hex');
   const views = {}, sources = {};
-  for (const dir of dirs) {
+  for (const [index, dir] of dirs.entries()) {
+    b.writeUInt32BE(index, 32);
+    const sha = crypto.createHash('sha256').update(b).digest('hex');
     const raw = base + '/sources-authored-six-way-v1/' + dir + '-imagegen-raw.png';
     put(raw,b);
     sources[dir] = {sha256:sha};
@@ -49,5 +50,15 @@ try {
   assert.ok(broken.totals.issues.some(i=>i.includes('unverified authored view front')));
   const check = spawnSync(process.execPath,[script,'--root',root,'--check'],{encoding:'utf8'});
   assert.equal(check.status,1);
+  // Both metadata files agree, but two angles point to byte-identical PNGs.
+  views.front.sourceSha256 = sources.front.sha256;
+  put(views.back.sourceAtlas, fs.readFileSync(path.join(root, views.front.sourceAtlas)));
+  views.back.sourceSha256 = sources.back.sha256 = sources.front.sha256;
+  save(base+'/sprite.json',{fpsDirections:views});
+  const manifest = base+'/sources-authored-six-way-v1/import-manifest.json';
+  save(manifest, {...JSON.parse(fs.readFileSync(path.join(root, manifest), 'utf8')), sources});
+  const duplicate = run();
+  assert.equal(duplicate.totals.verifiedAuthoredAtlas,5);
+  assert.ok(duplicate.totals.issues.some(i=>i.includes('duplicate original back')));
   console.log('FPS authored coverage smoke test passed.');
 } finally { fs.rmSync(root,{recursive:true,force:true}); }

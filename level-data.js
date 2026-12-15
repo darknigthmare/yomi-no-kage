@@ -675,7 +675,7 @@
           },
           {
             id: "village-barrier-west-top",
-            x: 226,
+            x: 170,
             y: 272,
             w: 58,
             h: 8,
@@ -688,7 +688,7 @@
           },
           {
             id: "west-watch-balcony",
-            x: 318,
+            x: 358,
             y: 238,
             w: 64,
             h: 8,
@@ -905,8 +905,8 @@
             132,
           ),
           { id: "burned-minka-west", file: "minka-chaume-brulee", x: 42, width: 175, layer: "back" },
-          { id: "village-barrier-west", file: "barriere-village", x: 220, width: 68, layer: "world" },
-          { id: "watchtower-west", file: "tour-guet-kurokawa", x: 305, width: 82, layer: "back" },
+          { id: "village-barrier-west", file: "barriere-village", x: 164, width: 68, layer: "world" },
+          { id: "watchtower-west", file: "tour-guet-kurokawa", x: 345, width: 82, layer: "back" },
           { id: "barrel-access", file: "tonneau-provisions", x: 500, width: 36, layer: "world" },
           { id: "intact-minka", file: "minka-tuiles-intacte", x: 535, width: 175, layer: "back" },
           { id: "street-fire", file: "foyer-incendie", x: 760, width: 54, layer: "world" },
@@ -1101,7 +1101,7 @@
           },
           {
             id: "back-barrier-top",
-            x: 2188,
+            x: 2259,
             y: 272,
             w: 58,
             h: 8,
@@ -1163,7 +1163,7 @@
           { id: "back-hay", file: "tas-paille", x: 1240, width: 74, layer: "world" },
           { id: "back-kura", file: "kura-entrepot-riz", x: 1660, width: 165, layer: "back" },
           { id: "back-fire", file: "foyer-incendie", x: 2010, width: 50, layer: "world" },
-          { id: "back-barrier", file: "barriere-village", x: 2180, width: 74, layer: "world" },
+          { id: "back-barrier", file: "barriere-village", x: 2251, width: 74, layer: "world" },
         ],
         portals: [
           {
@@ -1908,7 +1908,7 @@
           { id: "residence-armor", file: "armure-vide", x: 920, width: 42, layer: "world" },
           { id: "residence-screen", file: "paravent-dechire", x: 1870, width: 96, layer: "front" },
           { id: "residence-brazier", file: "brasero-fer", x: 1810, width: 34, layer: "front" },
-          { id: "residence-rack", file: "ratelier-vide", x: 2000, width: 88, layer: "world" },
+          { id: "residence-rack", file: "ratelier-vide", x: 1690, width: 88, layer: "world" },
         ],
         portals: [
           {
@@ -2140,9 +2140,9 @@
           { id: "donjon-tower", file: "tour-chateau", x: 260, width: 220, layer: "back" },
           { id: "donjon-stairs", file: "escalier-bois", x: 420, width: 150, layer: "world" },
           { id: "donjon-armor", file: "armure-vide", x: 1040, width: 42, layer: "world" },
-          { id: "donjon-screen", file: "paravent-dechire", x: 2320, width: 98, layer: "front" },
+          { id: "donjon-screen", file: "paravent-dechire", x: 2400, width: 98, layer: "front" },
           { id: "donjon-roots-west", file: "racines-donjon", x: 1520, width: 96, layer: "world" },
-          { id: "donjon-brazier", file: "brasero-fer", x: 320, width: 36, layer: "front" },
+          { id: "donjon-brazier", file: "brasero-fer", x: 370, width: 36, layer: "front" },
         ],
         portals: [
           {
@@ -2290,7 +2290,156 @@
     return null;
   }
 
+  // À 30 Hz, un saut de -235 px/s sous 590 px/s² gagne environ 43 px.
+  // Les maisons de Kurokawa déjà desservies par une charrette, un tonneau
+  // ou un auvent et les étages du château gardent leur chemin d'origine.
+  const ACCESS_STEPS = new Set([
+    "west-watch-balcony", "back-minka-roof",
+    "back-kura-awning", "market-house-secret", "court-east-beam",
+    "court-gate-roof", "forest-shelter-roof", "bamboo-shrine-roof",
+    "bamboo-torii-beam", "fields-hut-roof", "fields-granary-roof",
+    "modern-koban-roof", "modern-scaffold-mid", "modern-station-canopy",
+    "cyber-transit-roof", "cyber-catwalk", "cyber-shrine-roof",
+  ]);
+
+  function prepareOptionalAccess(area) {
+    const steps = [];
+    for (const platform of area.platforms) {
+      if (platform.routeRole !== "optionalUpper") continue;
+      const ownerId = resolvePlatformOwner(area, platform);
+      const owner = area.props.find((prop) => prop.id === ownerId);
+      // Les appuis bas se prennent directement depuis la rue. Une traverse
+      // visible matérialise la collision au-dessus des ouvertures des props.
+      if (platform.y >= 244 && platform.y < 254) platform.y = 258;
+      const beam = {
+        "transit-access-gate": "beam",
+        "grand-torii": "beam",
+        "field-footbridge": "ledge",
+        "quarantine-barrier": "short",
+      }[owner?.file];
+      if (beam) {
+        platform.visual = true;
+        platform.tile = beam;
+        platform.visualHeight = 14;
+      }
+      // Les accès des sauvetages ont déjà leurs propres appuis.
+      if (area.rescueRoute?.includes(platform.id)) continue;
+      const generated = area.chapterTags.includes("campaign-runtime");
+      if (!ACCESS_STEPS.has(platform.id) && !(generated && platform.y < 254)) continue;
+      // Les marches de la forêt et du futur montent vers la gauche.
+      // Seul le palier supérieur porte le joueur, pas le rectangle entier.
+      const right = [4, 5].includes(area.environmentIndex);
+      const gate = platform.id === "court-gate-roof";
+      // Décaler les quelques accès voisins d'un portail ou d'une interaction.
+      const x = ({
+        "west-watch-balcony": 398,
+        "court-gate-roof": 1834,
+        "court-east-beam": 1870,
+        "cyber-catwalk": 1560,
+        "castle-armory-surface-03": 1198,
+        "city-castle-approach-surface-01": 194,
+      })[platform.id] ?? (right ? platform.x + platform.w - 26 : platform.x + 8);
+      const y = platform.y <= 216 ? 257 : Math.floor((300 + platform.y) / 2);
+      const step = {
+        id: `${platform.id}-access`,
+        accessTo: platform.id,
+        x, y, w: 20, h: 6,
+        visualWidth: 64,
+        visualOffsetX: right ? 0 : -44,
+        visualHeight: HORIZONTAL_GROUND_Y - y,
+        tile: "step",
+        surface: ["wood", "stone", "castleStone", "concrete", "tech", "stone", "stone"][area.environmentIndex],
+        collision: "oneWay",
+        routeRole: "optionalUpper",
+      };
+      steps.push(step);
+      if (gate) {
+        steps.push({
+          id: "court-gate-balcony", accessTo: platform.id,
+          x: 1806, y: 220, w: 58, h: 6, visualHeight: 14,
+          tile: "beam", surface: "cedar", collision: "oneWay", routeRole: "optionalUpper",
+        });
+        step.accessTo = "court-gate-balcony";
+      }
+    }
+    area.platforms.push(...steps);
+  }
+
+  // Chaque détour relie deux appuis du décor. Les chaînes désignent les
+  // surfaces existantes, dans l'ordre de traversée. Les galeries sur
+  // pilotis portent leur propre charpente, les autres reposent sur un prop.
+  function span(id, x, y, w, tile, surface, visualHeight = 18) {
+    return {
+      id, x, y, w, h: 7, tile, surface, visualHeight, collision: "oneWay",
+      routeRole: id.endsWith("-gallery") ? "structuralFloor" : "optionalUpper",
+    };
+  }
+
+  const HIGH_ROUTES = {
+    // Du tronc creux à la cabane, un dernier saut long en descente.
+    "kai-forest-pass": [
+      "forest-log-top",
+      span("forest-log-gallery", 1204, 224, 102, "short", "wood", 22),
+      span("forest-cedar-gallery", 1344, 190, 166, "ledge", "wood", 24),
+      "forest-shelter-roof",
+    ],
+    // Le petit torii sert de relais entre les deux passerelles.
+    "shigure-bamboo-grove": [
+      "bamboo-cut-stack",
+      span("bamboo-weavers-gallery", 1084, 226, 92, "ledge", "bamboo"),
+      span("bamboo-shrine-lintel", 1206, 194, 112, "beam", "wood", 14),
+      span("bamboo-prayer-gallery", 1354, 166, 120, "ledge", "bamboo"),
+      "bamboo-shrine-roof",
+    ],
+    // Franchir le feu des récoltes par les séchoirs, puis le toit du grenier.
+    "tsuru-rice-fields": [
+      "fields-bales-top",
+      span("fields-drying-gallery", 2476, 227, 86, "short", "wood", 15),
+      span("fields-harvest-gallery", 2600, 208, 116, "ledge", "wood", 16),
+      span("fields-loft", 2744, 170, 84, "roof", "thatch", 22),
+      "fields-granary-roof",
+    ],
+    // La charrette et le puits mènent sous les avant-toits de la ruelle.
+    "kurokawa-back-street": [
+      "back-cart",
+      span("back-well-gallery", 548, 232, 112, "short", "wood", 24),
+      span("back-tile-gallery", 694, 196, 98, "roof", "roofTile", 24),
+      "back-minka-roof",
+    ],
+    // Franchir le pont par les combles sans condamner l'étage des gardes.
+    "castle-residence": [
+      "residence-stair-lower", "residence-stair-upper", "residence-upper-floor-west",
+      span("residence-west-gallery", 964, 192, 114, "short", "cedar"),
+      span("residence-rafter", 1114, 160, 82, "beam", "cedar", 14),
+      span("residence-attic-gallery", 1224, 134, 122, "ledge", "cedar"),
+      span("residence-east-gallery", 1394, 154, 108, "short", "cedar"),
+      "residence-upper-floor-east",
+    ],
+    // Du commissariat au chantier par le pylône, retour sur l'échafaudage.
+    "tokyo-contemporary-rift": [
+      "modern-koban-roof-access", "modern-koban-roof",
+      span("modern-pole-bridge", 1250, 188, 116, "beam", "metal", 20),
+      span("modern-worksite-deck", 1394, 152, 128, "scaffold", "metal", 24),
+      span("modern-worksite-canopy", 1554, 126, 118, "roof", "metal", 22),
+      "modern-scaffold-mid",
+    ],
+    // À contre-sens, remonter depuis le relais par le maglev et le fanal.
+    "neo-edo-cyber-rift": [
+      "cyber-relay-step",
+      span("cyber-maglev-deck", 2680, 220, 148, "beam", "techMetal"),
+      span("cyber-cooling-fin", 2570, 192, 76, "scaffold", "techMetal"),
+      span("cyber-lantern-crown", 2428, 156, 112, "roof", "techMetal", 22),
+      "cyber-shrine-roof",
+    ],
+  };
+
   function normalizeAreaVisualData(area) {
+    prepareOptionalAccess(area);
+    const route = HIGH_ROUTES[area.id];
+    if (route) {
+      area.platforms.push(...route.filter(step => typeof step !== "string"));
+      area.upperRoute = route.map(step => typeof step === "string" ? step : step.id);
+    }
     area.visualDataVersion = 2;
     area.factionIds = area.factionIds || KageLevels.rosterPools[area.rosterPoolId]?.factions || [];
     area.fpsMaterialProfileIds = (area.portals || [])
@@ -2575,7 +2724,7 @@
         { id: "forest-spring", file: "forest-spring-basin", x: 2440, width: 86, layer: "world" },
         { id: "forest-tent", file: "collapsed-quarantine-tent", x: 2610, width: 132, layer: "back" },
         { id: "forest-cave", file: "yomi-cave-arch", x: 2860, width: 170, layer: "back" },
-        { id: "forest-ward-east", file: "rope-ward-gate", x: 3090, width: 102, layer: "world" },
+        { id: "forest-ward-east", file: "rope-ward-gate", x: 2748, width: 102, layer: "world" },
       ],
       portals: [
         campaignPortal(
@@ -2628,10 +2777,11 @@
         { id: "bamboo-small-torii", file: "petit-torii", x: 1210, width: 102, layer: "back" },
         { id: "bamboo-shrine", file: "sanctuaire-rural", x: 1495, width: 250, layer: "back" },
         { id: "bamboo-basin", file: "bassin-purification", x: 1810, width: 70, layer: "world" },
-        { id: "bamboo-roots", file: "racines-contaminees", x: 2110, width: 196, layer: "world" },
+        // Garder la racine derrière la traverse et le troisième sceau.
+        { id: "bamboo-roots", file: "racines-contaminees", x: 2110, width: 196, layer: "world", depthBand: "world-mid" },
         { id: "bamboo-bell", file: "cloche-sanctuaire", x: 2390, width: 84, layer: "world" },
         { id: "bamboo-grand-torii", file: "grand-torii", x: 2640, width: 190, layer: "back" },
-        { id: "bamboo-ritual-barrier", file: "barriere-rituelle", x: 2930, width: 126, layer: "world" },
+        { id: "bamboo-ritual-barrier", file: "barriere-rituelle", x: 2800, width: 126, layer: "world" },
       ],
       portals: [
         campaignPortal(
@@ -2751,7 +2901,7 @@
         { id: "modern-barrier-step", x: 2740, y: 260, w: 120, h: 8, tile: "short", surface: "metal", collision: "oneWay", routeRole: "optionalUpper" },
       ],
       props: [
-        { id: "modern-warp", file: "yomi-warp-arch", x: 70, width: 150, layer: "back" },
+        { id: "modern-warp", file: "yomi-warp-arch", x: 830, width: 150, layer: "back" },
         { id: "modern-metro", file: "metro-entrance", x: 300, width: 190, layer: "back" },
         { id: "modern-vending", file: "vending-machine", x: 540, width: 52, layer: "world" },
         { id: "modern-emergency-car", file: "emergency-car", x: 625, width: 190, layer: "world" },
@@ -2762,7 +2912,7 @@
         { id: "modern-shrine", file: "neighborhood-shrine", x: 2020, width: 180, layer: "back" },
         { id: "modern-bicycle", file: "city-bicycle", x: 2360, width: 90, layer: "world" },
         { id: "modern-barrier", file: "quarantine-barrier", x: 2690, width: 180, layer: "world" },
-        { id: "modern-pump", file: "rainwater-pump", x: 2990, width: 90, layer: "world" },
+        { id: "modern-pump", file: "rainwater-pump", x: 2920, width: 90, layer: "world" },
       ],
       portals: [
         campaignPortal(
@@ -2811,7 +2961,7 @@
         { id: "cyber-relay-step", x: 2860, y: 252, w: 150, h: 8, tile: "short", surface: "metal", collision: "oneWay", routeRole: "optionalUpper" },
       ],
       props: [
-        { id: "cyber-warp", file: "temporal-torii", x: 70, width: 160, layer: "back" },
+        { id: "cyber-warp", file: "temporal-torii", x: 768, width: 160, layer: "back" },
         { id: "cyber-terminal", file: "vending-terminal", x: 340, width: 74, layer: "world" },
         { id: "cyber-crate", file: "sealed-cargo-crate", x: 560, width: 140, layer: "world" },
         { id: "cyber-transit", file: "transit-access-gate", x: 980, width: 260, layer: "back" },
@@ -2819,10 +2969,10 @@
         { id: "cyber-coolant", file: "coolant-pipe", x: 1550, width: 230, layer: "world" },
         { id: "cyber-drone-dock", file: "drone-charging-dock", x: 1890, width: 132, layer: "world" },
         { id: "cyber-shrine", file: "shrine-tech-altar", x: 2120, width: 260, layer: "back" },
-        { id: "cyber-lantern", file: "cyber-shrine-lantern", x: 2490, width: 62, layer: "world" },
+        { id: "cyber-lantern", file: "cyber-shrine-lantern", x: 2444, width: 80, layer: "world" },
+        { id: "cyber-energy-post", file: "energy-barrier-post", x: 2566, width: 86, layer: "world" },
         { id: "cyber-maglev", file: "maglev-maintenance-car", x: 2670, width: 250, layer: "world" },
-        { id: "cyber-relay", file: "damaged-power-relay", x: 3050, width: 120, layer: "world" },
-        { id: "cyber-energy-post", file: "energy-barrier-post", x: 3290, width: 66, layer: "world" },
+        { id: "cyber-relay", file: "damaged-power-relay", x: 2920, width: 120, layer: "world" },
       ],
       portals: [
         {
@@ -2955,7 +3105,7 @@
     "tour-chateau": 222,
     "porte-chateau": 236,
     "mur-shoji": 238,
-    "ratelier-vide": 254,
+    "ratelier-vide": 258,
     "escalier-bois": 252,
     "alcove-tatami": 224,
     "racines-donjon": 242,
@@ -3148,7 +3298,12 @@
 
   function runtimePropsForArea(definition, kit) {
     const files = definition.propOrder || kit.props;
-    const availableWidth = definition.width - 360;
+    // À l'est, réserver la sortie (x = largeur - 91) et, dans les arènes,
+    // l'entrée FPS (largeur - 307). Déduire aussi la largeur du dernier
+    // sprite avant de dériver les plateformes de leurs supports.
+    const exitSpace = definition.boss ? 400 : 180;
+    const lastWidth = RUNTIME_PROP_WIDTHS[files.at(-1)] || 112;
+    const availableWidth = definition.width - 150 - exitSpace - lastWidth;
     const step = files.length > 1 ? availableWidth / (files.length - 1) : 0;
     const props = files.map((file, index) => {
       const secondPlane = index % 3 === 0
@@ -3239,10 +3394,10 @@
     {
       id: "forest-abandoned-camp",
       kit: "forest",
-      label: "Camp abandonne des bucherons",
+      label: "Camp abandonné des bûcherons",
       width: 3000,
       enemyIds: ["r06-yama-woodcutter", "s19-wana-trapper", "r09-haka-digger", "s05-raimei-yamabushi", "mb-09-pisteur-kegare"],
-      propOrder: ["collapsed-quarantine-tent", "woodcutter-cart", "stacked-logs", "campfire-ring", "charcoal-burner-shelter", "ancient-cedar-trunk", "moss-stone-lantern", "hollow-fallen-log", "forest-spring-basin", "infected-root-cluster", "yomi-cave-arch", "rope-ward-gate"],
+      propOrder: ["collapsed-quarantine-tent", "woodcutter-cart", "stacked-logs", "campfire-ring", "charcoal-burner-shelter", "ancient-cedar-trunk", "rope-ward-gate", "hollow-fallen-log", "forest-spring-basin", "infected-root-cluster", "yomi-cave-arch", "moss-stone-lantern"],
     },
     {
       id: "forest-root-sanctuary",
@@ -3264,7 +3419,7 @@
     {
       id: "bamboo-moon-clearing",
       kit: "bamboo",
-      label: "Clairiere de la lune fendue",
+      label: "Clairière de la lune fendue",
       width: 3200,
       enemyIds: ["s01-kusa-shinobi", "s02-doku-kunoichi", "s16-kage-mai-dancer", "mb-06-shinobi-brumes"],
       propOrder: ["grand-torii", "lanterne-pierre", "bambous-coupes", "pont-bois", "sanctuaire-rural", "autel-purification", "racines-contaminees", "cloche-sanctuaire", "bambous-hauts", "bassin-purification", "barriere-rituelle", "petit-torii"],
@@ -3273,7 +3428,7 @@
     {
       id: "fields-drowned-paddies",
       kit: "fields",
-      label: "Rizieres noyees",
+      label: "Rizières noyées",
       width: 3100,
       enemyIds: ["r05-kome-porter", "r17-umaya-groom", "r19-kago-bearer", "s13-kegare-sumotori", "mb-17-sumotori-namazu"],
       propOrder: ["irrigation-water-wheel", "field-footbridge", "irrigation-sluice", "bound-rice-sheaf", "farm-cart", "field-hut", "scarecrow", "straw-bales", "burning-crop-pile", "field-marker", "wooden-granary", "yomi-warp-torii"],
@@ -3298,7 +3453,7 @@
     {
       id: "city-castle-approach",
       kit: "city",
-      label: "Avenue fortifiee du chateau",
+      label: "Avenue fortifiée du château",
       width: 3300,
       enemyIds: ["r10-hikeshi-watchman", "s03-bakusai-runner", "s17-kurohata-bearer", "mb-20-capitaine-byakko"],
       boss: { sourceId: "engeki-castle-approach", rosterId: "boss-11-brigadier-engeki", hp: 42 },
@@ -3323,15 +3478,15 @@
     {
       id: "modern-subway-station",
       kit: "modern",
-      label: "Station de metro condamnee",
+      label: "Station de métro condamnée",
       width: 3100,
       enemyIds: ["new-modern-commuter", "new-modern-riot-host", "new-modern-response-officer", "new-modern-commuter", "new-modern-riot-host"],
-      propOrder: ["metro-entrance", "vending-machine", "quarantine-barrier", "emergency-car", "utility-pole", "construction-scaffold", "emergency-generator", "rainwater-pump", "city-bicycle", "koban", "neighborhood-shrine", "yomi-warp-arch"],
+      propOrder: ["koban", "vending-machine", "quarantine-barrier", "emergency-car", "utility-pole", "construction-scaffold", "emergency-generator", "rainwater-pump", "city-bicycle", "metro-entrance", "neighborhood-shrine", "yomi-warp-arch"],
     },
     {
       id: "modern-quarantine-hospital",
       kit: "modern",
-      label: "Hopital de quarantaine",
+      label: "Hôpital de quarantaine",
       width: 3200,
       enemyIds: ["new-modern-commuter", "new-modern-response-officer", "new-modern-riot-host", "new-modern-response-officer", "new-modern-commuter"],
       propOrder: ["quarantine-barrier", "emergency-car", "emergency-generator", "construction-scaffold", "koban", "vending-machine", "rainwater-pump", "utility-pole", "metro-entrance", "city-bicycle", "neighborhood-shrine", "yomi-warp-arch"],
@@ -3339,10 +3494,10 @@
     {
       id: "modern-metropolitan-lab",
       kit: "modern",
-      label: "Laboratoire metropolitain",
+      label: "Laboratoire métropolitain",
       width: 3400,
       enemyIds: ["new-modern-response-officer", "new-modern-riot-host", "new-modern-commuter", "new-modern-response-officer"],
-      propOrder: ["koban", "quarantine-barrier", "construction-scaffold", "emergency-generator", "vending-machine", "rainwater-pump", "utility-pole", "emergency-car", "metro-entrance", "neighborhood-shrine", "city-bicycle", "yomi-warp-arch"],
+      propOrder: ["koban", "quarantine-barrier", "construction-scaffold", "emergency-generator", "vending-machine", "rainwater-pump", "yomi-warp-arch", "emergency-car", "metro-entrance", "neighborhood-shrine", "city-bicycle", "utility-pole"],
       boss: {
         sourceId: "metro-colossus",
         rosterId: "new-modern-metro-colossus",
@@ -3355,7 +3510,7 @@
     {
       id: "cyber-neon-market",
       kit: "cyber",
-      label: "Marche aux neons",
+      label: "Marché aux néons",
       width: 3200,
       enemyIds: ["new-cyber-neon-shinobi", "new-cyber-drone-corpse", "new-cyber-oni-frame", "new-cyber-neon-shinobi", "new-cyber-drone-corpse"],
       propOrder: ["vending-terminal", "sealed-cargo-crate", "transit-access-gate", "cyber-shrine-lantern", "coolant-pipe", "drone-charging-dock", "shrine-tech-altar", "ventilation-tower", "maglev-maintenance-car", "damaged-power-relay", "energy-barrier-post", "temporal-torii"],
@@ -3371,10 +3526,10 @@
     {
       id: "cyber-yomi-datacenter",
       kit: "cyber",
-      label: "Centre de donnees Yomi",
+      label: "Centre de données Yomi",
       width: 3400,
       enemyIds: ["new-cyber-drone-corpse", "new-cyber-neon-shinobi", "new-cyber-oni-frame", "new-cyber-drone-corpse"],
-      propOrder: ["transit-access-gate", "ventilation-tower", "coolant-pipe", "drone-charging-dock", "damaged-power-relay", "sealed-cargo-crate", "shrine-tech-altar", "energy-barrier-post", "vending-terminal", "maglev-maintenance-car", "cyber-shrine-lantern", "temporal-torii"],
+      propOrder: ["maglev-maintenance-car", "ventilation-tower", "coolant-pipe", "drone-charging-dock", "damaged-power-relay", "sealed-cargo-crate", "shrine-tech-altar", "energy-barrier-post", "vending-terminal", "transit-access-gate", "cyber-shrine-lantern", "temporal-torii"],
       boss: {
         sourceId: "yomi-network-kannushi",
         rosterId: "new-cyber-yomi-hacker",
@@ -3384,7 +3539,7 @@
     {
       id: "cyber-shogun-core",
       kit: "cyber",
-      label: "Coeur du Shogun Zero",
+      label: "Cœur du Shōgun Zéro",
       width: 3600,
       enemyIds: ["new-cyber-neon-shinobi", "new-cyber-drone-corpse", "new-cyber-oni-frame", "new-cyber-neon-shinobi"],
       propOrder: ["temporal-torii", "energy-barrier-post", "shrine-tech-altar", "coolant-pipe", "drone-charging-dock", "damaged-power-relay", "transit-access-gate", "sealed-cargo-crate", "ventilation-tower", "maglev-maintenance-car", "cyber-shrine-lantern", "energy-barrier-post"],
@@ -3888,7 +4043,7 @@
     {
       id: "act-01-forest",
       order: 1,
-      label: "Acte I - La foret qui murmure",
+      label: "Acte I - La forêt qui murmure",
       biomeId: "forest",
       totalSeals: 2,
       bossEnemyId: "giant-03-take-mori",
@@ -3920,7 +4075,7 @@
     {
       id: "act-05-castle",
       order: 5,
-      label: "Acte V - Le trone du Yomi",
+      label: "Acte V - Le trône du Yomi",
       biomeId: "castle",
       totalSeals: 4,
       bossEnemyId: "giant-10-yomi-no-kanrei",
@@ -3929,7 +4084,7 @@
     {
       id: "act-06-contemporary",
       order: 6,
-      label: "Acte VI - Tokyo, annee zero",
+      label: "Acte VI - Tokyo, année zéro",
       biomeId: "contemporary-japan",
       totalSeals: 3,
       bossEnemyId: "new-modern-metro-colossus",
@@ -3937,7 +4092,7 @@
     {
       id: "act-07-cyberpunk",
       order: 7,
-      label: "Acte VII - Les ombres de Neo-Tokyo",
+      label: "Acte VII - Les ombres de Neo-Edo",
       biomeId: "cyberpunk-japan",
       totalSeals: 5,
       bossEnemyId: "new-cyber-shogun-zero",
@@ -4316,12 +4471,12 @@
           width,
           layer: "world",
           compositionRole: "campaign-objective",
-          depthBand: "world-near",
+          depthBand: "world-mid",
           bottomY: HORIZONTAL_GROUND_Y,
-          baselineY: HORIZONTAL_GROUND_Y + 2,
+          baselineY: HORIZONTAL_GROUND_Y,
           baseline: `ground-${HORIZONTAL_GROUND_Y}`,
           perspectiveScale: 1,
-          depthBias: 12,
+          depthBias: 0,
           groundAnchor: [0.5, 1],
           contactMode: "opaque-bottom",
           objectiveId: objective.id,
@@ -4381,6 +4536,35 @@
     return Math.max(minimum, Math.min(maximum, x));
   }
 
+  // Un passage ordinaire se reconnaît des deux côtés. Les failles temporelles
+  // gardent au contraire les couleurs de l'époque où se tient Akio.
+  const routeThresholds = {
+    "kai-forest-pass": "porte-palissade",
+    "forest-abandoned-camp": "rope-ward-gate",
+    "forest-root-sanctuary": "route-torii",
+    "shigure-bamboo-grove": "petit-torii",
+    "bamboo-hollow-path": "rope-ward-gate",
+    "bamboo-moon-clearing": "route-rizieres",
+    "tsuru-rice-fields": "rope-ward-gate",
+    "fields-drowned-paddies": "petit-torii",
+    "fields-mill-road": "porte-palissade",
+    "fields-burning-granary": "porte-sanctuaire",
+    "kurokawa-main-street": "passage-ruelle",
+    "kurokawa-back-street": "entree-machiya-noren",
+    "kurokawa-market-east": "porte-palissade",
+    "city-castle-approach": "porte-sanctuaire",
+    "castle-lower-court": "porte-kura",
+    "castle-residence": "porte-minka",
+    "castle-armory": "porte-sanctuaire",
+    "castle-donjon": "route-torii",
+    "tokyo-contemporary-rift": "metro-entrance",
+    "modern-subway-station": "metro-entrance",
+    "modern-quarantine-hospital": "metro-entrance",
+    "neo-edo-cyber-rift": "transit-access-gate",
+    "cyber-neon-market": "metro-entrance",
+    "cyber-maglev-ruins": "transit-access-gate",
+    "cyber-yomi-datacenter": "metro-entrance",
+  };
   const campaignRouteLinks = [];
   for (let index = 0; index < RUNTIME_CAMPAIGN_ZONES.length - 1; index += 1) {
     const fromEntry = RUNTIME_CAMPAIGN_ZONES[index];
@@ -4409,7 +4593,7 @@
         { areaId: toArea.id, spawnId: "campaignWest" },
         toArea.label,
         warp ? "E - TRAVERSER LA FAILLE TEMPORELLE" : "E - CONTINUER LA CAMPAGNE",
-        warp ? "faille-moderne" : "route-torii",
+        warp ? "faille-moderne" : routeThresholds[fromArea.id],
       ),
       linkId,
       type: warp ? "warp" : "side",
@@ -4437,8 +4621,8 @@
         backwardX,
         { areaId: fromArea.id, spawnId: "campaignEast" },
         fromArea.label,
-        warp ? "E - REVENIR PAR LA FAILLE" : "E - REVENIR DANS LA ZONE PRECEDENTE",
-        warp ? "faille-cyber" : "route-torii",
+        warp ? "E - REVENIR PAR LA FAILLE" : "E - REVENIR DANS LA ZONE PRÉCÉDENTE",
+        warp ? (toArea.environmentIndex === 4 ? "faille-cyber" : "faille-moderne") : routeThresholds[fromArea.id],
       ),
       linkId,
       type: warp ? "warp" : "return",
@@ -4514,8 +4698,9 @@
    * Alternance de perspective de la campagne longue.
    *
    * Les cinq missions FPS historiques restent aux indices 0..4. Ces missions
-   * obligatoires occupent les fins d'acte aux indices 5..11 et reutilisent les
-   * cinq cartes interieures composees a la main par `game.js` via `mapIndex`.
+   * obligatoires ont désormais chacune leur propre plan aux indices 5..11.
+   * Les seuils repérés par doorCells sont des panneaux sur des murs pleins.
+   * Chaque détour est indépendant de l'autel qui valide la mission.
    * Aucun plan n'est genere aleatoirement : chaque profil de materiaux nomme
    * des usages semantiques de l'atlas (sol, enceinte, circulation, chambre,
    * autel).
@@ -4523,20 +4708,29 @@
   const CAMPAIGN_FPS_MISSIONS = [
     {
       id: "forest-root-heart",
+      entranceVisual: "yomi-cave-arch",
       actId: "act-01-forest",
       sourceAreaId: "forest-root-sanctuary",
-      mapIndex: 0,
+      mapIndex: 5,
       materialProfile: "contaminated-sanctuary",
-      label: "COEUR RACINAIRE DE KAI",
-      announcement: "COEUR RACINAIRE - PURIFIEZ LA SOURCE SOUTERRAINE",
-      objective: "Detruire les infectes du reseau de racines",
-      altarObjective: "Poser un sceau dans le coeur racinaire",
-      completionAnnouncement: "COEUR RACINAIRE PURIFIE - LA FORET OUVRE LE PASSAGE",
+      fog: [18, 31, 22],
+      label: "CŒUR RACINAIRE DE KAI",
+      announcement: "CŒUR RACINAIRE — PURIFIEZ LA SOURCE SOUTERRAINE",
+      objective: "Éliminer les infectés dans les galeries de racines",
+      altarObjective: "Poser un sceau dans le cœur racinaire",
+      completionAnnouncement: "CŒUR RACINAIRE PURIFIÉ — LA FORÊT OUVRE LE PASSAGE",
       altarAssetIndex: 0,
       musicState: "yomi",
       musicIntensity: 0.62,
-      start: [1.5, 1.5, 0],
-      altar: [12.5, 11.5],
+      start: [1.5, 8.5, 0],
+      altar: [17.5, 8.5],
+      doorCells: [[13, 3], [14, 6], [9, 7], [13, 11]],
+      detour: {
+        id: "fps-detour-forest-root-heart",
+        x: 2.5, y: 15.5,
+        label: "Graine du pin noir",
+        hint: "Sous la fourche sud, suivez la racine vers l’ouest.",
+      },
       rosterIds: [
         "r06-yama-woodcutter",
         "r09-haka-digger",
@@ -4545,26 +4739,35 @@
         "mb-09-pisteur-kegare",
       ],
       enemies: [
-        [4.5, 1.5], [8.5, 1.5], [3.5, 5.5], [8.5, 5.5],
-        [12.2, 7.5], [6.5, 9.5], [11.5, 13.2],
+        [7.5, 6.5], [6.5, 2.5], [3.5, 12.5], [9.5, 9.5],
+        [15.5, 4.5], [15.5, 12.5], [14.5, 7.5],
       ],
     },
     {
       id: "bamboo-moon-sanctum",
+      entranceVisual: "porte-sanctuaire",
       actId: "act-02-bamboo",
       sourceAreaId: "bamboo-moon-clearing",
-      mapIndex: 3,
+      mapIndex: 6,
       materialProfile: "market-road-shrine",
+      fog: [20, 27, 46],
       label: "SANCTUAIRE DE LA LUNE FENDUE",
       announcement: "LUNE FENDUE - ROMPEZ LA PROCESSION DU YOMI",
       objective: "Purifier les galeries du sanctuaire de bambou",
-      altarObjective: "Rendre son souffle a la cloche de Shigure",
-      completionAnnouncement: "SANCTUAIRE PURIFIE - LES BAMBOUS REPRENNENT LEUR CHANT",
+      altarObjective: "Rendre son souffle à la cloche de Shigure",
+      completionAnnouncement: "SANCTUAIRE PURIFIÉ — LES BAMBOUS REPRENNENT LEUR CHANT",
       altarAssetIndex: 0,
       musicState: "yomi",
       musicIntensity: 0.66,
-      start: [1.5, 1.5, 0],
-      altar: [15.5, 15.5],
+      start: [10.5, 18.5, -Math.PI / 2],
+      altar: [10.5, 2.5],
+      doorCells: [[4, 4], [16, 4], [6, 7], [14, 7]],
+      detour: {
+        id: "fps-detour-bamboo-moon-sanctum",
+        x: 17.5, y: 2.5,
+        label: "Grelot de Shigure",
+        hint: "Au-delà du jardin, longez la galerie est vers le nord.",
+      },
       rosterIds: [
         "s01-kusa-shinobi",
         "s02-doku-kunoichi",
@@ -4572,26 +4775,35 @@
         "mb-06-shinobi-brumes",
       ],
       enemies: [
-        [6.5, 1.5], [14.5, 2.5], [2.5, 6.5], [8.5, 5.5],
-        [14.5, 7.5], [5.5, 10.5], [10.5, 10.5], [14.5, 14.5],
+        [10.5, 13.5], [3.5, 13.5], [3.5, 7.5], [10.5, 10.5],
+        [3.5, 2.5], [17.5, 7.5], [17.5, 13.5], [10.5, 5.5],
       ],
     },
     {
       id: "fields-granary-cellar",
+      entranceVisual: "porte-kura",
       actId: "act-03-fields",
       sourceAreaId: "fields-burning-granary",
-      mapIndex: 2,
+      mapIndex: 7,
       materialProfile: "kurokawa-sick-house",
-      label: "CELLER DU GRENIER NOIR",
-      announcement: "GRENIER NOIR - ETEIGNEZ LE FOYER SOUS LES RECOLTES",
-      objective: "Liberer les reserves contaminees",
-      altarObjective: "Bruler la semence noire dans le bassin rituel",
-      completionAnnouncement: "GRENIER PURIFIE - LA ROUTE DE KUROKAWA EST DEGAGEE",
+      fog: [47, 32, 18],
+      label: "CELLIER DU GRENIER NOIR",
+      announcement: "GRENIER NOIR — ÉTEIGNEZ LE FOYER SOUS LES RÉCOLTES",
+      objective: "Libérer les réserves contaminées",
+      altarObjective: "Brûler la semence noire dans le bassin rituel",
+      completionAnnouncement: "GRENIER PURIFIÉ — LA ROUTE DE KUROKAWA EST DÉGAGÉE",
       altarAssetIndex: 0,
       musicState: "yomi",
       musicIntensity: 0.7,
-      start: [1.5, 15.5, -Math.PI / 2],
-      altar: [15.5, 1.5],
+      start: [11.5, 16.5, -Math.PI / 2],
+      altar: [20.5, 2.5],
+      doorCells: [[6, 2], [17, 2], [6, 11], [17, 11]],
+      detour: {
+        id: "fps-detour-fields-granary-cellar",
+        x: 3.5, y: 14.5,
+        label: "Gerbe de riz blanc",
+        hint: "Contournez les silos par l’ouest et revenez au sud.",
+      },
       rosterIds: [
         "r05-kome-porter",
         "r17-umaya-groom",
@@ -4600,26 +4812,35 @@
         "mb-17-sumotori-namazu",
       ],
       enemies: [
-        [3.5, 15.5], [8.5, 14.5], [13.5, 14.5], [2.5, 10.5],
-        [8.5, 9.5], [14.5, 10.5], [3.5, 7.5], [13.5, 3.5],
+        [11.5, 11.5], [8.5, 13.5], [3.5, 7.5], [8.5, 9.5],
+        [20.5, 13.5], [3.5, 2.5], [19.5, 7.5], [12.5, 4.5],
       ],
     },
     {
       id: "city-firewatch-vault",
+      entranceVisual: "trappe-cave",
       actId: "act-04-city",
       sourceAreaId: "city-castle-approach",
-      mapIndex: 3,
+      mapIndex: 8,
       materialProfile: "market-road-shrine",
+      fog: [46, 21, 16],
       label: "SOUTERRAIN DE LA TOUR DE GUET",
-      announcement: "TOUR DE GUET - ETOUFFEZ LE FEU DU KEGARE",
+      announcement: "TOUR DE GUET — ÉTOUFFEZ LE FEU DU KEGARE",
       objective: "Nettoyer les caves de la garde de Kurokawa",
       altarObjective: "Rallumer le brasero de veille avec une flamme pure",
-      completionAnnouncement: "TOUR PURIFIEE - LES PORTES DU CHATEAU REPONDENT",
+      completionAnnouncement: "TOUR PURIFIÉE — LES PORTES DU CHÂTEAU RÉPONDENT",
       altarAssetIndex: 0,
       musicState: "combat",
       musicIntensity: 0.72,
-      start: [1.5, 1.5, 0],
-      altar: [15.5, 15.5],
+      start: [3.5, 6.5, Math.PI / 2],
+      altar: [10.5, 8.5],
+      doorCells: [[13, 2], [13, 4], [17, 9], [10, 11]],
+      detour: {
+        id: "fps-detour-city-firewatch-vault",
+        x: 20.5, y: 14.5,
+        label: "Briquet du guetteur",
+        hint: "Suivez le chemin de ronde est jusqu’au cellier sud.",
+      },
       rosterIds: [
         "r10-hikeshi-watchman",
         "s06-oni-men-executioner",
@@ -4628,26 +4849,35 @@
         "mb-01-gunso-croc-fer",
       ],
       enemies: [
-        [6.5, 1.5], [14.5, 2.5], [2.5, 6.5], [8.5, 5.5],
-        [14.5, 7.5], [5.5, 10.5], [10.5, 10.5], [14.5, 14.5],
+        [3.5, 2.5], [18.5, 2.5], [20.5, 6.5], [11.5, 14.5],
+        [3.5, 14.5], [3.5, 10.5], [9.5, 5.5], [16.5, 8.5],
       ],
     },
     {
       id: "castle-yomi-threshold",
+      entranceVisual: "porte-laquee",
       actId: "act-05-castle",
       sourceAreaId: "castle-yomi-rift",
-      mapIndex: 1,
+      mapIndex: 9,
       materialProfile: "kurokawa-donjon",
-      label: "SEUIL INTERIEUR DU YOMI",
-      announcement: "SEUIL DU YOMI - FERMEZ LA BLESSURE DU DAIMYO",
+      fog: [31, 14, 34],
+      label: "SEUIL INTÉRIEUR DU YOMI",
+      announcement: "SEUIL DU YOMI — FERMEZ LA BLESSURE DU DAIMYŌ",
       objective: "Rompre la garde spectrale du seuil",
-      altarObjective: "Sceller le trone interieur du Yomi",
-      completionAnnouncement: "SEUIL SCELLE - LA FAILLE TEMPORELLE SE STABILISE",
+      altarObjective: "Sceller le trône intérieur du Yomi",
+      completionAnnouncement: "SEUIL SCELLÉ — LA FAILLE TEMPORELLE SE STABILISE",
       altarAssetIndex: 1,
       musicState: "boss",
       musicIntensity: 0.9,
-      start: [1.5, 13.2, -Math.PI / 2],
-      altar: [12.5, 11.5],
+      start: [11.5, 19.5, -Math.PI / 2],
+      altar: [11.5, 2.5],
+      doorCells: [[3, 5], [19, 5], [9, 13], [13, 13]],
+      detour: {
+        id: "fps-detour-castle-yomi-threshold",
+        x: 2.5, y: 13.5,
+        label: "Sceau de la cour",
+        hint: "Derrière le paravent ouest, descendez la galerie extérieure.",
+      },
       rosterIds: [
         "s10-hatamoto-fallen",
         "s12-shikigami-scribe",
@@ -4656,27 +4886,35 @@
         "mb-20-capitaine-byakko",
       ],
       enemies: [
-        [3.5, 11.5], [5.5, 7.5], [11.5, 7.5], [6.5, 3.5],
-        [12.3, 1.6], [9.5, 11.5], [3.5, 3.5],
+        [3.5, 17.5], [9.5, 14.5], [20.5, 14.5], [3.5, 7.5],
+        [11.5, 9.5], [19.5, 7.5], [11.5, 5.5],
       ],
     },
     {
       id: "modern-lab-containment",
+      entranceVisual: "metro-entrance",
       actId: "act-06-contemporary",
       sourceAreaId: "modern-metropolitan-lab",
-      mapIndex: 4,
+      mapIndex: 10,
       materialProfile: "modern-metropolitan-lab",
-      label: "CONFINEMENT DU LABORATOIRE METROPOLITAIN",
-      announcement: "LABORATOIRE - ISOLEZ LA SOUCHE ORIGINELLE",
-      objective: "Neutraliser les contamines du laboratoire",
-      altarObjective: "Sceller l'echantillon dans la chambre de confinement",
-      completionAnnouncement: "SOUCHE CONFINEE - LA BRECHE VERS NEO-EDO EST STABLE",
+      fog: [20, 35, 42],
+      label: "CONFINEMENT DU LABORATOIRE MÉTROPOLITAIN",
+      announcement: "LABORATOIRE — ISOLEZ LA SOUCHE ORIGINELLE",
+      objective: "Neutraliser les contaminés du laboratoire",
+      altarObjective: "Sceller l’échantillon dans la chambre de confinement",
+      completionAnnouncement: "SOUCHE CONFINÉE — LA BRÈCHE VERS NEO-EDO EST STABLE",
       altarAssetIndex: 1,
       musicState: "combat",
       musicIntensity: 0.82,
-      start: [1.5, 17.5, -Math.PI / 2],
-      altar: [17.5, 1.5],
-      doorCells: [[6, 1], [12, 2], [8, 6], [15, 12]],
+      start: [3.5, 19.5, -Math.PI / 2],
+      altar: [21.5, 2.5],
+      doorCells: [[14, 2], [8, 6], [16, 9], [9, 12]],
+      detour: {
+        id: "fps-detour-modern-lab-containment",
+        x: 21.5, y: 16.5,
+        label: "Échantillon intact",
+        hint: "Depuis le sas sud, traversez vers la réserve est.",
+      },
       rosterIds: [
         "new-modern-commuter",
         "new-modern-riot-host",
@@ -4684,28 +4922,36 @@
         "new-cyber-drone-corpse",
       ],
       enemies: [
-        [4.5, 17.5], [9.5, 16.5], [15.5, 17.5], [2.5, 13.5],
-        [16.5, 13.5], [3.5, 10.5], [15.5, 10.5], [9.5, 7.5],
-        [15.5, 2.5],
+        [3.5, 15.5], [12.5, 12.5], [16.5, 16.5], [3.5, 8.5],
+        [4.5, 2.5], [12.5, 8.5], [10.5, 2.5], [22.5, 10.5],
+        [20.5, 5.5],
       ],
     },
     {
       id: "cyber-yomi-mainframe",
+      entranceVisual: "transit-access-gate",
       actId: "act-07-cyberpunk",
       sourceAreaId: "cyber-shogun-core",
-      mapIndex: 4,
+      mapIndex: 11,
       materialProfile: "cyber-yomi-mainframe",
+      fog: [23, 10, 48],
       label: "MATRICE DU YOMI",
-      announcement: "MATRICE DU YOMI - COUPEZ LA MEMOIRE DU SHOGUN ZERO",
-      objective: "Detruire les gardiens de la matrice",
+      announcement: "MATRICE DU YOMI — COUPEZ LA MÉMOIRE DU SHOGUN ZERO",
+      objective: "Détruire les gardiens de la matrice",
       altarObjective: "Graver le sceau du shogun dans le noyau",
-      completionAnnouncement: "MATRICE PURIFIEE - LE YOMI PEUT ETRE REFERME",
+      completionAnnouncement: "MATRICE PURIFIÉE — LE YOMI PEUT ÊTRE REFERMÉ",
       altarAssetIndex: 1,
       musicState: "boss",
       musicIntensity: 0.96,
-      start: [1.5, 17.5, -Math.PI / 2],
-      altar: [17.5, 1.5],
-      doorCells: [[12, 1], [6, 5], [10, 6], [3, 12]],
+      start: [2.5, 17.5, -Math.PI / 2],
+      altar: [12.5, 10.5],
+      doorCells: [[13, 4], [5, 9], [19, 9], [11, 16]],
+      detour: {
+        id: "fps-detour-cyber-yomi-mainframe",
+        x: 3.5, y: 22.5,
+        label: "Mémoire de secours",
+        hint: "Contournez les baies du sud et revenez vers l’ouest.",
+      },
       rosterIds: [
         "new-cyber-neon-shinobi",
         "new-cyber-drone-corpse",
@@ -4713,9 +4959,9 @@
         "new-cyber-yomi-hacker",
       ],
       enemies: [
-        [4.5, 17.5], [9.5, 16.5], [15.5, 17.5], [2.5, 13.5],
-        [16.5, 13.5], [3.5, 10.5], [15.5, 10.5], [2.5, 7.5],
-        [9.5, 7.5], [15.5, 2.5],
+        [3.5, 7.5], [3.5, 2.5], [13.5, 2.5], [21.5, 2.5],
+        [22.5, 9.5], [22.5, 17.5], [15.5, 18.5], [3.5, 12.5],
+        [13.5, 7.5], [12.5, 13.5],
       ],
     },
   ].map((mission, campaignIndex) => ({
@@ -4765,11 +5011,7 @@
       collision: "portal",
       type: "fps",
       state: "open",
-      visual: mission.actId === "act-05-castle"
-        ? "porte-laquee"
-        : (mission.actId === "act-06-contemporary"
-          ? "faille-moderne"
-          : (mission.actId === "act-07-cyberpunk" ? "faille-cyber" : "porte-sanctuaire")),
+      visual: mission.entranceVisual,
       label: mission.label,
       prompt: `E - ENTRER DANS ${mission.label}`,
       interaction: "manual",
@@ -4793,10 +5035,172 @@
     ];
   }
 
+  // Les cinq intérieurs historiques précèdent les sept actes dans les sauvegardes.
+  // Fixer aussi les deux distributions autrefois implicites évite de changer
+  // leurs rencontres en ajoutant un personnage au registre.
+  KageLevels.annexFpsMissions = [
+    {
+      id: "contaminated-sanctuary",
+      rosterIds: [
+        "s01-kusa-shinobi", "s02-doku-kunoichi", "s03-bakusai-runner", "s04-onibi-adept",
+        "s05-raimei-yamabushi", "s06-oni-men-executioner", "s07-tessen-courtier",
+      ],
+      materialProfile: "contaminated-sanctuary",
+      label: "SANCTUAIRE CONTAMINÉ",
+      announcement: "SANCTUAIRE CONTAMINÉ — PURIFIEZ LE FOYER",
+      objective: "Purifier le sanctuaire",
+      altarObjective: "Rejoindre l'autel et poser le premier sceau",
+      altarAssetIndex: 0,
+      musicState: "yomi",
+      musicIntensity: 0.54,
+      start: [1.5, 1.5, 0],
+      altar: [12.5, 11.5],
+      enemies: [
+        [4.5, 1.6], [8.5, 1.5], [3.5, 5.5], [8.5, 5.5], [12.2, 7.5], [6.5, 9.5], [11.5, 13.2],
+      ],
+    },
+    {
+      id: "kurokawa-donjon",
+      rosterIds: [
+        "s11-biwa-revenant", "s12-shikigami-scribe", "s13-kegare-sumotori",
+        "s14-mizuchi-diver", "s15-teppo-corpsman",
+      ],
+      materialProfile: "kurokawa-donjon",
+      label: "DONJON DE KUROKAWA",
+      announcement: "DONJON DE KUROKAWA — TUEZ LE DAIMYŌ",
+      objective: "Abattre le daimyō et ses gardes",
+      altarObjective: "Rejoindre les racines et poser le sceau final",
+      altarAssetIndex: 1,
+      musicState: "boss",
+      musicIntensity: 0.92,
+      start: [1.5, 13.2, -Math.PI / 2],
+      altar: [12.5, 11.5],
+      enemies: [
+        [3.5, 11.5], [5.5, 7.5], [11.5, 7.5], [6.5, 3.5], [12.3, 1.6],
+      ],
+      boss: [9.5, 11.5],
+      bossRosterId: "06-daimyo-corrupted",
+    },
+    {
+      id: "kurokawa-sick-house",
+      materialProfile: "kurokawa-sick-house",
+      label: "MAISON DES MALADES",
+      announcement: "MAISON DES MALADES — LIBÉREZ LES CHAMBRES EN QUARANTAINE",
+      objective: "Délivrer les malades du Kegare",
+      altarObjective: "Brûler les linges contaminés au foyer",
+      completionAnnouncement: "MAISON PURIFIÉE — YOMOGI ET TANTŌ DE YAKUSHI RÉCUPÉRÉS",
+      alreadyPurifiedAnnouncement: "MAISON DES MALADES DÉJÀ PURIFIÉE — V POUR REPARTIR",
+      optional: true,
+      secretId: "sick-house-secret",
+      altarAssetIndex: 0,
+      musicState: "yomi",
+      musicIntensity: 0.46,
+      fog: [23, 17, 15],
+      rosterIds: [
+        "r13-yakushi-apprentice",
+        "r04-chaya-servant",
+        "r15-oku-servant",
+        "r18-washi-maker",
+        "s09-kuro-yakushi",
+      ],
+      reward: {
+        score: 1400,
+        health: 32,
+        ammo: 2,
+        currencies: { yomogi: 2 },
+        unlockWeapon: "tanto",
+      },
+      start: [1.5, 15.5, -Math.PI / 2],
+      altar: [15.5, 1.5],
+      enemies: [
+        [3.5, 15.5], [8.5, 14.5], [13.5, 14.5],
+        [2.5, 10.5], [8.5, 9.5], [14.5, 10.5],
+        [3.5, 7.5], [9.5, 6.5], [13.5, 3.5],
+      ],
+    },
+    {
+      id: "market-road-shrine",
+      materialProfile: "market-road-shrine",
+      label: "CHAPELLE DE ROUTE",
+      announcement: "CHAPELLE DE ROUTE — BRISEZ LA PROCESSION DES ONIBI",
+      objective: "Éteindre la procession des Onibi",
+      altarObjective: "Rendre les offrandes à la chapelle",
+      completionAnnouncement: "CHAPELLE PURIFIÉE — HIRA-SHURIKEN ET CENDRES DU YOMI RÉCUPÉRÉS",
+      alreadyPurifiedAnnouncement: "CHAPELLE DÉJÀ PURIFIÉE — V POUR REPARTIR",
+      optional: true,
+      secretId: "market-shrine-secret",
+      altarAssetIndex: 0,
+      musicState: "yomi",
+      musicIntensity: 0.6,
+      fog: [13, 17, 14],
+      rosterIds: [
+        "s04-onibi-adept",
+        "s11-biwa-revenant",
+        "s12-shikigami-scribe",
+        "s16-kage-mai-dancer",
+        "s18-yomi-herald",
+      ],
+      reward: {
+        score: 1800,
+        health: 18,
+        ammo: 6,
+        currencies: { yomiAsh: 2 },
+        unlockWeapon: "hira-shuriken",
+      },
+      start: [1.5, 1.5, 0],
+      altar: [15.5, 15.5],
+      enemies: [
+        [6.5, 1.5], [14.5, 2.5], [2.5, 6.5], [8.5, 5.5], [14.5, 7.5],
+        [5.5, 10.5], [10.5, 10.5], [2.5, 14.5], [9.5, 14.5], [14.5, 14.5],
+      ],
+    },
+    {
+      id: "daimyo-archive",
+      materialProfile: "daimyo-archive",
+      label: "ARCHIVES DU DAIMYŌ",
+      announcement: "ARCHIVES DU DAIMYŌ — RETROUVEZ LE REGISTRE DES DISPARUS",
+      objective: "Rompre la garde des archives",
+      altarObjective: "Sceller le registre contaminé",
+      completionAnnouncement: "ARCHIVES SCELLÉES — SHŌGUN NO IN ET TAMAHAGANE RÉCUPÉRÉS",
+      alreadyPurifiedAnnouncement: "ARCHIVES DÉJÀ SCELLÉES — V POUR REPARTIR",
+      optional: true,
+      secretId: "daimyo-archive-secret",
+      altarAssetIndex: 1,
+      musicState: "boss",
+      musicIntensity: 0.72,
+      fog: [14, 11, 17],
+      rosterIds: [
+        "s07-tessen-courtier",
+        "s10-hatamoto-fallen",
+        "s12-shikigami-scribe",
+        "s17-kurohata-bearer",
+        "mb-12-gardien-masque-fer",
+      ],
+      reward: {
+        score: 2600,
+        health: 24,
+        ammo: 4,
+        currencies: { tamahagane: 2, mon: 180 },
+        unlockWeapon: "02-shogun-no-in",
+      },
+      start: [1.5, 17.5, -Math.PI / 2],
+      altar: [17.5, 1.5],
+      enemies: [
+        [4.5, 17.5], [9.5, 16.5], [15.5, 17.5], [2.5, 13.5], [16.5, 13.5],
+        [3.5, 10.5], [15.5, 10.5], [2.5, 7.5], [9.5, 7.5], [15.5, 2.5],
+      ],
+      boss: [9.5, 1.5],
+      bossHp: 18,
+      bossRosterId: "mb-18-onmyoji-renard",
+    },
+  ];
+
   KageLevels.campaignFpsMissions = CAMPAIGN_FPS_MISSIONS.map((mission) => ({
     ...mission,
     start: [...mission.start],
     altar: [...mission.altar],
+    detour: { ...mission.detour },
+    doorCells: mission.doorCells.map((cell) => [...cell]),
     rosterIds: [...mission.rosterIds],
     enemies: mission.enemies.map((position) => [...position]),
     reward: { ...mission.reward },
@@ -4945,6 +5349,215 @@
       interaction: "manual",
     })),
   };
+
+  // Les deux planches latérales historiques de la miko portent les noms
+  // inverses de leur orientation à l’écran. Conserver leurs fichiers et rigs.
+  KageLevels.fpsArtDirection = (id, direction) => {
+    if (id !== "04-onryo-miko") return direction;
+    if (direction === "left") return "right";
+    if (direction === "right") return "left";
+    return direction;
+  };
+
+  // Les deux lanternes peuvent être rapportées dans n’importe quel ordre.
+  // Une cellule du plan est la source commune de la collision et du repère.
+  const RESCUES = [
+    {
+      id: "rescue-watchfire", label: "Le feu de garde", sourceAreaId: "forest-abandoned-camp",
+      memory: "Le veilleur rallume le brasier. Au matin, deux silhouettes redescendent du col.",
+      route: [
+        "forest-abandoned-camp-surface-04",
+        span("camp-lookout", 2042, 218, 98, "short", "wood"),
+        span("camp-beacon", 2170, 180, 118, "ledge", "wood"),
+      ],
+      materialProfile: "contaminated-sanctuary", fog: [18, 31, 22],
+      rosterIds: ["r01-nureta-fisher", "r02-sekisho-messenger", "01-shibito-villager",
+        "r03-kurokawa-miner", "02-ashigaru-revenant", "s08-gomon-jailer"],
+      currencies: { mon: 90, yomogi: 2 },
+      plan: [
+        "###################",
+        "#..L..#....e..#...#",
+        "#.##..#..###..#.e.#",
+        "#..#.....#.#......#",
+        "#..####..#.#.###..#",
+        "#..e.....#....#...#",
+        "####.###.#.##.#.###",
+        "#S...#......#...A.#",
+        "####.#.##.#.###.###",
+        "#....#....#....e..#",
+        "#..###.#..#.####..#",
+        "#......#..#....#..#",
+        "#.e.##.#.###...##.#",
+        "#....#..e...#..L..#",
+        "###################",
+      ],
+    },
+    {
+      id: "rescue-wind", label: "La cour des carillons", sourceAreaId: "bamboo-hollow-path",
+      memory: "Les enfants nouent deux clochettes aux bambous pour retrouver le chemin dans le brouillard.",
+      route: [
+        "bamboo-hollow-path-surface-02",
+        span("bamboo-belfry", 784, 219, 100, "beam", "wood"),
+        span("bamboo-chimes", 915, 183, 110, "roof", "wood"),
+      ],
+      materialProfile: "market-road-shrine", fog: [20, 27, 46], heading: -Math.PI / 2,
+      rosterIds: ["r08-kawara-roofer", "r11-nohara-ronin", "03-kegare-sohei",
+        "r12-miya-porter", "04-onryo-miko", "r20-komuso-wanderer"],
+      currencies: { mon: 120, yomiAsh: 1 },
+      plan: [
+        "###################",
+        "#.....e.....#..L..#",
+        "#.##.####.#.#.###.#",
+        "#..#....#.#...#...#",
+        "#..##.#.#.#####.e.#",
+        "#..e..#...#...#...#",
+        "#####.#####.#.#.#.#",
+        "#..L#.#.....#...#.#",
+        "#...#.#.....###.#.#",
+        "#.###.#..A....#...#",
+        "#.....#.....#.###.#",
+        "#.###.#.###.#..e..#",
+        "#...e...#...#.###.#",
+        "###.#####.###.#...#",
+        "#.....e...#.....#.#",
+        "#.#######.#######.#",
+        "#........S........#",
+        "###################",
+      ],
+    },
+    {
+      id: "rescue-mill", label: "Les vannes du moulin", sourceAreaId: "fields-mill-road",
+      memory: "La meunière et son frère rouvrent les vannes. L’eau dévale les rizières asséchées.",
+      route: [
+        "fields-mill-road-surface-04",
+        span("mill-sluice", 1720, 219, 102, "short", "wood"),
+        span("mill-loft", 1850, 181, 118, "ledge", "wood"),
+      ],
+      materialProfile: "kurokawa-sick-house", fog: [47, 32, 18],
+      rosterIds: ["r07-shio-worker", "r14-kaido-bandit", "05-kabuto-brute",
+        "r16-kusari-prisoner", "r19-kago-bearer", "s20-mekura-oracle"],
+      currencies: { mon: 140, tamahagane: 1 },
+      plan: [
+        "#####################",
+        "#...#...........#...#",
+        "#.L...e.#######...e.#",
+        "#...#..##.....#.#...#",
+        "##.##..#..#.#...##.##",
+        "#..#...#..#.#..#....#",
+        "#..#.#....#A#....#..#",
+        "#..#.##.#.###.##.#..#",
+        "#....#..#.e...#..#..#",
+        "##.###.#####.##.##.##",
+        "#...e....#...#....e.#",
+        "#.##.##..#.#.#.##.#.#",
+        "#....#.....#...#..L.#",
+        "#.######.#####.###..#",
+        "#..S..........e.....#",
+        "#####################",
+      ],
+    },
+    {
+      id: "rescue-platform", label: "Le quai fantôme", sourceAreaId: "modern-subway-station",
+      memory: "Le dernier train quitte le quai. Dans la vitre, les deux voyageurs font un signe de la main.",
+      route: [
+        "modern-subway-station-surface-03",
+        span("subway-service", 1064, 222, 100, "scaffold", "metal"),
+        span("subway-signal", 1205, 184, 114, "beam", "metal"),
+      ],
+      materialProfile: "modern-metropolitan-lab", fog: [20, 35, 42],
+      rosterIds: ["new-modern-commuter", "new-modern-riot-host",
+        "new-modern-response-officer", "new-cyber-drone-corpse"],
+      currencies: { mon: 160, yomiAsh: 2 },
+      plan: [
+        "#######################",
+        "#...#.......L.#.......#",
+        "#.e.#.#######.#.#####.#",
+        "#...#.#.....#...#.e...#",
+        "#.#.#.#..e..###.#.###.#",
+        "#.#...#.........#...#.#",
+        "#.######.#####.##.#.#.#",
+        "#S........e.......#..A#",
+        "#####.#########.###.###",
+        "#...#.#.......#...#...#",
+        "#.L...#.#####.###.#.e.#",
+        "#...###...e.#.....#...#",
+        "##.########.#####.###.#",
+        "#.....................#",
+        "#######################",
+      ],
+    },
+    {
+      id: "rescue-relay", label: "Le relais des disparus", sourceAreaId: "cyber-maglev-ruins",
+      memory: "Deux voix percent les parasites du relais. La liste des disparus perd deux noms.",
+      route: [
+        "cyber-maglev-ruins-surface-05",
+        span("maglev-uplink", 1570, 219, 110, "scaffold", "metal"),
+        span("maglev-transmitter", 1712, 181, 120, "beam", "metal"),
+      ],
+      materialProfile: "cyber-yomi-mainframe", fog: [23, 10, 48],
+      rosterIds: ["new-cyber-neon-shinobi", "new-cyber-drone-corpse",
+        "new-cyber-oni-frame", "new-cyber-yomi-hacker"],
+      currencies: { mon: 200, tamahagane: 2 },
+      plan: [
+        "#####################",
+        "#...e.....#.....#...#",
+        "#.#.#####.#.###.#.L.#",
+        "#.#.#...#...#...#...#",
+        "#...#.#.#####.#.##.##",
+        "###.#.#...e...#....e#",
+        "#...#.#.#####.####..#",
+        "#.e...#.#.....#...#.#",
+        "#####.#...A.#...#...#",
+        "#...#.###.#####.#.#.#",
+        "#.#.....#.#...#...#.#",
+        "#.#.###.#.###.#.###.#",
+        "#.#...#.e...#.#...#.#",
+        "#.###.#####.#.###.#.#",
+        "#...#.....#.....#..e#",
+        "#L..#####.#####.###.#",
+        "#....e....#S........#",
+        "#####################",
+      ],
+    },
+  ];
+
+  KageLevels.rescueFpsMissions = RESCUES.map(({ plan, route, heading, currencies, ...data }, i) => {
+    const area = KageLevels.areas[data.sourceAreaId];
+    const missionIndex = KageLevels.annexFpsMissions.length + KageLevels.campaignFpsMissions.length + i;
+    const mission = {
+      ...data, missionIndex, mapIndex: missionIndex, actId: area.actId,
+      optional: true, rescue: true, secretId: data.id + "-saved",
+      objective: "Retrouver les deux lanternes", altarObjective: "Ramener les lanternes à l’autel",
+      announcement: data.label.toUpperCase() + " · RETROUVEZ LES DEUX LANTERNES",
+      completionAnnouncement: "SAUVETAGE RÉUSSI · " + data.label.toUpperCase(),
+      alreadyPurifiedAnnouncement: "SAUVETAGE TERMINÉ · V POUR REPARTIR",
+      musicState: "yomi", musicIntensity: 0.45, altarAssetIndex: i % 2,
+      reward: { score: 1200 + i * 200, health: 20, currencies },
+      enemies: [], lanterns: [],
+    };
+    mission.map = plan.map((row, y) => Array.from(row, (cell, x) => {
+      const pos = [x + 0.5, y + 0.5];
+      if (cell === "S") mission.start = [...pos, heading || 0];
+      if (cell === "A") mission.altar = pos;
+      if (cell === "e") mission.enemies.push(pos);
+      if (cell === "L") mission.lanterns.push({
+        id: data.id + "-lantern-" + (mission.lanterns.length + 1), x: pos[0], y: pos[1],
+      });
+      return cell === "#" ? "1" : cell === "A" ? "3" : "0";
+    }).join(""));
+    area.rescueRoute = route.map(step => typeof step === "string" ? step : step.id);
+    area.platforms.push(...route.slice(1));
+    const landing = route.at(-1);
+    area.portals.push({
+      id: data.id + "-entrance", type: "fps", state: "open", collision: "portal",
+      optional: true, rescue: true, visual: "lanterns", label: data.label,
+      prompt: "E — " + data.label, interaction: "manual", interactionKey: "E",
+      x: landing.x + landing.w / 2, floorY: landing.y, interactionRange: 46,
+      mission: data.id, missionIndex, destination: { missionId: data.id },
+      returnAreaId: area.id, preserveOriginState: true,
+    });
+    return mission;
+  });
 
   Object.values(KageLevels.areas).forEach(normalizeAreaVisualData);
 
@@ -5344,6 +5957,85 @@
   };
 
   const host = typeof window !== "undefined" ? window : globalThis;
+  // Trois fragments par acte. La position suit la surface visible si le décor évolue.
+  const fragments = [
+    ["kai-forest-pass", "forest-cedar-gallery", "La troisième veille", "Nous étions neuf au départ d’Edo. Ce matin, j’ai trouvé dix bols autour du feu."],
+    ["forest-abandoned-camp", "forest-abandoned-camp-surface-03", "Le charbonnier", "Les cendres de mon four sont froides. Pourtant, le bois que j’en retire a de la fièvre."],
+    ["forest-root-sanctuary", "forest-root-sanctuary-surface-03", "Le dixième bol", "Une racine passait par la fente du plancher. Elle avait pris la forme de deux mains jointes."],
+
+    ["shigure-bamboo-grove", "bamboo-prayer-gallery", "La règle du guetteur", "Sur le sentier, frappe deux coups. Si une troisième note répond, garde le silence."],
+    ["bamboo-hollow-path", "bamboo-hollow-path-surface-05", "La flûte fendue", "J’ai bouché la tige avec de la cire. J’entends encore quelqu’un y reprendre son souffle."],
+    ["bamboo-moon-clearing", "bamboo-moon-clearing-surface-04", "Le mot de passe", "Deux coups brefs. Puis la voix de ma sœur appelle depuis le puits. Elle est à Edo depuis trois ans."],
+
+    ["tsuru-rice-fields", "fields-loft", "Le registre des eaux", "À l’aube, la vanne du haut s’est ouverte seule. Le courant charriait des bouts de papier de prière."],
+    ["fields-drowned-paddies", "fields-drowned-paddies-surface-05", "Les épouvantails", "Nous avons lié des clochettes à leurs manches. Aucun vent cette nuit. Nous n’avons pas dormi."],
+    ["fields-mill-road", "fields-mill-road-surface-03", "La part du seigneur", "Six sacs pour le château, un pour le moulin. Enterrez le reste et marquez la terre d’une pierre blanche."],
+
+    ["kurokawa-main-street", "rice-storehouse-roof", "Le registre du grenier", "Six sacs reçus. Sur les six, un seul portait le poids promis. Les cinq autres respiraient."],
+    ["kurokawa-back-street", "back-tile-gallery", "Les seaux", "Chiyo fait peindre les anses en rouge. L’eau des puits servira au feu, plus jamais au thé."],
+    ["kurokawa-market-east", "market-house-secret", "Le dernier guet", "Si la cloche se tait, regardez les lampes aux fenêtres. Chaque flamme désigne une maison où l’on vit."],
+
+    ["castle-lower-court", "court-gate-roof", "La consigne du jōban", "Les porteurs entreront par la petite porte. Leurs noms seront rayés avant la fin du service."],
+    ["castle-residence", "residence-attic-gallery", "Le sceau brisé", "J’ai vu la main du daimyō apposer son sceau. Son ombre a fini le geste bien après lui."],
+    ["castle-donjon", "donjon-upper-gallery", "La seconde signature", "Deux noms au bas du décret. La même main a écrit les deux. Le second se lit Kanrei."],
+
+    ["tokyo-contemporary-rift", "modern-worksite-canopy", "Objet trouvé", "Le commissariat conserve sous scellés un bol en bois humide. Datation provisoire, printemps 1638."],
+    ["modern-subway-station", "modern-subway-station-surface-05", "Le quai vide", "Le dernier train est parti à 23 h 08. Les capteurs comptent encore neuf voyageurs et une place occupée sans poids."],
+    ["modern-quarantine-hospital", "modern-quarantine-hospital-surface-04", "Observation de garde", "La fièvre tombe sous traitement. L’ombre du patient, elle, se lève encore pour aller boire."],
+
+    ["neo-edo-cyber-rift", "cyber-lantern-crown", "Erreur de copie", "Neuf mémoires enregistrées. À chaque restauration, le réseau alloue une dixième chambre."],
+    ["cyber-neon-market", "cyber-neon-market-surface-02", "Le prix du silence", "On me paie pour retirer un bruit de cloche des souvenirs. Dans les pistes nettoyées, je le retrouve une seconde plus tôt."],
+    ["cyber-maglev-ruins", "cyber-maglev-ruins-surface-04", "La chambre vide", "Rei a ouvert le dernier fichier. On y voit un feu de camp, neuf hommes et un bol posé à nos pieds."],
+  ];
+  for (const [areaId, platformId, title, text] of fragments) {
+    const area = KageLevels.areas[areaId];
+    const surface = area.platforms.find((entry) => entry.id === platformId);
+    if (!surface) throw new Error(`Fragment sans appui dans ${areaId} (${platformId})`);
+    area.pickups.push({
+      id: `fragment-${areaId}`, kind: "fragment", title, text, platformId,
+      x: Math.round(surface.x + surface.w / 2), y: surface.y - 20,
+    });
+  }
+
+  // Cadrage du paysage au départ de la zone, profondeur, couleur de brume
+  // et mouvement local. Les repères jouables restent sur le plan du sol.
+  function landscape(focus, depth, mist, weather, panorama = null) {
+    return { focus, depth, mist, weather, panorama };
+  }
+  const landscapes = {
+    "kai-forest-pass": landscape(0.09, 1.00, "#738db0", "motes"),
+    "forest-abandoned-camp": landscape(0.76, 0.91, "#b5896a", "ash"),
+    "forest-root-sanctuary": landscape(0.42, 1.17, "#967ab5", "spores"),
+    "shigure-bamboo-grove": landscape(0.12, 1.08, "#527b91", "leaves"),
+    "bamboo-hollow-path": landscape(0.92, 1.18, "#6c8298", "rain"),
+    "bamboo-moon-clearing": landscape(0.52, 0.78, "#a28bd9", "motes"),
+    "tsuru-rice-fields": landscape(0.62, 0.82, "#d48658", "leaves"),
+    "fields-drowned-paddies": landscape(0.08, 0.96, "#6f91a0", "rain"),
+    "fields-mill-road": landscape(0.85, 1.24, "#b87950", "motes"),
+    "fields-burning-granary": landscape(0.32, 1.07, "#d96137", "embers"),
+    "kurokawa-main-street": landscape(0.15, 0.88, "#c06642", "embers"),
+    "kurokawa-back-street": landscape(0.97, 1.24, "#748197", "rain"),
+    "kurokawa-market-east": landscape(0.64, 1.10, "#b07b6f", "ash"),
+    "city-castle-approach": landscape(0.36, 0.78, "#8c647d", "embers"),
+    "castle-lower-court": landscape(0.70, 0.85, "#96889b", "ash"),
+    "castle-residence": landscape(0.00, 0.86, "#bf8b68", "dust", "donjon"),
+    "castle-armory": landscape(0.96, 1.28, "#8b7485", "ash", "donjon"),
+    "castle-donjon": landscape(0.46, 1.10, "#c44756", "embers", "donjon"),
+    "castle-yomi-rift": landscape(0.17, 1.11, "#bb447f", "spores"),
+    "tokyo-contemporary-rift": landscape(0.18, 1.00, "#567bb0", "rain"),
+    "modern-subway-station": landscape(0.28, 1.23, "#508786", "dust", "station"),
+    "modern-quarantine-hospital": landscape(0.28, 0.90, "#84a9ba", "snow", "clinic"),
+    "modern-metropolitan-lab": landscape(0.97, 1.31, "#51a195", "rain", "clinic"),
+    "neo-edo-cyber-rift": landscape(0.08, 1.01, "#ac4c9e", "data"),
+    "cyber-neon-market": landscape(0.98, 0.87, "#616cc5", "rain"),
+    "cyber-maglev-ruins": landscape(0.54, 1.16, "#456f8a", "embers"),
+    "cyber-yomi-datacenter": landscape(0.04, 1.18, "#386fae", "data", "archive"),
+    "cyber-shogun-core": landscape(0.89, 0.79, "#d4477c", "spores", "archive"),
+  };
+  for (const [id, scenery] of Object.entries(landscapes)) {
+    KageLevels.areas[id].scenery = scenery;
+  }
+
   host.KageLevels = KageLevels;
   host.KageMassiveBossProfiles = KageMassiveBossProfiles;
 

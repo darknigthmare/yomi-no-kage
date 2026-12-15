@@ -28,22 +28,25 @@ assert.equal(
   "https://raw.githubusercontent.com/darknigthmare/yomi-no-kage/authored-fps-v1/assets/modular/registry.json?v=test",
 );
 assert.equal(production.resolve("game.js?v=42"), "game.js?v=42");
+assert.equal(production.resolve("assets/scenery/station.png"), "assets/scenery/station.png");
 
 const index = fs.readFileSync("index.html", "utf8");
-assert.ok(
-  index.indexOf("asset-runtime.js?v=3") < index.indexOf("game.js?v=42"),
-  "index: le résolveur CDN doit précéder le moteur",
-);
-assert.ok(
-  index.indexOf("asset-runtime.js?v=3") < index.indexOf("cinematic.js?v=13"),
-  "index: le résolveur CDN doit précéder la cinématique",
-);
+function scriptIndex(name, page = index) {
+  const sources = [...page.matchAll(/<script src="([^"?]+)\?v=[^"]+"><\/script>/g)];
+  const matches = sources.filter(([, src]) => src === name);
+  assert.equal(matches.length, 1, name + " doit être chargé une seule fois avec une version");
+  return matches[0].index;
+}
+for (const name of ["game.js", "cinematic.js"]) {
+  assert.ok(scriptIndex("asset-runtime.js") < scriptIndex(name), "le résolveur doit précéder " + name);
+}
+assert.ok(scriptIndex("controls.js") < scriptIndex("game.js"));
 
 const gallery = fs.readFileSync("assets.html", "utf8");
-assert.ok(
-  gallery.indexOf("asset-runtime.js?v=3") < gallery.indexOf("assets-gallery.js?v=20260722-authored-fps-v1"),
-  "artbook: le résolveur CDN doit précéder la galerie",
-);
+for (const src of ["asset-runtime.js", "level-data.js"]) {
+  assert.ok(scriptIndex(src, gallery) < scriptIndex("assets-gallery.js", gallery),
+    src + " doit précéder la galerie");
+}
 
 const vercelIgnore = fs.readFileSync(".vercelignore", "utf8");
 assert.match(vercelIgnore, /^assets\/generated\/$/m);

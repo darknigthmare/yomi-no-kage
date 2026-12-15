@@ -15,7 +15,7 @@
     "Kurokawa, ville des cendres",
     "Le trône du Yomi",
     "Tokyo, année zéro",
-    "Les ombres de Neo-Tokyo",
+    "Les ombres de Neo-Edo",
   ];
   const residentLabels = {
     "chiyo-apothicaire": "Chiyo, apothicaire",
@@ -32,6 +32,11 @@
   const dom = {
     actLabel: document.getElementById("campaign-act-label"),
     zoneLabel: document.getElementById("campaign-zone-label"),
+    completion: document.getElementById("campaign-completion"),
+    chronicle: document.getElementById("campaign-chronicle"),
+    fragmentCount: document.getElementById("fragment-count"),
+    fragmentList: document.getElementById("fragment-list"),
+    saveTitle: document.getElementById("campaign-save-title"),
     actList: document.getElementById("campaign-act-list"),
     objectiveList: document.getElementById("campaign-objective-list"),
     questList: document.getElementById("campaign-quest-list"),
@@ -77,25 +82,179 @@
     }));
   }
 
+  const journal = [
+    [
+      "La patrouille du shogun a laissé ses marques sur les arbres de Kai. Remonte sa piste avant que la brume ne les efface.",
+      "Sous les racines de Take-Mori, Akio retrouve une sandale d’éclaireur. Le même nœud de paille marque le sentier de Shigure.",
+    ],
+    [
+      "Les bambous rendent chaque bruit deux fois. Cherche les liens de papier sur les tiges et retrouve la patrouille.",
+      "L’éclaireur trace dans la boue le trajet des convois. Tous descendent vers les greniers de Tsuru.",
+    ],
+    [
+      "Les digues retiennent une eau chargée de cendres. Rouvre les vannes et protège ceux qui travaillent encore aux champs.",
+      "Du riz noirci coule de la carapace de Shiro-Kabuto. Les sacs du grenier portent le sceau de Kurokawa.",
+    ],
+    [
+      "La quarantaine a coupé la ville en deux. Ouvre un refuge près des puits et donne aux habitants le signal de la cloche.",
+      "À chaque coup de cloche, une lampe s’allume près des puits. De l’autre côté du rempart, le château reste noir.",
+    ],
+    [
+      "Retrouve les registres du daimyō et suis la trace des livraisons jusque dans le donjon.",
+      "L’armure du daimyō s’effondre avec le Kanrei. Dans la faille, une voix annonce le départ d’un train.",
+    ],
+    [
+      "Tokyo a consigné les premières heures de la quarantaine. Rétablis le courant du métro et retrouve le prélèvement de l’hôpital.",
+      "Sur la fiche de l’échantillon, Rei reconnaît le sceau du grenier. Une copie de la souillure circule déjà dans le réseau.",
+    ],
+    [
+      "À Neo-Edo, le Yomi emprunte la mémoire des vivants. Libère les moines et suis le signal jusqu’au cœur du réseau.",
+      "Le signal du Shogun Zéro se tait. Parmi les souvenirs libérés, Akio entend la cloche de Kurokawa.",
+    ],
+  ];
+
+  function ratio({ done, total }) {
+    return `${done}/${total}`;
+  }
+
+  function duration(seconds) {
+    const whole = Math.floor(seconds || 0);
+    return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60]
+      .map(part => String(part).padStart(2, "0")).join(":");
+  }
+
+  function renderCompletion(snapshot) {
+    const progress = snapshot.completion;
+    if (!progress) return;
+    const { story, overall } = progress;
+    const counters = [
+      ["Zones sécurisées", progress.zones], ["Sceaux", progress.seals],
+      ["Foyers activés", progress.checkpoints], ["Fragments", progress.fragments],
+      ["Caches FPS", progress.caches], ["Sceaux anciens", progress.legacy],
+      ["Intérieurs secrets", progress.optional], ["Contrats remis", progress.contracts],
+    ];
+    const notesOpen = dom.completion.querySelector("details")?.open;
+    dom.completion.innerHTML = `
+      <div><b>Chronique complète</b><strong data-total>${overall.percent} %</strong></div>
+      <progress max="${overall.total || 1}" value="${overall.done}" aria-label="Chronique avec exploration et contrats"></progress>
+      ${overall.percent === 100 ? '<p class="chronicle-finished">Tous les sceaux sont purifiés. Le refuge garde le souvenir de ton voyage.</p>' : ""}
+      <div><b>Route principale</b><strong>${story.percent} %</strong></div>
+      <progress max="${story.total || 1}" value="${story.done}" aria-label="Zones sécurisées et sceaux de campagne"></progress>
+      ${counters.map(([label, counter]) => `<div>${label}<b>${ratio(counter)}</b></div>`).join("")}
+      <details class="progress-notes" ${notesOpen ? "open" : ""}><summary>Calcul des pourcentages</summary>
+        <p>Chaque étape vaut un point sur ${overall.total}. La route en compte ${story.total}.
+          Chaque zone inclut son objectif. Les contrats comptent pour la chronique entière.
+          Les sauvetages et l’arsenal sont suivis séparément.</p>
+        <div>Objectifs<b>${ratio(progress.objectives)}</b></div>
+      </details>
+      <div>Sauvetages bonus<b>${ratio(progress.rescues)}</b></div>
+      <div>Lanternes recueillies<b>${ratio(progress.lanterns)}</b></div>
+      <div><button type="button" data-refuge-dojo aria-controls="dojo-screen">Arsenal · Dōjō ›</button><b>${ratio(progress.weapons)}</b></div>
+      ${progress.pendingRewards ? `<small>À retirer au dōjō · ${progress.pendingRewards}</small>` : ""}
+      <div>Temps de jeu<b>${duration(progress.elapsed)}</b></div>
+    `;
+    const fragments = progress.fragments;
+    dom.fragmentCount.textContent = `Fragments du Yomi · ${ratio(fragments)}`;
+    dom.fragmentList.innerHTML = "<p>Explore les hauteurs. Chaque acte cache trois écrits marqués d’un sceau rouge.</p>"
+      + snapshot.acts.filter((act) => act.unlocked || act.completed || act.id === snapshot.area.actId)
+        .map((act) => {
+          const pages = fragments.entries.filter((page) => page.act === act.order);
+          const found = pages.filter((page) => page.found);
+          const report = progress.route.find((entry) => entry.id === act.id);
+          const heading = `<h4 tabindex="-1" id="journal-act-${Number(act.order)}">Acte ${roman(act.order)} · ${report.completion.percent} %</h4>
+            <small>Étapes ${ratio(report.completion)} · Fragments ${found.length}/${pages.length}</small>`;
+          const resolved = act.completed && report && report.seals.done === report.seals.total;
+          const archive = resolved && act.id !== snapshot.area.actId
+            ? `<p><b>Bilan</b> — ${escapeHtml(journal[act.order - 1]?.[1])}</p>` : "";
+          const timing = report?.time
+            ? `<small>2D · ${duration(report.time.side)} — FPS · ${duration(report.time.fps)}</small>` : "";
+          const cache = report?.cache;
+          const clue = cache ? (cache.found
+            ? `<p><b>Cache FPS trouvée</b> — ${escapeHtml(cache.label)}</p>`
+            : `<p><b>Cache FPS</b> — ${escapeHtml(cache.hint)}</p>`) : "";
+          const missing = report.missedFires.map(name =>
+            `<small>Foyer à activer · ${escapeHtml(name)}</small>`).join("");
+          const interiors = report.interiors.map(place =>
+            `<small>${place.found ? "Purifié" : "À purifier"} · ${escapeHtml(place.label)} (${escapeHtml(place.area)})</small>`).join("");
+          const rescue = report.rescue;
+          const bonus = rescue ? `<p><b>${escapeHtml(rescue.label)} · ${ratio(rescue.lanterns)}</b> — ${rescue.found
+            ? escapeHtml(rescue.memory)
+            : "Sauvetage bonus · " + escapeHtml(rescue.area) + " · Rejoins les lanternes en hauteur."}</p>` : "";
+          return heading + timing + archive + clue + bonus + missing + interiors + pages.map((page) => page.found
+            ? `<p><b>${escapeHtml(page.title)}</b> — ${escapeHtml(page.text)}</p>`
+            : `<small class="missing-fragment">À trouver · ${escapeHtml(page.area)}</small>`).join("");
+        }).join("");
+    const act = snapshot.acts.find((entry) => entry.id === snapshot.area.actId);
+    if (!act) return;
+    const detail = progress.route.find((entry) => entry.id === act.id);
+    const sealed = detail.seals.done === detail.seals.total;
+    const resolved = act.completed && sealed;
+    const entry = journal[act.order - 1];
+    const bonus = act.completed ? `<small>Prime reçue · ${rewardLabel(snapshot.actBonus)}</small>` : "";
+    const note = act.completed && !sealed
+      ? "La route est dégagée. Il reste à purifier l’autel de cet acte."
+      : entry?.[Number(resolved)];
+    dom.chronicle.innerHTML = `
+      <h4>${resolved ? "Bilan" : "Carnet"} · Acte ${roman(act.order)}</h4>
+      <p>${escapeHtml(note)}</p>${bonus}
+    `;
+  }
+
+  function renderTravel({ area, travel }) {
+    if (!travel) return;
+    document.getElementById("checkpoint-count").textContent =
+      `Chemin des foyers · ${travel.destinations.length}`;
+    document.getElementById("checkpoint-hint").textContent = !travel.available
+      ? "En 2D, active le foyer, sécurise la zone et purifie son éventuel sceau pour voyager."
+      : travel.destinations.length < 2 ? "Sécurise un autre foyer pour le relier à celui-ci."
+      : "Rejoins un foyer déjà sécurisé. Le voyage est gratuit.";
+    const list = document.getElementById("checkpoint-destinations");
+    list.innerHTML = travel.destinations.map(target => {
+      const here = area.id === target.areaId;
+      const hints = [here && "Ici", target.fragment && "Fragment", target.cache && "Cache FPS", target.rescue && "Sauvetage"].filter(Boolean);
+      return `<button type="button" data-campaign-action="travel" data-campaign-id="${escapeHtml(target.areaId)}"
+        ${here || !travel.available ? "disabled" : ""}>
+        ${roman(target.order)} · ${escapeHtml(target.label)}
+        ${hints.length ? `<small>${hints.join(" · ")}</small>` : ""}
+      </button>`;
+    }).join("");
+  }
+
   function renderActs(snapshot) {
-    const currentActId = snapshot.campaign?.currentActId;
+    const currentActId = snapshot.area?.actId || snapshot.campaign?.currentActId;
     const currentOrder = Number(snapshot.area?.actOrder || snapshot.campaign?.currentActOrder || 1);
     const acts = currentActs(snapshot);
     dom.actList.innerHTML = acts.map((act) => {
-      const active = act.id === currentActId || Number(act.order) === currentOrder;
-      const state = act.completed ? "completed" : (act.unlocked || active ? "unlocked" : "locked");
-      const zoneCount = Array.isArray(act.areaIds) && act.areaIds.length ? act.areaIds.length : 4;
+      const active = currentActId ? act.id === currentActId : Number(act.order) === currentOrder;
+      const detail = snapshot.completion?.route.find((entry) => entry.id === act.id);
+      const cleared = act.completed && detail && detail.seals.done === detail.seals.total;
+      const state = cleared ? "completed" : (act.unlocked || active ? "unlocked" : "locked");
+      const title = escapeHtml(FALLBACK_ACTS[act.order - 1] || String(act.label || act.id).replace(/^Acte\s+[IVX]+\s*[—-]\s*/i, ""));
+      const complete = detail?.completion.percent === 100;
       return `
-        <li class="${state}${active ? " active" : ""}" aria-current="${active ? "step" : "false"}">
+        <li class="${state}${active ? " active" : ""}${complete ? " explored" : ""}" aria-current="${active ? "step" : "false"}">
           <span>${roman(act.order)}</span>
           <p>
-            <b>${escapeHtml(String(act.label || act.id).replace(/^Acte\\s+[IVX]+\\s*[—-]\\s*/i, ""))}</b>
-            <small>${act.completed ? "ACTE ACCOMPLI" : `${zoneCount} ZONE${zoneCount > 1 ? "S" : ""}`}</small>
+            ${state === "locked" ? `<b>${title}</b>` : `<button type="button" data-journal-act="${Number(act.order)}"
+              aria-controls="fragment-list" aria-label="Journal de l’acte ${roman(act.order)} · ${title}"><b>${title}</b></button>`}
+            <small>${detail ? `${detail.completion.percent} % · Zones ${ratio(detail.zones)} · Sceau ${ratio(detail.seals)}` : ""}</small>
           </p>
-          <i aria-hidden="true">${act.completed ? "✓" : (state === "locked" ? "鎖" : "•")}</i>
+          <i aria-hidden="true">${complete ? "★" : cleared ? "✓" : state === "locked" ? "鎖" : "›"}</i>
         </li>
       `;
     }).join("");
+  }
+
+  function objectiveHint(objective) {
+    if (objective.completed) return "Objectif accompli";
+    if (objective.completionMethod === "manual-targets") {
+      return `Cibles activées · ${objective.progress || 0}/${objective.targetCount}`;
+    }
+    return ({
+      "checkpoint-reach": "Rejoindre le foyer",
+      "enemy-death": "Vaincre le gardien",
+      "area-clear": "Sécuriser la zone",
+    })[objective.completionMethod] || "En cours";
   }
 
   function renderObjectives(snapshot) {
@@ -113,7 +272,7 @@
         <span aria-hidden="true">${objective.completed ? "✓" : "命"}</span>
         <p>
           <b>${escapeHtml(objective.label || objective.id)}</b>
-          <small>${objective.completed ? "OBJECTIF ACCOMPLI" : escapeHtml(String(objective.type || "mission").toUpperCase())}</small>
+          <small>${escapeHtml(objectiveHint(objective))}</small>
         </p>
       </article>
     `).join("");
@@ -123,8 +282,9 @@
     const parts = [];
     if (reward.mon) parts.push(`${reward.mon} mon`);
     if (reward.tamahagane) parts.push(`${reward.tamahagane} tamahagane`);
-    if (reward.yomiAsh) parts.push(`${reward.yomiAsh} cendres`);
-    if (reward.supplies) parts.push(`${reward.supplies} provisions`);
+    if (reward.yomiAsh) parts.push(`${reward.yomiAsh} cendre${reward.yomiAsh > 1 ? "s" : ""}`);
+    if (reward.supplies) parts.push(`${reward.supplies} provision${reward.supplies > 1 ? "s" : ""}`);
+    if (reward.reputation) parts.push(`${reward.reputation} réputation`);
     if (reward.unlockWeapon) parts.push("arme");
     return parts.join(" · ") || "réputation";
   }
@@ -156,6 +316,13 @@
 
   function renderFacilities(snapshot) {
     const definitions = game.hubFacilities?.() || {};
+    const effects = snapshot.contaminationEffects;
+    const benefits = effects && snapshot.hub?.facilities?.forge ? {
+      forge: `Rang maximal +${snapshot.hub.facilities.forge.level}`,
+      dojo: `Maîtrise ×${effects.masteryGainMultiplier.toLocaleString("fr-FR")}`,
+      infirmary: `Foyer +${effects.checkpointHealing} PV · Repos −${effects.restPurification} de souillure`,
+      shrine: `Foyer −${effects.checkpointPurification} de souillure · Contamination −${(100 * (1 - effects.contaminationGainMultiplier)).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`,
+    } : {};
     dom.facilityList.innerHTML = Object.entries(definitions).map(([id, facility]) => {
       const state = snapshot.hub?.facilities?.[id] || { level: 1 };
       const level = Number(state.level) || 1;
@@ -163,7 +330,7 @@
       const cost = facility.baseCost * level;
       return `
         <article class="campaign-facility">
-          <p><b>${escapeHtml(facility.label)}</b><small>${escapeHtml(facility.description)}</small></p>
+          <p><b>${escapeHtml(facility.label)}</b><small>${escapeHtml(benefits[id] || facility.description)}</small></p>
           <span>NIV. ${level}</span>
           <button
             class="pixel-button compact"
@@ -171,7 +338,7 @@
             data-campaign-id="${escapeHtml(id)}"
             type="button"
             ${maxed || !snapshot.refugeServicesAvailable ? "disabled" : ""}
-          >${maxed ? "MAX" : `${cost} ${escapeHtml(facility.currencyId).toUpperCase()}`}</button>
+          >${maxed ? "MAX" : `${cost} ${facility.currencyId === "yomiAsh" ? "CENDRES" : escapeHtml(facility.currencyId).toUpperCase()}`}</button>
         </article>
       `;
     }).join("");
@@ -192,17 +359,34 @@
     dom.supplies.textContent = Number(snapshot.hub?.supplies) || 0;
     dom.contamination.textContent = `${Math.round(Number(snapshot.contamination) || 0)} %`;
     dom.hubLevel.textContent = Number(snapshot.hub?.level) || 1;
-    dom.residents.textContent = (snapshot.hub?.residents || [])
-      .map((id) => residentLabels[id] || id)
-      .join(" · ");
+    const residents = (snapshot.hub?.residents || []).map((id) => residentLabels[id] || id);
+    const rescues = [
+      ["obj-bamboo-rescue-scout", "Éclaireur de Shigure"],
+      ["obj-fields-defend-farmers", "Familles de Tsuru"],
+      ["obj-cyber-free-memory-monks", "Moines-mémoires"],
+    ];
+    for (const [id, label] of rescues) {
+      if (snapshot.campaign?.completedObjectiveIds?.includes(id)) residents.push(label);
+    }
+    dom.residents.textContent = residents.join(" · ");
     dom.activeWeapon.textContent = snapshot.activeWeapon?.name || snapshot.activeWeapon?.id || "Kurokage";
     dom.weaponRank.textContent = `RANG +${Number(snapshot.activeWeapon?.upgradeLevel) || 0}`;
     if (dom.rest) dom.rest.disabled = !snapshot.refugeServicesAvailable;
-    if (dom.weaponUpgrade) dom.weaponUpgrade.disabled = !snapshot.refugeServicesAvailable;
+    if (dom.weaponUpgrade) {
+      const rank = snapshot.activeWeapon?.upgradeLevel || 0;
+      const limited = rank >= (snapshot.hub?.facilities?.forge?.level || 1);
+      dom.weaponUpgrade.disabled = !snapshot.refugeServicesAvailable || limited;
+      dom.weaponUpgrade.textContent = rank >= 5 ? "RANG MAXIMAL"
+        : limited ? `FORGE NIV. ${rank + 1} REQUISE`
+        : `AMÉLIORER · ${1 + rank * 2} TAMAHAGANE`;
+    }
+    dom.saveTitle.textContent = snapshot.save?.persistent ? "CHRONIQUE SAUVEGARDÉE" : "SESSION TEMPORAIRE";
     dom.saveIndicator.dataset.state = snapshot.save?.persistent ? "persistent" : "memory";
     dom.saveLabel.textContent = snapshot.save?.recoverySource === "backup"
       ? "Copie de secours restaurée"
       : (snapshot.save?.persistent ? "Sauvegarde locale principale + secours" : "Session mémoire uniquement");
+    renderCompletion(snapshot);
+    renderTravel(snapshot);
     renderActs(snapshot);
     renderObjectives(snapshot);
     renderQuests(snapshot);
@@ -220,6 +404,7 @@
       return "Chronique mise à jour.";
     }
     const reasons = {
+      route: "Voyage indisponible. Vérifiez que les deux foyers sont sécurisés.",
       supplies: "Il manque une provision pour se reposer.",
       funds: "Ressources insuffisantes pour cette amélioration.",
       forge: "Améliorez d’abord la forge pour dépasser ce rang.",
@@ -232,6 +417,28 @@
   }
 
   screen.addEventListener("click", (event) => {
+    if (event.target.closest("[data-refuge-dojo]")) {
+      game.openLoadout();
+      return;
+    }
+    const order = event.target.closest("[data-journal-act]")?.dataset.journalAct;
+    if (order) {
+      const heading = document.getElementById("journal-act-" + order);
+      if (!heading) return;
+      dom.fragmentList.closest("details").open = true;
+      heading.focus({ preventScroll: true });
+      // Sur téléphone le panneau entier défile. Sur bureau, seule la
+      // colonne du journal défile. Tenir compte du changement de format.
+      const showHeading = () => {
+        if (document.activeElement !== heading) return;
+        const column = heading.closest(".campaign-quests");
+        const pane = column.scrollHeight > column.clientHeight ? column : column.closest(".campaign-layout");
+        pane.scrollTop += heading.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+      };
+      showHeading();
+      requestAnimationFrame(showHeading);
+      return;
+    }
     const button = event.target.closest("[data-campaign-action]");
     if (!button || button.disabled) return;
     const action = button.dataset.campaignAction;
@@ -243,8 +450,8 @@
   screen.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     const focusable = [...screen.querySelectorAll(
-      'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-    )].filter((element) => !element.hidden);
+      'summary, button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    )].filter((element) => !element.hidden && element.getClientRects().length);
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];

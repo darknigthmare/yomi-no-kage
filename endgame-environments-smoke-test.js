@@ -243,8 +243,9 @@ for (const marker of [
 }
 
 const indexSource = fs.readFileSync(absolute("index.html"), "utf8");
-assert.match(indexSource, /game\.js\?v=41/);
+const gameScript = indexSource.match(/<script src="game\.js\?v=(\d+)"><\/script>/);
 
+assert.ok(Number(gameScript?.[1]) >= 42, "le moteur chargé doit inclure les environnements de fin de jeu");
 console.log("Expansion environment smoke test passed.");
 console.log("  4 packs / 16 layers / 48 props / 48 platforms");
 console.log("  previews: ?preview=contemporary, ?preview=cyberpunk, ?preview=forest, ?preview=fields");

@@ -43,6 +43,28 @@ function extractMaps() {
 }
 
 const maps = extractMaps();
+assert.equal(maps.length, 12);
+assert.equal(KageLevels.rescueFpsMissions.length, 5);
+for (const mission of KageLevels.rescueFpsMissions) {
+  assert.equal(mission.mapIndex, maps.length);
+  assert.ok(materials.profiles[mission.materialProfile]);
+  assert.equal(mission.lanterns.length, 2);
+  assert.equal(new Set(mission.map.map(row => row.length)).size, 1);
+  assert.equal(mission.map.join("").split("3").length - 1, 1, mission.id);
+  for (const point of mission.lanterns) {
+    assert.equal(mission.map[Math.floor(point.y)][Math.floor(point.x)], "0", mission.id);
+  }
+  maps.push(mission.map);
+}
+assert.equal(new Set(maps.map(map => map.join("\n"))).size, 17,
+  "Chaque mission doit posséder son propre plan");
+for (const mission of KageLevels.campaignFpsMissions) {
+  const map = maps[mission.mapIndex];
+  const [ax, ay] = mission.altar;
+  assert.equal(map[Math.floor(ay)][Math.floor(ax)], "3", mission.id);
+  assert.equal(map.join("").split("3").length - 1, 1, mission.id);
+  assert.equal(map[Math.floor(mission.detour.y)][Math.floor(mission.detour.x)], "0", mission.id);
+}
 const tileById = new Map(materials.tiles.map((tile) => [tile.id, tile]));
 const targetMissions = [
   {

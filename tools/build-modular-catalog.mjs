@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { buildRegistryCache } from "./build-registry-cache.mjs";
 
 const root = process.cwd();
 const modularRoot = path.join(root, "assets", "modular");
@@ -544,6 +545,8 @@ writeUtf8Replacing(outputRegistry, `${JSON.stringify({
   fpsPipeline,
   fps,
 }, null, 2)}\n`);
+
+buildRegistryCache(outputRegistry);
 
 writeUtf8Replacing(outputCatalog, `${JSON.stringify({
   schema: 2,

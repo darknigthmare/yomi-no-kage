@@ -1161,6 +1161,72 @@
       .map((entry) => entry.id),
   );
 
+  // Seconde voie d’acquisition au dōjō. Chaque jalon est une action vérifiable
+  // du parcours principal. Les butins et contrats peuvent accorder une arme
+  // plus tôt. La dernière remise précède le combat du Shōgun Zéro.
+  const DOJO_MILESTONES = {
+    "obj-forest-follow-traces": ["bokuto", "jo"],
+    "obj-forest-purify-camp": ["ono"],
+    "obj-forest-defeat-take-mori": ["su-yari", "kanabo"],
+    "forest-root-heart": ["bo-shuriken"],
+
+    "obj-bamboo-cut-wards": ["naginata", "bo"],
+    "obj-bamboo-rescue-scout": ["yumi-hankyu"],
+    "obj-bamboo-defeat-kumo": ["kyoketsu-shoge"],
+    "bamboo-moon-sanctum": ["07-takekaze", "shakujo"],
+
+    "obj-fields-open-irrigation": ["kama-yari"],
+    "obj-fields-defend-farmers": ["sasumata", "uchine"],
+    "obj-fields-break-spore-mill": ["masakari"],
+    "obj-fields-defeat-aka-ushi": ["hachiwari"],
+    "fields-granary-cellar": ["09-akatsuki", "makibishi"],
+
+    "obj-city-enter-quarantine": ["tsukubo", "sodegarami"],
+    "obj-city-open-refuge": ["jitte", "kusari-kunai"],
+    "obj-city-ring-fire-bell": ["03-hinezumi"],
+    "obj-city-defeat-engeki": ["jumonji-yari"],
+    "city-firewatch-vault": ["tanegashima-teppo", "hira-shuriken"],
+
+    "obj-castle-break-barracks-seal": ["naginata-lourde", "chigiriki"],
+    "obj-castle-find-daimyo-records": ["tessen-ferme", "tanto"],
+    "obj-castle-purify-armory": ["kikuchi-yari", "manrikigusari"],
+    "obj-castle-defeat-kanrei": ["06-kegare-kiri"],
+    "obj-castle-stabilize-warp": ["05-yomibane"],
+    "castle-yomi-threshold": ["02-shogun-no-in"],
+
+    "obj-modern-read-emergency-records": ["tachi"],
+    "obj-modern-restore-power": ["otsuchi"],
+    "obj-modern-secure-sample": ["yumi-daikyu"],
+    "obj-modern-defeat-metro-colossus": ["tetsubo"],
+    "modern-lab-containment": ["bajozutsu", "tanegashima-cavalerie"],
+
+    "obj-cyber-calibrate-katana": ["04-shirogane", "08-raijin-no-tsume"],
+    "obj-cyber-free-memory-monks": ["tessen-ouvert", "nunchaku-ryukyu"],
+    "obj-cyber-destroy-drone-nests": ["nagamaki", "kusarigama"],
+    "obj-cyber-defeat-hacker": ["10-mujo", "odachi"],
+  };
+
+  function dojoRewards(profile) {
+    // level-data.js peut être chargé après ce catalogue, notamment au démarrage.
+    const levels = global.KageLevels;
+    const completed = new Set(profile?.campaign?.completedObjectiveIds);
+    return Object.entries(DOJO_MILESTONES).flatMap(([key, ids]) => {
+      const objective = levels?.campaignObjectives?.[key];
+      const mission = levels?.campaignFpsMissions?.find((entry) => entry.id === key);
+      const act = levels?.campaignActs?.[(objective || mission)?.actId];
+      if (!act) return [];
+      const earned = objective
+        ? completed.has(objective.id)
+        : profile?.secrets?.[mission.secretId] === true;
+      const task = objective ? objective.label : `Sceau FPS · ${mission.altarObjective}`;
+      return ids.map((id) => ({
+        id, earned, actOrder: act.order,
+        label: `Acte ${act.order} · ${task}`,
+        ...(objective ? { objectiveId: key } : { missionId: key }),
+      }));
+    });
+  }
+
   function weaponById(id) {
     return weaponMap.get(String(id || "")) || null;
   }
@@ -1200,6 +1266,7 @@
     defaults,
     defaultLoadout,
     defaultUnlockedWeapons,
+    dojoRewards,
     weaponById,
     weaponsForSlot,
     isWeaponCompatibleWithSlot,

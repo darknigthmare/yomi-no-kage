@@ -1991,3 +1991,196 @@ body.reduce-motion *::after {
   .campaign-footer p { min-height: 1.6rem; }
   .campaign-footer .pixel-button { width: 100%; min-height: 2.7rem; }
 }
+
+/* Commandes personnalisées. Les réglages utilisent le panneau défilant existant. */
+.control-bindings {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid #55514a;
+  color: #e7deca;
+  font-size: 0.8rem;
+}
+.control-bindings summary {
+  color: #f0c486;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.control-bindings p { max-width: 66ch; line-height: 1.5; }
+.binding-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.4rem;
+  padding-block: 0.25rem;
+  border-bottom: 1px solid #ffffff14;
+  overflow-wrap: anywhere;
+}
+.binding-row b { color: #84ddd4; }
+.binding-row select { min-width: 0; font: inherit; }
+.control-bindings button { max-width: 100%; margin-top: 0.75rem; }
+.settings-panel :focus { scroll-margin-block: 5rem; }
+.control-bindings summary:focus-visible,
+body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summary, a, [tabindex="0"]):focus {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.controls-card dt { flex-wrap: wrap; }
+.controls-card kbd[hidden] { display: none; }
+.control-bindings .settings-check { margin-top: 0.75rem; }
+#dojo-confirm kbd { margin-left: 0.5rem; }
+#dojo-confirm kbd[hidden] { display: none; }
+
+/* La surface de caméra se superpose au canvas, jamais aux actions du HUD. */
+@media (pointer: coarse), (max-width: 760px) {
+  .icon-button { z-index: 21; }
+  .touch-controls {
+    --target-limit: 44px;
+    --target: min(var(--target-limit), calc((100vw - 46px) / 7), calc((177.77dvh - 46px) / 7));
+    align-items: end;
+  }
+  body.largeTouch .touch-controls { --target-limit: 52px; }
+  body.leftHanded .touch-controls { flex-direction: row-reverse; }
+  body.leftHanded .touch-look { left: 0.45rem; right: 38%; }
+  .touch-cluster.movement {
+    display: grid;
+    grid-template-areas: ". up ." "left down right";
+    grid-template-columns: repeat(3, var(--target));
+    grid-template-rows: repeat(2, var(--target));
+    gap: 4px;
+    width: auto;
+    height: auto;
+  }
+  .movement .left { grid-area: left; }
+  .movement .right { grid-area: right; }
+  .movement .up { grid-area: up; }
+  .movement .down { grid-area: down; }
+  .movement .touch-button { position: static; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; }
+  .touch-cluster.actions {
+    width: auto;
+    height: auto;
+    grid-template-columns: repeat(4, var(--target));
+    grid-template-rows: repeat(3, var(--target));
+    gap: 4px;
+  }
+  .actions .touch-button { font-size: clamp(0.5rem, 1.5vw, 0.62rem); }
+}
+
+/* Chronique du Pin Noir */
+.chronicle-progress {
+  padding-bottom: .6rem;
+  color: #c9c5b9;
+  font: .78rem/1.45 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+.chronicle-progress div { display: flex; align-items: baseline; justify-content: space-between; gap: .25rem; }
+.chronicle-progress b { color: #efdfbf; }
+.chronicle-progress [data-refuge-dojo] {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dotted;
+  color: #f6c77c;
+  font: inherit;
+  padding: .3rem 0;
+  cursor: pointer;
+}
+.chronicle-progress > small { display: block; color: #add6c0; font: .8rem Georgia, serif; }
+.chronicle-progress strong { font-size: 1.2rem; color: #ebac64; }
+.chronicle-progress progress {
+  display: block;
+  height: .4rem;
+  width: 100%;
+  margin: .18rem 0 .48rem;
+  border: none;
+  background: #33353a;
+  accent-color: #d99758;
+}
+.chronicle-progress progress::-webkit-progress-bar { background: #33353a; }
+.chronicle-progress progress::-webkit-progress-value { background: #d99758; }
+.chronicle-progress progress::-moz-progress-bar { background: #d99758; }
+.chronicle-progress [data-total] { color: #95d5b2; }
+.chronicle-progress progress:first-of-type { accent-color: #79be9b; }
+.chronicle-progress progress:first-of-type::-webkit-progress-value { background: #79be9b; }
+.chronicle-progress progress:first-of-type::-moz-progress-bar { background: #79be9b; }
+.progress-notes { border-block: 1px solid #413a31; margin: .35rem 0; }
+.progress-notes summary { cursor: pointer; padding: .38rem 0; color: #ebce96; }
+.progress-notes p { margin: .2rem 0 .5rem; }
+.campaign-act-list small { color: #b7b5ae; font: .7rem/1.25 Georgia, serif; white-space: normal; }
+.campaign-act-list b { font-size: .69rem; }
+.campaign-act-list li.locked { color: #a5a49e; }
+.campaign-act-list li { position: relative; }
+.campaign-act-list button {
+  display: block;
+  width: 100%;
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.campaign-act-list button::after { content: ""; position: absolute; inset: 0; }
+.campaign-act-list :is(button:hover, button:focus-visible)::after { outline: 1px solid #dfb779; }
+.campaign-act-list li.explored { border-color: #bc9055; }
+.campaign-act-list li.explored i, .chronicle-finished { color: #ffd894; }
+#fragment-list h4 { scroll-margin-top: .5rem; }
+.campaign-layout, .campaign-quests { overflow-anchor: none; }
+#fragment-list h4:focus { outline: 1px solid #dfb779; }
+.chronicle-notes {
+  padding: .65rem .15rem;
+  margin-bottom: .55rem;
+  border-bottom: 1px solid #554a39;
+  color: #d9ccb2;
+  font: .89rem/1.45 Georgia, serif;
+}
+.chronicle-notes h4 { margin: 0; color: #eca469; font-size: .85rem; }
+.chronicle-notes p { margin: .18rem 0; }
+.chronicle-notes small { color: #a4cca9; }
+.campaign-quest > p, .campaign-residents, .campaign-facility small,
+.campaign-quest footer small, .campaign-objective small {
+  color: #c4bda9;
+  font: .76rem/1.4 Georgia, serif;
+}
+.campaign-quest header b, .campaign-facility b, .campaign-objective b { font-size: .73rem; }
+.campaign-quest header span { font-size: .58rem; }
+#end-completion { color: #dfc28c; font: .9rem/1.45 Georgia, serif; white-space: pre-line; }
+.end-card { max-height: 96%; overflow-y: auto; touch-action: pan-y; }
+@media (max-width: 560px) {
+  .campaign-layout { display: block; overflow: auto; touch-action: pan-y; }
+  .campaign-act-list li { grid-template-columns: 1rem minmax(0,1fr) .7rem; gap: .2rem; }
+  .campaign-act-list b { white-space: normal; }
+}
+.chronicle-archive { color: #d6cfbf; font: .85rem/1.45 Georgia, serif; margin-bottom: .7rem; }
+.chronicle-archive summary { color: #f1cf92; cursor: pointer; border: 1px solid #574831; padding: .55rem; background: #181615; }
+.chronicle-archive h4 { color: #ebac64; margin: .65rem 0 .2rem; }
+.chronicle-archive small { display: block; color: #bab5aa; }
+.chronicle-archive p { margin: .35rem 0; }
+#checkpoint-travel { margin-top: .7rem; }
+#checkpoint-travel summary { overflow-wrap: anywhere; }
+#checkpoint-destinations { display: grid; gap: .35rem; }
+#checkpoint-destinations button {
+  padding: .52rem; min-height: 2.5rem; text-align: left; cursor: pointer; font: inherit;
+  color: #f6e6be; border: 1px solid #6b5343; background: #231f20; overflow-wrap: anywhere;
+}
+#checkpoint-destinations small { color: #edb468; }
+#checkpoint-destinations button:disabled { cursor: default; opacity: .72; }
+#checkpoint-destinations button:is(:hover,:focus-visible):enabled { border-color: #f6c778; background: #4a2921; }
+.campaign-quest .pixel-button, .campaign-facility .pixel-button { font-size: .6rem; min-height: 2rem; }
+.campaign-facility > span, .campaign-save-state b, .campaign-save-state small,
+.campaign-weapon-upgrade > span, .campaign-weapon-upgrade > small { font-size: .6rem; }
+.campaign-footer p { font-size: .69rem; color: #c6c3b9; }
+.campaign-resources span { color: #bfbcb2; font-size: clamp(.53rem, .9vw, .7rem); }
+.campaign-weapon-upgrade .pixel-button { white-space: normal; font-size: .72rem; }
+@media (max-width: 760px) {
+  .campaign-facility { grid-template-columns: 1fr; }
+  .campaign-facility > span { text-align: left; }
+  .campaign-quest footer, .campaign-quest header { flex-wrap: wrap; }
+  .campaign-act-list li { grid-template-columns: 1.5rem minmax(0,1fr) .8rem; gap: .24rem; }
+  .campaign-act-list b { white-space: normal; }
+  .campaign-act-list li > span { font-size: .85rem; }
+  .campaign-footer .pixel-button { min-height: 2rem; font-size: .6rem; }
+  .campaign-resources span { letter-spacing: normal; white-space: normal; }
+}

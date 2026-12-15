@@ -118,6 +118,7 @@
   const settingsMaster = document.getElementById("settings-master-volume");
   const settingsMusic = document.getElementById("settings-music-volume");
   const settingsSfx = document.getElementById("settings-sfx-volume");
+  const settingsAmbience = document.getElementById("settings-ambience-volume");
   const settingsMuted = document.getElementById("settings-muted");
   const settingsReducedMotion = document.getElementById("settings-reduced-motion");
   const settingsScreenShake = document.getElementById("settings-screen-shake");
@@ -148,6 +149,7 @@
       master: 85,
       music: 55,
       sfx: 85,
+      ambience: 55,
       muted: false,
       reducedMotion: false,
       screenShake: true,
@@ -160,10 +162,12 @@
       const master = Number(value.master);
       const music = Number(value.music);
       const sfx = Number(value.sfx);
+      const ambience = Number(value.ambience ?? defaults.ambience);
       return {
         master: Number.isFinite(master) ? Math.max(0, Math.min(100, master)) : defaults.master,
         music: Number.isFinite(music) ? Math.max(0, Math.min(100, music)) : defaults.music,
         sfx: Number.isFinite(sfx) ? Math.max(0, Math.min(100, sfx)) : defaults.sfx,
+        ambience: Number.isFinite(ambience) ? Math.max(0, Math.min(100, ambience)) : defaults.ambience,
         muted: Boolean(value.muted),
         reducedMotion: Boolean(value.reducedMotion),
         screenShake: value.screenShake !== false,
@@ -258,6 +262,7 @@
     setRange(settingsMaster, preferences.master);
     setRange(settingsMusic, preferences.music);
     setRange(settingsSfx, preferences.sfx);
+    setRange(settingsAmbience, preferences.ambience);
     if (settingsMuted) settingsMuted.checked = preferences.muted;
     if (settingsScreenShake) settingsScreenShake.checked = preferences.screenShake;
     if (settingsHighContrast) settingsHighContrast.checked = preferences.highContrast;
@@ -268,6 +273,7 @@
     audio?.setMasterVolume?.(preferences.master / 100);
     audio?.setMusicVolume?.(preferences.music / 100);
     audio?.setSfxVolume?.(preferences.sfx / 100);
+    audio?.setAmbienceVolume?.(preferences.ambience / 100);
     audio?.setMuted?.(preferences.muted);
     const audioButton = document.getElementById("audio-button");
     audioButton?.setAttribute("aria-pressed", String(preferences.muted));
@@ -304,9 +310,12 @@
       progress = window.KageSave?.getProgress?.() || window.KageSave?.load?.()?.progress;
     } catch (_) { /* sauvegarde facultative */ }
     continueButton.dataset.saveAvailable = String(hasSave);
+    continueButton.textContent = hasSave && progress?.completed ? "EXPLORATION LIBRE" : "CONTINUER";
     continueButton.disabled = !hasSave;
     continueButton.setAttribute("aria-disabled", String(!hasSave));
-    continueNote.textContent = hasSave
+    continueNote.textContent = hasSave && progress?.completed
+      ? "Victoire conservée · Termine ta chronique depuis le dernier foyer."
+      : hasSave
       ? `Chronique sauvegardée — chapitre ${Math.max(1, Number(progress?.chapter || 0) + 1)}, dernier foyer disponible.`
       : "Aucune chronique sauvegardée.";
   }
@@ -416,9 +425,13 @@
     startButton.click();
   });
 
-  [settingsMaster, settingsMusic, settingsSfx].forEach((input) => {
+  Object.entries({
+    master: settingsMaster,
+    music: settingsMusic,
+    sfx: settingsSfx,
+    ambience: settingsAmbience,
+  }).forEach(([key, input]) => {
     input?.addEventListener("input", () => {
-      const key = input === settingsMaster ? "master" : (input === settingsMusic ? "music" : "sfx");
       preferences[key] = Number(input.value);
       applyPreferences();
       writeSettings();
@@ -445,13 +458,11 @@
     applyPreferences({ announce: true });
   });
 
-  document.getElementById("audio-button")?.addEventListener("click", () => {
-    window.setTimeout(() => {
-      if (typeof window.gameAudio?.isMuted !== "function") return;
-      preferences.muted = Boolean(window.gameAudio.isMuted());
-      if (settingsMuted) settingsMuted.checked = preferences.muted;
-      writeSettings();
-    }, 0);
+  // Garder le menu synchronisé avec le bouton, le clavier et la manette.
+  window.addEventListener("yomi:mute-changed", (event) => {
+    preferences.muted = Boolean(event.detail?.muted);
+    if (settingsMuted) settingsMuted.checked = preferences.muted;
+    writeSettings();
   });
 
   reducedMotionMedia?.addEventListener?.("change", syncMotionPreference);

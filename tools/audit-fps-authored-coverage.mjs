@@ -35,6 +35,7 @@ function audit() {
     seen.add(k);
   }
   const issues = [], rows = [];
+  const originals = new Map();
   let verified = 0;
   for (const c of roster) {
     const label = c.category + '/' + c.id;
@@ -63,8 +64,11 @@ function audit() {
       const sourceHash = imported?.sources?.[dir]?.sha256;
       const noSynthesis = claims && ['fusion','mirror','projection','interpolation','phaseSynthesis']
         .every(k => view.pixelTransforms?.[k] === false);
-      const ok = Boolean(claims && validContract && digest && digest === sourceHash &&
-        view.sourceSha256 === sourceHash && view.sourceAtlas === p && noSynthesis);
+      const previous = originals.get(digest);
+      if (claims && previous) issues.push(label + ': duplicate original ' + dir + ' = ' + previous);
+      const ok = Boolean(claims && validContract && digest && !previous && digest === sourceHash &&
+        view.sourceSha256 === sourceHash && view.sourceAtlas === p && !view.derivedFrom && noSynthesis);
+      if (ok) originals.set(digest, label + '/' + dir);
       if (ok) { drawn.push(dir); verified++; } else missing.push(dir);
       if (claims && !ok) issues.push(label + ': unverified authored view ' + dir);
       if (digest && !input) issues.push(label + ': raw atlas without import contract ' + dir);

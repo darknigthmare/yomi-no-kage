@@ -12,6 +12,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+from statistics import median
 import subprocess
 from typing import Any
 
@@ -569,6 +570,41 @@ def fps_directional_weapon_rigs(
     return result
 
 
+def lateral_render_scales(sprite: dict[str, Any]) -> dict[str, list[float]]:
+    """Match the two preserved profiles to the six independently drawn poses.
+
+    Only change display geometry, never atlas pixels. The same factor applies
+    to body and attachments, around the ground anchor. Previously harmonized
+    banks do not need a second adjustment.
+    """
+    banks = sprite.get("fpsDirections", {})
+    views = [d for d in FPS_DIRECTIONS if d not in ("left", "right")]
+    if not all(banks.get(d, {}).get("authoredDirection") for d in views):
+        return {}
+
+    def heights(direction: str, animation: str) -> list[int]:
+        with Image.open(ROOT / banks[direction]["animations"][animation]) as sheet:
+            alpha = sheet.convert("RGBA").getchannel("A")
+            width = sheet.width // 6
+            result = []
+            for index in range(6):
+                box = alpha.crop((index * width, 0, (index + 1) * width, sheet.height)).getbbox()
+                if not box:
+                    raise ValueError(f"Empty pose: {direction}/{animation}/{index}")
+                result.append(box[3] - box[1])
+            return result
+
+    factors = {}
+    for animation in ANIMATIONS:
+        reference = list(zip(*(heights(d, animation) for d in views)))
+        lateral = zip(heights("left", animation), heights("right", animation))
+        factors[animation] = [
+            rounded(min(1.0, median(poses) / median(profiles)))
+            for poses, profiles in zip(reference, lateral)
+        ]
+    return factors
+
+
 def character_sprite_paths() -> list[tuple[str, Path]]:
     result: list[tuple[str, Path]] = []
     for category_folder in sorted(path for path in CHARACTER_ROOT.iterdir() if path.is_dir()):
@@ -675,6 +711,11 @@ def main() -> int:
                 )
                 if directional_rigs:
                     fps_rig["directions"] = directional_rigs
+                pristine = fps_sprite_path.parent / "sources-authored-six-way-v1" / "lateral-pristine-v1"
+                if not pristine.is_dir():
+                    factors = lateral_render_scales(fps_sprite)
+                    if factors:
+                        fps_rig["lateralRenderScales"] = factors
                 enemy_fps_count += 1
                 enemy_fps_frames += sum(
                     len(frames) for frames in fps_rig["animations"].values()
