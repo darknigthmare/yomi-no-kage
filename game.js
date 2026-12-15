@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "chronique-v7";
+  const ASSET_VERSION = "duels-v1";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -382,6 +382,7 @@
   }
 
   function persistAmmoMap() {
+    if (game.duel) return;
     try {
       const profile = window.KageSave?.load?.();
       if (!profile || !game?.ammoByType) return;
@@ -544,6 +545,7 @@
   }
 
   function applyContaminationFromHit(damage, source = {}) {
+    if (game.duel) return 0;
     const isContaminatingHit = Boolean(
       source.attacker
       || source.source === "detached-equipment"
@@ -1727,9 +1729,9 @@
   }
 
   async function fetchModularRegistry() {
-    // Le tag distant historique ne contient que le JSON. En local, le cache
-    // gzip inclut les mêmes champs, jusqu'aux poses et ancrages directionnels.
-    if (window.KageAssets?.remoteAssets === false && typeof DecompressionStream === "function") {
+    // Une ancienne publication peut ne disposer que du registre JSON.
+    const compactAvailable = window.KageAssets?.remoteAssets === false || window.KageAssets?.compressedRegistry;
+    if (compactAvailable && typeof DecompressionStream === "function") {
       try {
         const compact = await fetch(
           resolveAssetPath(`assets/modular/registry.json.gz?v=${ASSET_VERSION}`),
@@ -1771,6 +1773,7 @@
       document.body.dataset.rosterCharacters = String(modularRoster.characters.length);
       document.body.dataset.rosterWeapons = String(modularRoster.weapons.length);
       applyRosterToGame(game);
+      if (game.status === "campaign") dispatchCampaignUpdated("roster");
     } catch (_) {
       // Le bestiaire historique reste un secours jouable hors serveur HTTP.
     }
@@ -2161,7 +2164,7 @@
   let lastTime = performance.now();
   let rafId = 0;
 
-  function createGameState(loadoutOverride = persistedPlayerLoadout()) {
+  function createGameState(loadoutOverride = persistedPlayerLoadout(), duelDefinition = null) {
     const loadout = normalizePlayerLoadout(loadoutOverride);
     const defeated = new Set(savedProgress()?.defeatedEnemyIds || []);
     const ammoByType = persistedAmmoMap();
@@ -2230,7 +2233,8 @@
       side: makeSideState(),
       fps: {
         current: 0,
-        missions: FPS_DEFS.map((_, index) => makeFpsMission(index, defeated)),
+        missions: duelDefinition ? [makeFpsMission(0, new Set(), duelDefinition)]
+          : FPS_DEFS.map((_, index) => makeFpsMission(index, defeated)),
         zBuffer: new Array(320).fill(20),
       },
     };
@@ -2797,7 +2801,7 @@
   }
 
   function persistRunProgress(patch = {}) {
-    if (!window.KageSave?.setProgress || !game || game.restoringProgress) return null;
+    if (!window.KageSave?.setProgress || !game || game.duel || game.restoringProgress) return null;
     const previous = savedProgress();
     const areaId = patch.areaId || game.side?.areaId || sideAreaIdForChapter(game.chapter);
     const area = sideAreaById(areaId);
@@ -3279,8 +3283,7 @@
     }
   }
 
-  function makeFpsMission(index, defeated) {
-    const def = FPS_DEFS[index];
+  function makeFpsMission(index, defeated, def = FPS_DEFS[index]) {
     const persistedPurification = persistedFpsMission(def.secretId);
     const mapIndex = clamp(
       Math.floor(Number(def.mapIndex ?? index) || 0),
@@ -3350,7 +3353,8 @@
       secretId: def.secretId || null,
       reward: def.reward ? { ...def.reward } : null,
       sealReward: Math.max(0, Number(def.sealReward) || 0),
-      map: MAPS[mapIndex],
+      definition: def,
+      map: def.map || MAPS[mapIndex],
       player: { x: def.start[0], y: def.start[1], angle: def.start[2] },
       altar: { x: def.altar[0], y: def.altar[1] },
       detour: def.detour ? { ...def.detour } : null,
@@ -3443,7 +3447,8 @@
     const requiredIds = Array.isArray(window.KageLevels?.campaignRuntime?.fpsMissionIds)
       ? window.KageLevels.campaignRuntime.fpsMissionIds
       : [];
-    const campaignMissions = (game?.fps?.missions || []).filter((mission) =>
+    const campaignState = game?.duel?.campaign || game;
+    const campaignMissions = (campaignState?.fps?.missions || []).filter((mission) =>
       mission.campaignMission
       && (!requiredIds.length || requiredIds.includes(mission.id)));
     const total = Math.max(
@@ -4098,6 +4103,7 @@
   }
 
   function restartGame() {
+    if (game.duel) return finishDuel("left");
     document.exitPointerLock?.();
     const canContinue = window.KageSave?.hasContinue?.() || false;
     startGame(canContinue ? { continue: true } : {});
@@ -4126,6 +4132,7 @@
   }
 
   function returnToTitle() {
+    if (game.duel) finishDuel("left");
     document.exitPointerLock?.();
     game.status = "title";
     document.body.dataset.state = "title";
@@ -4259,6 +4266,7 @@
     const acts = campaignActs();
     return {
       completion: chronicleProgress(profile, acts),
+      duels: duelRoster(profile),
       travel: linkedCheckpoints(profile),
       actBonus: campaignActCompletionReward(),
       area: {
@@ -4351,6 +4359,7 @@
   }
 
   function openCampaignScreen() {
+    if (game.duel) return finishDuel("left");
     if (!dom.campaign || !["playing", "paused"].includes(game.status)) return false;
     game.campaignReturnStatus = game.status;
     game.status = "campaign";
@@ -4445,7 +4454,97 @@
     }
   }
 
+  function duelRoster(profile) {
+    const times = profile.progress?.duelTimes || {};
+    const entries = (window.KageLevels?.duelists || []).map(({ id, arena }) => {
+      const character = modularRoster.characters.find(c => c.id === id);
+      return {
+        id, name: character?.name || "Chargement…", bestMs: times[id] || 0,
+        court: window.KageLevels.duelArenas[arena].label, ready: Boolean(character),
+        portrait: character?.fpsDirections?.front?.animations?.idle,
+      };
+    });
+    return {
+      entries, done: entries.filter(d => d.bestMs).length,
+      available: game.mode === "side" && !game.pendingTravel && !game.duel,
+      last: game.lastDuel || null,
+    };
+  }
+
+  document.getElementById("duel-hall")?.addEventListener?.("toggle", event => {
+    if (!event.currentTarget.open) return;
+    requestBitmap(bitmapAssets.fpsWallAtlas);
+    requestBitmap(ensureFpsPlayerAssets().idle);
+  });
+
+  function startDuel(id) {
+    const opponent = window.KageLevels?.duelists?.find(d => d.id === id);
+    const entry = modularRoster.characters.find(c => c.id === id);
+    if (!opponent || !entry || game.duel || game.mode !== "side"
+        || game.status !== "campaign" || game.pendingTravel) return { ok: false, reason: "duel" };
+
+    const arena = window.KageLevels.duelArenas[opponent.arena];
+    const definition = {
+      ...arena, id: "duel-" + id, label: entry.name, enemies: [], bossHp: 18,
+      altar: arena.boss, bossRosterId: id, musicState: "boss", musicIntensity: 0.84,
+      announcement: arena.label.toUpperCase() + " · " + entry.name.toUpperCase(),
+    };
+    // Le duel possède sa propre simulation. Le monde de campagne reste
+    // suspendu, même si le joueur arrive en plein combat ou depuis la pause.
+    const campaign = game;
+    const trial = createGameState(campaign.loadout, definition);
+    trial.duel = { campaign, id, elapsed: 0, victoryMs: 0 };
+    trial.kills = campaign.kills;
+    trial.seals = campaign.seals;
+    const ranged = arsenalWeaponById(trial.loadout.ranged);
+    trial.ammo = rangedAmmoCapacity(ranged);
+    trial.ammoByType[rangedAmmoType(ranged)] = trial.ammo;
+    const enemy = trial.fps.missions[0].enemies[0];
+    equipRosterEntry(enemy, entry, 40 + opponent.arena);
+    enemy.duelist = true;
+    enemy.behaviorFamily = opponent.family;
+    enemy.ai.heading = Math.PI / 2;
+    clearHeldControls();
+    game = trial;
+    game.status = "playing";
+    document.body.dataset.state = "playing";
+    showOnly(null);
+    lastTime = performance.now();
+    enterFps(0, false);
+    updateHud();
+    canvas.focus?.({ preventScroll: true });
+    return { ok: true };
+  }
+
+  function finishDuel(outcome) {
+    const duel = game.duel;
+    if (!duel) return false;
+    const { campaign, id, victoryMs } = duel;
+    const result = { id, outcome, ms: victoryMs, record: false };
+    if (victoryMs) {
+      result.outcome = "won";
+      const times = savedProgress()?.duelTimes || {};
+      result.record = !times[id] || victoryMs < times[id];
+      if (result.record) window.KageSave?.setProgress?.({ duelTimes: { ...times, [id]: victoryMs } });
+    }
+    clearHeldControls();
+    document.exitPointerLock?.();
+    document.body.classList.remove("fps-mode");
+    campaign.settings = game.settings;
+    game = campaign;
+    game.lastDuel = result;
+    lastTime = performance.now();
+    document.body.dataset.state = "campaign";
+    const music = sideMusicState();
+    setMusicState(music.state, music.intensity);
+    showOnly(dom.campaign);
+    updateHud();
+    dispatchCampaignUpdated("duel-result", result);
+    return true;
+  }
+
   function handleCampaignAction(action, id = "") {
+    if (action === "duel") return startDuel(id);
     let result;
     if (action === "travel") return travelBetweenCheckpoints(id);
     if (action === "close") {
@@ -4481,6 +4580,7 @@
   }
 
   function openLoadout() {
+    if (game.duel) return false;
     if (!dom.dojo || game.status === "dying" || game.status === "ended") return false;
     if (game.status === "loadout") return true;
     game.loadoutReturnStatus = ["playing", "paused", "campaign"].includes(game.status)
@@ -4531,6 +4631,9 @@
     // Seule la simulation est plafonnée à 33 ms. Le chrono mesure le temps
     // actif réel, même sur un écran lent. Les menus arrêtent les deux.
     game.elapsed += activeSeconds;
+    if (game.duel && game.transition <= 0.05 && !game.duel.victoryMs) {
+      game.duel.elapsed += activeSeconds;
+    }
     const actId = currentSideArea()?.actId;
     if (actId) {
       const time = game.timeByAct[actId] ||= { side: 0, fps: 0 };
@@ -4584,6 +4687,10 @@
 
     if (game.mode === "side") updateSide(dt);
     else updateFps(dt);
+    if (game.duel?.victoryMs && currentMission().enemies[0].dead) {
+      finishDuel("won");
+      return;
+    }
     updateHud();
   }
 
@@ -5668,7 +5775,7 @@
         pattern,
       };
     }
-    if (enemy.boss) {
+    if (enemy.boss && (!enemy.duelist || family === "melee")) {
       return {
         family,
         speed: 0.7,
@@ -6538,6 +6645,11 @@
       enemy.deathTimer = ENEMY_DEATH_DURATION;
       enemy.hurtTimer = 0;
       enemy.attack = 0;
+      if (game.duel) {
+        game.duel.victoryMs = Math.max(1, Math.round(game.duel.elapsed * 1000));
+        playAudio("playPickup");
+        return true;
+      }
       game.kills += 1;
       game.score += enemy.boss ? 1500 : 180;
       advanceQuestProgress("kill", {
@@ -6783,6 +6895,7 @@
     // Une seconde interaction sur le seuil de départ pourrait charger son
     // intérieur FPS pendant que la sauvegarde bascule sur le foyer d'arrivée.
     if (game.status !== "playing" || (game.pendingTravel && !game.pendingTravel.swapped)) return;
+    if (game.duel) return finishDuel("left");
     if (game.mode === "side") {
       const portal = nearestSidePortal();
       if (!portal) {
@@ -6826,7 +6939,7 @@
     const mission = currentMission();
     const remaining = mission.rescue ? 0 : mission.enemies.filter(isEnemyAlive).length;
     if (mission.rescue) {
-      const [x, y] = FPS_DEFS[game.fps.current].start;
+      const [x, y] = mission.definition.start;
       if (Math.hypot(mission.player.x - x, mission.player.y - y) < 1 && lineOfSight(mission, mission.player.x, mission.player.y, x, y)) {
         returnToSide(false);
         return;
@@ -6935,6 +7048,7 @@
   }
 
   function switchMode() {
+    if (game.duel && game.status === "playing") return finishDuel("left");
     if (game.status !== "playing" || game.transition > 0.25) return;
     if (game.mode === "side") {
       if (nearestSidePortal()) interact();
@@ -6964,7 +7078,7 @@
       0,
       Math.max(0, game.fps.missions.length - 1),
     );
-    const def = FPS_DEFS[game.fps.current] || FPS_DEFS[0];
+    const def = currentMission().definition;
     const mission = currentMission();
     if (mission.rescue) {
       // Un garde ayant suivi le joueur jusqu’au seuil ne doit pas bloquer
@@ -7028,6 +7142,7 @@
   }
 
   function finishGame(victory) {
+    if (game.duel) return finishDuel("lost");
     game.status = "ended";
     document.body.dataset.state = "ended";
     document.exitPointerLock?.();
@@ -10133,7 +10248,7 @@
   }
 
   function currentFpsMaterialScheme() {
-    const def = FPS_DEFS[game.fps.current] || FPS_DEFS[0];
+    const def = currentMission().definition;
     const fallback = FPS_MATERIAL_SCHEMES[def.altarAssetIndex] || FPS_MATERIAL_SCHEMES[0];
     const materialLibrary = window.KageLevels?.visualStandards?.fpsMaterials;
     const profileId = def.materialProfile || def.id || "contaminated-sanctuary";
@@ -10320,6 +10435,42 @@
   // Surfaces préparées une fois par mission. Le plafond partage les UV du
   // sol et les lampes occupent des cellules fixes, même pendant un demi-tour.
   let fpsInterior = null;
+  // Les bannières sont peintes dans la texture du mur. Elles suivent donc
+  // la perspective, l’éclairage et l’occultation du reste de la salle.
+  function drawDuelBanner(c, court) {
+    const emblems = {
+      pine:   ["....#....", "...###...", "..#####..", "...###...", ".#######.", "..#####..", "#########", "....#....", "...###..."],
+      flower: ["...###...", "...###...", "##..#..##", "###...###", ".##.#.##.", "...#.#...", "..##.##..", ".###.###.", "..#...#.."],
+      ember:  [".....#...", "....##...", "...###...", ".#.####..", ".#####.#.", "####.####", "###...###", ".##...##.", "...###..."],
+      bolt:   ["....####.", "...####..", "..####...", ".####....", "#########", "....####.", "...####..", "..###....", ".##......"],
+    };
+    const rect = (x, y, w, h, color) => {
+      c.fillStyle = color;
+      c.fillRect(x, y, w, h);
+    };
+    const gold = "#eed490";
+    rect(73, 24, 110, 190, "#0e0911b3");
+    rect(76, 22, 104, 186, court.cloth);
+    for (const x of [82, 172]) rect(x, 26, 2, 177, gold);
+    for (const y of [34, 178, 186]) rect(83, y, 90, 2, gold);
+    for (const radius of [37, 33]) {
+      c.strokeStyle = gold;
+      c.lineWidth = radius === 37 ? 3 : 1;
+      c.beginPath();
+      c.arc(128, 103, radius, 0, TAU);
+      c.stroke();
+    }
+    emblems[court.crest].forEach((row, y) => Array.from(row).forEach((pixel, x) => {
+      if (pixel === "#") rect(110 + x * 4, 85 + y * 4, 4, 4, gold);
+    }));
+    for (let x = 76; x < 180; x += 8) {
+      rect(x, 26, 8, 182, x % 24 === 4 ? "#0e091138" : "#ffebbd09");
+      rect(x, 209, 4, 5 + x % 7, "#b58149");
+    }
+    rect(60, 18, 136, 8, "#211417");
+    rect(59, 19, 138, 2, gold);
+  }
+
   function fpsPanel(interior, tile, lit, ceiling) {
     const { scheme, atlas, lamp } = interior;
     const wood = scheme.atlasId === "feudal";
@@ -10417,6 +10568,7 @@
         }
       }
     }
+    if (!ceiling && interior.court && tile === scheme.altarWall) drawDuelBanner(c, interior.court);
     return ceiling ? c.getImageData(0, 0, FPS_PLANE_SIZE, FPS_PLANE_SIZE).data : panel;
   }
 
@@ -10425,8 +10577,9 @@
     const atlas = fpsAtlasBitmap(scheme.atlasId);
     const source = fpsFloorSource(scheme.atlasId, scheme.floorTile);
     if (!source) return null;
-    const lamp = FPS_LAMP_COLORS[mission.id] || [255, 192, 100];
-    const interior = { mission, scheme, lamp, atlas, source, walls: [] };
+    const court = mission.definition.crest ? mission.definition : null;
+    const lamp = court?.lamp || FPS_LAMP_COLORS[mission.id] || [255, 192, 100];
+    const interior = { mission, scheme, lamp, court, atlas, source, walls: [] };
     const ceilingTile = scheme.atlasId === "feudal" ? 0 : (scheme.atlasId === "cyber" ? 2 : 1);
     interior.ceiling = [false, true].map(lit => fpsPanel(interior, ceilingTile, lit, true));
     // Un masque de quatre bits par case donne les contacts sol-mur. Il reste
@@ -10476,6 +10629,9 @@
     const wrap = size - 1;
     const floorScale = size * scheme.floorScale;
     const [r, g, b] = interior?.lamp || [0, 0, 0];
+    const court = interior?.court;
+    const centerX = court ? court.start[0] : 0;
+    const centerY = court ? (court.start[1] + court.boss[1]) / 2 : 0;
     const [fogR, fogG, fogB] = scheme.fog;
 
     for (let row = 0; row < horizon; row++) {
@@ -10515,7 +10671,14 @@
         const contact = Math.min(1, 0.37 + edge * 3.4);
         const pool = lit ? Math.max(0, 1 - 4 * ((u - .5) ** 2 + (v - .5) ** 2)) : 0;
         const light = exposure * contact * (0.72 + 0.31 * pool);
-        const glow = exposure * pool * pool * 0.105;
+        let glow = exposure * pool * pool * 0.105;
+        if (court) {
+          // Cercles de pigment au sol, ancrés en coordonnées de la salle.
+          const radius2 = (worldX - centerX) ** 2 + (worldY - centerY) ** 2;
+          const pigment = Math.abs(radius2 - 4.0) < 0.11 || Math.abs(radius2 - 3.42) < 0.05
+            || Math.abs(radius2 - 0.28) < 0.028;
+          if (pigment) glow += 0.4 * exposure * contact;
+        }
         const fx = Math.floor(worldX * floorScale) & wrap;
         const fy = Math.floor(worldY * floorScale) & wrap;
         const offset = (fy * size + fx) * 4;
@@ -10539,7 +10702,7 @@
 
   function fpsWallTileIndex(hit, scheme = currentFpsMaterialScheme()) {
     const mission = currentMission();
-    const def = FPS_DEFS[game.fps.current] || FPS_DEFS[0];
+    const def = currentMission().definition;
     const mapWidth = mission.map[0]?.length || 0;
     const mapHeight = mission.map.length;
     const boundary = hit.mapX <= 0
@@ -10846,7 +11009,7 @@
       drawFpsWallColumn(hit, i * 2, H / 2 - halfHeight, halfHeight * 2, corrected, scheme, interior);
     }
 
-    drawFpsAltar(mission);
+    if (!game.duel) drawFpsAltar(mission);
     drawFpsCache(mission);
     const lanterns = mission.lanterns.filter(item => !game.takenPickupIds.has(item.id)
       && lineOfSight(mission, p.x, p.y, item.x, item.y));
@@ -11188,7 +11351,7 @@
     const angle = normalizeAngle(Math.atan2(dy, dx) - p.angle);
     if (Math.abs(angle) > FOV * 0.7 || distance < 0.2) return;
 
-    const missionDef = FPS_DEFS[game.fps.current] || FPS_DEFS[0];
+    const missionDef = currentMission().definition;
     const altarAssetIndex = clamp(Number(missionDef.altarAssetIndex) || 0, 0, bitmapAssets.fpsAltars.length - 1);
     const scheme = currentFpsMaterialScheme();
     const eraObjective = scheme.atlasId === "contemporary" || scheme.atlasId === "cyber";
@@ -11407,10 +11570,15 @@
     }
     ctx.fillStyle = "rgba(118,247,239,.38)";
     ctx.fill();
-    const [entryX, entryY] = FPS_DEFS[game.fps.current].start;
+    const [entryX, entryY] = mission.definition.start;
     ctx.strokeStyle = "#ddffff";
     ctx.strokeRect(Math.round(entryX * scale) - 2.5, Math.round(entryY * scale) - 2.5, 5, 5);
-    mapDiamond(Math.round(altar.x * scale), Math.round(altar.y * scale), mission.purified ? "#83f4b8" : "#ffd071");
+    if (game.duel) {
+      const opponent = mission.enemies[0];
+      mapDiamond(Math.round(opponent.x * scale), Math.round(opponent.y * scale), "#ff7d78");
+    } else {
+      mapDiamond(Math.round(altar.x * scale), Math.round(altar.y * scale), mission.purified ? "#83f4b8" : "#ffd071");
+    }
     for (const item of mission.lanterns) {
       if (!game.takenPickupIds.has(item.id)) mapDiamond(Math.round(item.x * scale), Math.round(item.y * scale), "#ff7dba");
     }
@@ -11497,7 +11665,7 @@
       ? "Sceaux des sept missions FPS obligatoires"
       : "Sceaux historiques";
     dom.score.textContent = game.kills;
-    dom.mode.textContent = game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE";
+    dom.mode.textContent = game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE";
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
     dom.hint.textContent = controls?.hint(game.mode, nearbyPortal?.prompt) ?? (game.mode === "side"
       ? (nearbyPortal
@@ -11535,6 +11703,11 @@
   }
 
   function objectiveText() {
+    if (game.duel) {
+      const { elapsed, victoryMs } = game.duel;
+      const seconds = ((victoryMs || elapsed * 1000) / 1000).toFixed(2).replace(".", ",");
+      return `${victoryMs ? "Victoire" : "Duel"} · ${seconds} s · E pour rentrer`;
+    }
     if (game.mode === "side") {
       const activeMassiveBoss = game.side.enemies.find((enemy) =>
         isMassiveEnemy(enemy) && isEnemyAlive(enemy));
@@ -11579,7 +11752,7 @@
     if (mission.rescue) {
       if (mission.purified) return "Sauvetage terminé · V pour sortir";
       const n = lanternCount(mission);
-      const [x, y] = FPS_DEFS[game.fps.current].start;
+      const [x, y] = mission.definition.start;
       if (Math.hypot(mission.player.x - x, mission.player.y - y) < 1) {
         return `Lanternes ${n}/${mission.lanterns.length} · E pour ressortir`;
       }
@@ -12019,6 +12192,7 @@
       player2d: { ...game.side.player },
       playerFps: { ...currentMission().player },
       fpsMissionId: currentMission().id,
+      duelId: game.duel?.id || null,
       fpsOptional: currentMission().optional,
       fpsCampaignMission: currentMission().campaignMission,
       fpsMapIndex: currentMission().mapIndex,
@@ -12152,7 +12326,7 @@
       fpsMissionSnapshot: () => {
         const mission = currentMission();
         const scheme = currentFpsMaterialScheme();
-        const definition = FPS_DEFS[game.fps.current] || FPS_DEFS[0];
+        const definition = currentMission().definition;
         const doorCells = Array.isArray(definition.doorCells)
           ? definition.doorCells.map(([x, y]) => [x, y])
           : [];

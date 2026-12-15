@@ -10,7 +10,7 @@
     />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111217'/%3E%3Ccircle cx='16' cy='16' r='13' fill='%23b62f33'/%3E%3Cpath stroke='%23f0d8b0' stroke-width='3' d='M5 10h22M8 16h16M11 11v14m10-14v14'/%3E%3C/svg%3E" />
     <title>Yomi no Kage — L'Ombre du Shogun</title>
-    <link rel="stylesheet" href="styles.css?v=33" />
+    <link rel="stylesheet" href="styles.css?v=34" />
   </head>
   <body>
     <main class="game-shell" aria-label="Yomi no Kage, jeu d'action pixel-art">
@@ -479,6 +479,14 @@
               <button class="pixel-button primary compact campaign-rest" data-campaign-action="rest" type="button">
                 SE REPOSER · 1 PROVISION
               </button>
+              <details id="duel-hall" class="duel-hall">
+                <summary>Défi des treize <span id="duel-count"></span></summary>
+                <div class="duel-notice">
+                  <p id="duel-help"></p>
+                  <p id="duel-result" role="status" aria-live="polite"></p>
+                </div>
+                <div id="duel-list" class="duel-list"></div>
+              </details>
               <div id="campaign-facility-list" class="campaign-facility-list"></div>
               <div class="campaign-weapon-upgrade">
                 <span>ARME ACTIVE</span>
@@ -560,15 +568,15 @@
     </main>
 
     <noscript>Ce jeu nécessite JavaScript pour fonctionner.</noscript>
-    <script src="asset-runtime.js?v=4"></script>
+    <script src="asset-runtime.js?v=5"></script>
     <script src="audio.js?v=7"></script>
     <script src="arsenal.js?v=3"></script>
-    <script src="save.js?v=7"></script>
+    <script src="save.js?v=8"></script>
     <script src="loadout.js?v=2"></script>
-    <script src="level-data.js?v=18"></script>
+    <script src="level-data.js?v=19"></script>
     <script src="controls.js?v=1"></script>
-    <script src="game.js?v=47"></script>
-    <script src="campaign-ui.js?v=8"></script>
+    <script src="game.js?v=48"></script>
+    <script src="campaign-ui.js?v=9"></script>
     <script src="cinematic.js?v=15"></script>
   </body>
 </html>

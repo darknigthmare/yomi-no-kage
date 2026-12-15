@@ -57,6 +57,13 @@
     };
   }
 
+  function normalizeDuelTimes(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([id, ms]) =>
+      /^mb-\d\d-[a-z0-9-]+$/.test(id) && Number.isSafeInteger(ms) && ms > 0
+    ).slice(0, 64));
+  }
+
   function normalizeActTimes(value) {
     return Object.fromEntries(Object.entries(objectMap(value, 7))
       .filter(([id]) => /^act-0[1-7]-[a-z0-9-]+$/.test(id))
@@ -133,6 +140,7 @@
         score: 0,
         elapsed: 0,
         timeByAct: {},
+        duelTimes: {},
         visitedAreas: [],
         takenPickupIds: [],
         consumedCheckpointIds: [],
@@ -330,6 +338,7 @@
         score: number(source.progress?.score, defaults.progress.score, 0, 999999999),
         elapsed: number(source.progress?.elapsed, defaults.progress.elapsed, 0, 99999999),
         timeByAct: normalizeActTimes(source.progress?.timeByAct),
+        duelTimes: normalizeDuelTimes(source.progress?.duelTimes),
         visitedAreas: uniqueStrings(source.progress?.visitedAreas).slice(0, 64),
         takenPickupIds: uniqueStrings(source.progress?.takenPickupIds).slice(0, 512),
         consumedCheckpointIds: uniqueStrings(source.progress?.consumedCheckpointIds).slice(0, 128),

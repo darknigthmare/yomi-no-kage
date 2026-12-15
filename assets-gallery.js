@@ -152,6 +152,8 @@
     const rescues = levels.rescueFpsMissions || [];
     const bonus = count(rescues.flatMap(distribution));
     const encounters = count([...missions, ...annexes, ...rescues].flatMap(distribution));
+    const duelists = levels.duelists || [];
+    const duelCoverage = count(duelists.map(d => d.id));
     const bestiary = count(catalog.filter(c => c.fpsDirections).map(c => c.id));
     audit.querySelector("summary").textContent =
       `Vues FPS dessinées · Campagne ${campaign.ratio} · Bestiaire ${bestiary.ratio}`;
@@ -180,9 +182,14 @@
       }).join("");
     const extra = list => list.map(m => group(m.label, distribution(m),
       `${m.enemies.length + Number(Boolean(m.boss))} apparitions`)).join("");
+    const courts = (levels.duelArenas || []).map(({ label }, arena) => {
+      const ids = duelists.filter(d => d.arena === arena).map(d => d.id);
+      return group(label, ids, `${ids.length} duels`);
+    }).join("");
     container.innerHTML = `<p id="mission-coverage">Toutes les missions · ${encounters.ratio}</p>
       ${acts}<h3>Intérieurs annexes · ${additional.ratio}</h3>${extra(annexes)}
-      <h3>Sauvetages · ${bonus.ratio}</h3>${extra(rescues)}`;
+      <h3>Sauvetages · ${bonus.ratio}</h3>${extra(rescues)}
+      <h3>Défi des treize · ${duelCoverage.ratio}</h3>${courts}`;
     container.onclick = event => {
       const id = event.target.closest("[data-character]")?.dataset.character;
       if (id) openAsset(id, "front");
@@ -378,7 +385,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=chronique-v7"))
+  fetch(assetUrl("assets/modular/catalog.json?v=duels-v1"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

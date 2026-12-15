@@ -4,10 +4,10 @@
   /*
    * Les banques d'animation complètes dépassent la taille d'un déploiement
    * Vercel Hobby. Elles restent versionnées avec le jeu dans GitHub et sont
-   * servies depuis un tag immuable en production. En local, les chemins restent
+   * servies depuis un commit immuable en production. En local, les chemins restent
    * inchangés afin que l'édition et les validateurs travaillent sur les sources.
    */
-  const releaseRef = "authored-fps-v1";
+  const releaseRef = "b23e772ff2dbf8a1cc00859261389a0263cdba10";
   const repositoryRoot = `https://raw.githubusercontent.com/darknigthmare/yomi-no-kage/${releaseRef}/`;
   const hostname = typeof location === "object" ? String(location.hostname || "") : "";
   const remoteAssets = /(^|\.)vercel\.app$/i.test(hostname);
@@ -22,6 +22,7 @@
   window.KageAssets = Object.freeze({
     releaseRef,
     repositoryRoot,
+    compressedRegistry: true,
     remoteAssets,
     resolve,
   });

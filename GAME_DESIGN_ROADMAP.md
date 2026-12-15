@@ -26,6 +26,7 @@ route complète de la forêt de Kai au Shogun Zero :
 | Missions FPS obligatoires | 7 |
 | Missions FPS historiques | 5 |
 | Sauvetages FPS | 5 missions et 10 lanternes |
+| Défi des treize | 4 arènes et 13 duels FPS chronométrés |
 | Largeur 2D cumulée | 86 400 px |
 
 Le jeu possède également un refuge, quatre services, quatre contrats, une
@@ -74,10 +75,9 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 - 105 ennemis sont déclarés et résolus dans le registre ;
 - 8 directions, 5 animations et 6 frames sont disponibles ;
 - 4 200 planches logiques et 25 200 cellules sont exportées ;
-- 360 des 630 vues non latérales ont une source indépendante vérifiée.
-  Les 60 personnages utilisés dans les 17 intérieurs FPS ont tous leurs
-  six vues dessinées. Les 18 nouveaux personnages apparaissent dans les
-  [sauvetages](docs/sauvetages.jpg).
+- 438 des 630 vues non latérales ont une source indépendante vérifiée.
+  Les 60 personnages des 17 intérieurs et les 13 adversaires du
+  [Défi des treize](docs/defi-des-treize.jpg) ont tous leurs six vues dessinées.
 - l’anti-fusion, le phase-lock, les axiales et diagonales passent les
   validateurs exhaustifs ;
 - les orientations historiques dérivées restent des projections propres, pas
@@ -85,8 +85,7 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 
 Travail restant :
 
-- produire les 270 vues manquantes pour les 13 sous-boss restants, les
-  22 boss et les dix géants.
+- produire les 192 vues manquantes pour les 22 boss et les dix géants.
 - conserver le contrat anti-composite et le phase-lock lors de ces remplacements ;
 - inspecter visuellement 100 % des boss et sous-boss après remplacement ;
 - valider le chargement à la demande et l’éviction du cache.
@@ -186,7 +185,7 @@ Travail restant :
 - confirmer que seuls le biome, les personnages et les directions visibles
   sont chargés ;
 - profiler le Canvas pendant une foule, un boss massif et une mission FPS ;
-- migrer le tag GitHub Raw provisoire vers un CDN/stockage d’objets avec
+- migrer les fichiers servis par GitHub Raw vers un CDN ou un stockage d’objets avec
   budgets, cache immuable et contrôle de disponibilité ;
 - décider si les planches doivent être converties en WebP lossless ou
   regroupées autrement ;

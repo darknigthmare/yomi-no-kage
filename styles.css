@@ -2153,6 +2153,33 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
   .campaign-act-list li { grid-template-columns: 1rem minmax(0,1fr) .7rem; gap: .2rem; }
   .campaign-act-list b { white-space: normal; }
 }
+.duel-hall { margin: .65rem 0; border: 1px solid #69503c; background: #13131a; color: #ddd2bb; }
+.duel-hall summary {
+  cursor: pointer; color: #ffda95; padding: .67rem .55rem;
+  font: bold .91rem/1.35 Georgia, serif; background: linear-gradient(110deg, #39211f, #19191d);
+}
+#duel-count { display: inline-block; margin-left: .3rem; font: bold .72rem/1.3 monospace; color: #b6e4d3; }
+.duel-notice { padding: .55rem; font: .82rem/1.38 Georgia, serif; }
+.duel-notice p { margin: 0; }
+#duel-result:not(:empty) { margin-top: .5rem; color: #fccc8c; }
+.duel-list { display: grid; grid-template-columns: minmax(0, 1fr); }
+.duel-row {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center;
+  gap: .55rem; width: 100%; padding: .48rem .4rem; text-align: left;
+  border: 0; border-top: 1px solid #413643; background: #19171c; color: #f0dfc0;
+  font: .85rem/1.32 Georgia, serif; cursor: pointer;
+}
+.duel-row:nth-child(even) { background: #14151a; }
+.duel-row:not(:disabled):hover, .duel-row:focus-visible { background: #362421; outline: 1px solid #d09b64; outline-offset: -2px; }
+.duel-row:disabled { opacity: .63; cursor: default; }
+.duel-portrait {
+  display: block; width: 36px; height: 48px; overflow: hidden;
+  background: radial-gradient(ellipse at center bottom, #9e6449, #241f26 80%);
+}
+.duel-portrait img { display: block; max-width: none; width: 216px; height: 48px; image-rendering: pixelated; }
+.duel-row small { display: block; font-size: .73rem; color: #c1b6ab; }
+.duel-row em { font: bold .73rem/1.1 monospace; color: #f2b878; }
+.duel-row.won em { color: #92dec8; }
 .chronicle-archive { color: #d6cfbf; font: .85rem/1.45 Georgia, serif; margin-bottom: .7rem; }
 .chronicle-archive summary { color: #f1cf92; cursor: pointer; border: 1px solid #574831; padding: .55rem; background: #181615; }
 .chronicle-archive h4 { color: #ebac64; margin: .65rem 0 .2rem; }

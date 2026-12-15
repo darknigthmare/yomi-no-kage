@@ -277,6 +277,108 @@ async function completeEpilogue() {
   assert.equal(getState().kills, 252);
   console.log("Épilogue terminé, 100 étapes sur 100 après reprise");
   await completeRescues();
+  await testDuels();
+}
+
+async function testDuels() {
+  assert.equal(levels.duelists.length, 13);
+  assert.equal(new Set(levels.duelists.map(d => d.id)).size, 13);
+  assert.equal(new Set(levels.duelArenas.map(a => a.map.join(""))).size, 4);
+  for (const court of levels.duelArenas) {
+    const { map, start, boss } = court;
+    const queue = [[Math.floor(start[0]), Math.floor(start[1])]];
+    const cells = new Set(queue.map(String));
+    for (const [x, y] of queue) {
+      for (const point of [[x - 1, y], [x, y + 1], [x + 1, y], [x, y - 1]]) {
+        if (map[point[1]]?.[point[0]] !== "0" || cells.has(String(point))) continue;
+        queue.push(point);
+        cells.add(String(point));
+      }
+    }
+    assert.ok(cells.has([Math.floor(boss[0]), Math.floor(boss[1])].join(",")));
+    assert.equal(cells.size, map.join("").replaceAll("1", "").length, court.label);
+  }
+  assert.ok(game.openCampaign());
+  const first = levels.duelists[0].id;
+  assert.equal(game.campaignAction("duel", "invalid").ok, false);
+  assert.equal(game.campaignSnapshot().duels.done, 0);
+  const campaign = () => {
+    const data = save.load();
+    delete data.revision;
+    delete data.updatedAt;
+    delete data.progress.duelTimes;
+    return { data, state: getState(), area: snapshot() };
+  };
+  const initial = campaign();
+  const enter = id => {
+    assert.ok(game.campaignAction("duel", id).ok, id);
+    assert.equal(getState().duelId, id);
+    assert.equal(getState().campaignSeals, initial.state.campaignSeals);
+    assert.equal(getState().kills, initial.state.kills);
+    assert.equal(getState().mode, "fps");
+    assert.equal(getState().fpsRemaining, 1);
+    assert.ok(!game.campaignAction("duel", first).ok);
+    assert.equal(debug.combatSnapshot().fpsEnemies[0].rosterId, id);
+    assert.ok(debug.fpsMissionSnapshot().startWalkable);
+    assert.deepEqual(debug.fpsMissionSnapshot().invalidEnemyPositions, []);
+    settle();
+  };
+  enter(first);
+  const ammo = getState().ammo;
+  game.ranged();
+  assert.equal(getState().ammo, ammo - 1);
+  debug.setPlayerCombat({ invulnerable: 0 });
+  assert.ok(debug.damagePlayer(12, { material: "spirit" }));
+  game.interact();
+  assert.deepEqual(campaign(), initial);
+  assert.equal(game.campaignSnapshot().duels.last.outcome, "left");
+  enter(first);
+  debug.setPlayerCombat({ invulnerable: 0 });
+  assert.ok(debug.damagePlayer(999));
+  const now = performance.now();
+  for (let i = 1; i <= 90 && getState().status === "dying"; i++) nextFrame(now + i * 33);
+  assert.equal(game.campaignSnapshot().duels.last.outcome, "lost");
+  assert.deepEqual(campaign(), initial);
+  assert.deepEqual(save.getProgress().duelTimes, {});
+
+  // Aucune modification de la position ni des PV pour ce contrôle.
+  // Chacun doit détecter le joueur immobile puis effectuer un premier coup.
+  for (const { id } of levels.duelists) {
+    enter(id);
+    const hp = getState().health;
+    for (let n = 0; n < 900 && getState().health === hp; n++) debug.step(1 / 30);
+    assert.ok(getState().health < hp, id + " n’engage pas le duel en 30 s");
+    game.interact();
+    assert.deepEqual(campaign(), initial);
+  }
+
+  const win = (id, delay) => {
+    enter(id);
+    game.pause();
+    debug.step(0.25);
+    game.pause();
+    for (let i = 0; i < delay; i++) debug.step(0.2);
+    const p = getState().playerFps;
+    debug.setFpsEnemy(0, { x: p.x, y: p.y - 0.42, hp: 1 });
+    assert.ok(game.attack());
+    for (let n = 0; n < 15 && getState().mode === "fps"; n++) debug.step(0.1);
+    assert.equal(getState().status, "campaign", id);
+    assert.equal(game.campaignSnapshot().duels.last.outcome, "won");
+    assert.deepEqual(campaign(), initial);
+    return save.getProgress().duelTimes[id];
+  };
+  for (const { id } of levels.duelists) assert.ok(win(id, 2) > 0);
+  const best = save.getProgress().duelTimes[first];
+  assert.equal(win(first, 4), best);
+  assert.equal(game.campaignSnapshot().duels.last.record, false);
+  assert.ok(win(first, 0) < best);
+  assert.equal(game.campaignSnapshot().duels.last.record, true);
+  game.closeCampaign();
+  assert.equal(game.campaignAction("duel", first).ok, false);
+  await resume();
+  assert.equal(game.campaignSnapshot().duels.done, 13);
+  assert.equal(game.campaignSnapshot().completion.overall.percent, 100);
+  console.log("13 duels, 4 arènes, défaite, repli et records vérifiés");
 }
 
 async function completeRescues() {
@@ -365,6 +467,7 @@ async function traverse(run) {
   assert.deepEqual(start.completion.weapons, { done: 3, total: 53 });
   assert.deepEqual(start.completion.rescues, { done: 0, total: 5 });
   assert.deepEqual(start.completion.lanterns, { done: 0, total: 10 });
+  assert.equal(start.duels.done, 0);
   assert.equal(start.completion.elapsed, 0);
   assert.deepEqual(start.travel.destinations, []);
   assert.ok(game.openCampaign());

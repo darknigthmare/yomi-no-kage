@@ -5359,6 +5359,107 @@
     return direction;
   };
 
+  // Les duels partagent quatre cours. L’axe de départ reste dégagé, les
+  // piliers latéraux permettent de rompre le contact et de contourner.
+  KageLevels.duelArenas = [
+    {
+      label: "Cour des pins", crest: "pine", lamp: [134, 232, 179], cloth: "#19463c",
+      materialProfile: "contaminated-sanctuary", fog: [20, 33, 27],
+      plan: [
+        "#############",
+        "#...........#",
+        "#.##..B..##.#",
+        "#.#.......#.#",
+        "#...........#",
+        "#...#...#...#",
+        "#...........#",
+        "#.#.......#.#",
+        "#.##..S..##.#",
+        "#...........#",
+        "#############",
+      ],
+    },
+    {
+      label: "Galerie des paravents", crest: "flower", lamp: [249, 167, 229], cloth: "#6b2947",
+      materialProfile: "market-road-shrine", fog: [27, 21, 41],
+      plan: [
+        "###############",
+        "#.............#",
+        "#...#..B..#...#",
+        "#...#.....#...#",
+        "#...#.....#...#",
+        "##...........##",
+        "#.###.....###.#",
+        "#.............#",
+        "#..#...S...#..#",
+        "#..#.......#..#",
+        "#.............#",
+        "###############",
+      ],
+    },
+    {
+      label: "Halle des braises", crest: "ember", lamp: [255, 139, 66], cloth: "#932c1b",
+      materialProfile: "kurokawa-sick-house", fog: [53, 26, 17],
+      plan: [
+        "###############",
+        "###.........###",
+        "##.....B.....##",
+        "#..###...###..#",
+        "#.............#",
+        "#....#...#....#",
+        "##...#...#...##",
+        "#.............#",
+        "#..##.....##..#",
+        "#......S......#",
+        "###.........###",
+        "###############",
+      ],
+    },
+    {
+      label: "Parvis du tonnerre", crest: "bolt", lamp: [114, 198, 255], cloth: "#1d3265",
+      materialProfile: "kurokawa-donjon", fog: [21, 24, 43],
+      plan: [
+        "###############",
+        "#......B......#",
+        "#..##.....##..#",
+        "#.............#",
+        "#.##.......##.#",
+        "#....#...#....#",
+        "#....#...#....#",
+        "#.##.......##.#",
+        "#.............#",
+        "#..##.....##..#",
+        "#......S......#",
+        "###############",
+      ],
+    },
+  ].map(({ plan, ...arena }) => {
+    const position = token => {
+      const row = plan.findIndex(line => line.includes(token));
+      return [plan[row].indexOf(token) + 0.5, row + 0.5];
+    };
+    return {
+      ...arena, start: [...position("S"), -Math.PI / 2], boss: position("B"),
+      map: plan.map(row => row.replaceAll("#", "1").replace(/[.SB]/g, "0")),
+    };
+  });
+
+  KageLevels.duelists = [
+    ["mb-02-ronin-kurogane", 0, "melee"],
+    ["mb-03-sohei-cent-prieres", 0, "shield"],
+    ["mb-04-miko-tsukikage", 1, "spirit"],
+    ["mb-05-yamabushi-akaoni", 2, "charger"],
+    ["mb-07-arquebusier-jigoku", 1, "ranged"],
+    ["mb-08-archer-os", 0, "ranged"],
+    ["mb-10-forgeron-hibana", 2, "shield"],
+    ["mb-11-hatamoto-inazuma", 3, "melee"],
+    ["mb-13-komuso-grue-noire", 1, "spirit"],
+    ["mb-14-pirate-shioyake", 2, "charger"],
+    ["mb-15-kunoichi-veuve", 0, "ranged"],
+    ["mb-16-yoriki-gashadokuro", 3, "shield"],
+    ["mb-19-faucon-orage", 3, "charger"],
+  ].map(([id, arena, family]) => ({ id, arena, family }));
+
   // Les deux lanternes peuvent être rapportées dans n’importe quel ordre.
   // Une cellule du plan est la source commune de la collision et du repère.
   const RESCUES = [

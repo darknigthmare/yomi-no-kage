@@ -136,5 +136,12 @@ vm.runInContext(engine, sandbox, { filename: "game.js" });
   assert.equal(urls.length, 2);
   assert.match(urls[0], /^assets\/modular\/registry\.json\?v=/);
   assert.match(urls[1], /^https:\/\/example\.invalid\/assets\/modular\/registry\.json\?v=/);
+  // Le nouveau lot distant annonce le cache gzip. En cas de fichier
+  // indisponible, le navigateur doit réessayer avec le JSON complet.
+  sandbox.KageAssets.compressedRegistry = true;
+  assert.equal(await engine.fetchModularRegistry(), registry);
+  assert.equal(urls.length, 4);
+  assert.match(urls[2], /^https:\/\/example\.invalid\/assets\/modular\/registry\.json\.gz\?v=/);
+  assert.equal(urls[3], urls[1]);
   console.log(`Cache des images validé — ${banks.length} banques FPS, limite ${limit}, reprise bornée.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

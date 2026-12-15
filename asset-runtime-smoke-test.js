@@ -22,10 +22,11 @@ assert.equal(local.resolve("assets/modular/registry.json"), "assets/modular/regi
 
 const production = boot("yomi-no-kage.vercel.app");
 assert.equal(production.remoteAssets, true);
-assert.equal(production.releaseRef, "authored-fps-v1");
+assert.match(production.releaseRef, /^[a-f0-9]{40}$/);
+assert.equal(production.compressedRegistry, true);
 assert.equal(
   production.resolve("assets/modular/registry.json?v=test"),
-  "https://raw.githubusercontent.com/darknigthmare/yomi-no-kage/authored-fps-v1/assets/modular/registry.json?v=test",
+  `https://raw.githubusercontent.com/darknigthmare/yomi-no-kage/${production.releaseRef}/assets/modular/registry.json?v=test`,
 );
 assert.equal(production.resolve("game.js?v=42"), "game.js?v=42");
 assert.equal(production.resolve("assets/scenery/station.png"), "assets/scenery/station.png");

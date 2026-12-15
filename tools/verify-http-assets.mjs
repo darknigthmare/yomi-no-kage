@@ -1,12 +1,14 @@
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import { runInNewContext } from "node:vm";
 
 const baseUrl = process.argv[2] || "http://127.0.0.1:8765/";
 const expectedLevelBuildId = "20260719-complete-campaign-v2";
-const assetReleaseRef = "authored-fps-v1";
-const assetRepositoryRoot = `https://raw.githubusercontent.com/darknigthmare/yomi-no-kage/${assetReleaseRef}/`;
-const productionAssets = /(^|\.)vercel\.app$/i.test(new URL(baseUrl).hostname);
+const browser = { location: new URL(baseUrl), window: {} };
+runInNewContext(fs.readFileSync("asset-runtime.js", "utf8"), browser);
+const { resolve, compressedRegistry, remoteAssets: productionAssets,
+  releaseRef: assetReleaseRef } = browser.window.KageAssets;
 const indexSource = fs.readFileSync("index.html", "utf8");
 const registry = JSON.parse(fs.readFileSync("assets/modular/registry.json", "utf8"));
 const catalog = JSON.parse(fs.readFileSync("assets/modular/catalog.json", "utf8"));
@@ -33,7 +35,7 @@ const refs = new Set([
   "assets/generated/cinematics/prologue-05-serment.png",
   "assets/generated/cinematics/prologue-06-kurokawa.png",
 ]);
-if (!productionAssets) refs.add("assets/modular/registry.json.gz");
+if (!productionAssets || compressedRegistry) refs.add("assets/modular/registry.json.gz");
 
 function isRuntimeDeployFile(file) {
   const normalized = String(file || "").replaceAll("\\", "/");
@@ -95,10 +97,7 @@ function head(url) {
 }
 
 function deployedUrl(file) {
-  if (productionAssets && String(file).startsWith("assets/") && !file.startsWith("assets/scenery/")) {
-    return new URL(String(file), assetRepositoryRoot);
-  }
-  return new URL(file, baseUrl);
+  return new URL(resolve(file), baseUrl);
 }
 
 function getText(url) {

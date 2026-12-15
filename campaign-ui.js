@@ -33,6 +33,11 @@
     actLabel: document.getElementById("campaign-act-label"),
     zoneLabel: document.getElementById("campaign-zone-label"),
     completion: document.getElementById("campaign-completion"),
+    duelHall: document.getElementById("duel-hall"),
+    duelCount: document.getElementById("duel-count"),
+    duelHelp: document.getElementById("duel-help"),
+    duelResult: document.getElementById("duel-result"),
+    duelList: document.getElementById("duel-list"),
     chronicle: document.getElementById("campaign-chronicle"),
     fragmentCount: document.getElementById("fragment-count"),
     fragmentList: document.getElementById("fragment-list"),
@@ -220,6 +225,38 @@
     }).join("");
   }
 
+  function renderDuels(duels) {
+    if (!duels || !dom.duelHall) return;
+    const { entries, done, available, last } = duels;
+    const format = ms => (ms / 1000).toFixed(3).replace(".", ",") + " s";
+    const percent = entries.length ? Math.floor(100 * done / entries.length) : 0;
+    dom.duelCount.textContent = `${done}/${entries.length} · ${percent} %`;
+    dom.duelHelp.textContent = available
+      ? "Choisis un adversaire. Tes ressources et ta position seront restaurées. Seul ton meilleur temps compte."
+      : "Retourne en 2D avant de choisir un adversaire.";
+    const opponent = last && entries.find(d => d.id === last.id);
+    let result = "";
+    if (opponent) {
+      const outcome = last.outcome === "won"
+        ? (last.record ? "Record" : "Victoire") + " · " + format(last.ms)
+        : last.outcome === "lost" ? "Défaite" : "Duel interrompu";
+      result = opponent.name + " · " + outcome;
+    }
+    dom.duelResult.textContent = result;
+    dom.duelList.innerHTML = entries.map((entry, index) => {
+      const label = entry.bestMs ? format(entry.bestMs) : "Défier";
+      const portrait = entry.portrait && (global.KageAssets?.resolve?.(entry.portrait) || entry.portrait);
+      return `<button type="button" class="duel-row${entry.bestMs ? " won" : ""}"
+        data-campaign-action="duel" data-campaign-id="${escapeHtml(entry.id)}"
+        ${available && entry.ready ? "" : "disabled"}>
+        <span class="duel-portrait" aria-hidden="true">${portrait
+          ? `<img loading="lazy" src="${escapeHtml(portrait)}" width="216" height="48" alt="">` : ""}</span>
+        <span><b>${escapeHtml(entry.name)}</b><small>${String(index + 1).padStart(2, "0")} · ${escapeHtml(entry.court)}</small>
+        <em>${entry.bestMs ? "✓ " : ""}${label}</em></span>
+      </button>`;
+    }).join("");
+  }
+
   function renderActs(snapshot) {
     const currentActId = snapshot.area?.actId || snapshot.campaign?.currentActId;
     const currentOrder = Number(snapshot.area?.actOrder || snapshot.campaign?.currentActOrder || 1);
@@ -387,6 +424,7 @@
       : (snapshot.save?.persistent ? "Sauvegarde locale principale + secours" : "Session mémoire uniquement");
     renderCompletion(snapshot);
     renderTravel(snapshot);
+    renderDuels(snapshot.duels);
     renderActs(snapshot);
     renderObjectives(snapshot);
     renderQuests(snapshot);
@@ -406,6 +444,7 @@
     const reasons = {
       route: "Voyage indisponible. Vérifiez que les deux foyers sont sécurisés.",
       supplies: "Il manque une provision pour se reposer.",
+      duel: "Le défi se lance depuis une zone 2D, une fois les personnages chargés.",
       funds: "Ressources insuffisantes pour cette amélioration.",
       forge: "Améliorez d’abord la forge pour dépasser ce rang.",
       max: "Cette amélioration a atteint son rang maximal.",
@@ -444,6 +483,7 @@
     const action = button.dataset.campaignAction;
     const id = button.dataset.campaignId || "";
     const result = game.campaignAction(action, id);
+    if (action === "duel" && result?.ok) return;
     setStatus(resultMessage(action, result), result?.ok ? "success" : "error");
   });
 
@@ -466,6 +506,13 @@
 
   global.addEventListener("yomi:campaign-updated", (event) => {
     render(event.detail?.snapshot);
+    if (event.detail?.action === "duel-result") {
+      dom.duelHall.open = true;
+      const button = dom.duelList.querySelector(`[data-campaign-id="${event.detail.result.id}"]`);
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView({ block: "nearest" });
+      setStatus(dom.duelResult.textContent, event.detail.result.outcome === "won" ? "success" : "neutral");
+    }
   });
   global.addEventListener("yomi:save-updated", () => {
     if (screen.classList.contains("active")) render();

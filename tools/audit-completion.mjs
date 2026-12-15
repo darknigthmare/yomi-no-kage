@@ -26,6 +26,8 @@ const annexEnemies = new Set(annexes.flatMap(distribution));
 const rescues = levels.rescueFpsMissions;
 const rescueEnemies = new Set(rescues.flatMap(distribution));
 const encounters = new Set([...mandatory, ...annexEnemies, ...rescueEnemies]);
+const duelists = new Set(levels.duelists.map(d => d.id));
+const playable = new Set([...encounters, ...duelists]);
 const route = levels.campaignRuntime.linearRoute.map(id => levels.areas[id]);
 const errors = [];
 const percentage = (ready, total) => total ? Math.round(10000 * ready / total) / 100 : 0;
@@ -115,6 +117,11 @@ const report = {
   rescueViews: views(rescueEnemies),
   annexViews: views(annexEnemies), encounterViews: views(encounters),
   encounterEnemies: [...encounters],
+  duels: levels.duelArenas.map(({ label }, index) => {
+    const ids = levels.duelists.filter(d => d.arena === index).map(d => d.id);
+    return { label, ids, views: views(new Set(ids)) };
+  }),
+  duelViews: views(duelists), playableViews: views(playable), playableEnemies: [...playable],
   sideSheets, playerSheets, scenery, equipment,
   panoramas: panoramas.length, caches: missions.filter(m => m.detour).length,
   playableWeapons: arsenal.weapons.filter(w => w.playable).length,
@@ -139,15 +146,20 @@ if (report.rosterViews.ready !== coverage.totals.verifiedAuthoredAtlas
 }
 const strictCampaign = process.argv.includes("--validate-campaign-art");
 const strictMissions = process.argv.includes("--validate-mission-art");
+const strictPlayable = process.argv.includes("--validate-playable-art");
 if ((strictCampaign || process.argv.includes("--require-campaign-art")) && report.campaignViews.missing) {
   errors.push(`Vues manquantes pour la campagne : ${report.campaignViews.missing}`);
+}
+if (strictPlayable && report.playableViews.missing) {
+  errors.push(`Vues manquantes pour les missions et les duels : ${report.playableViews.missing}`);
 }
 if (strictMissions && report.encounterViews.missing) {
   errors.push(`Vues manquantes dans les missions FPS : ${report.encounterViews.missing}`);
 }
 if (errors.length) throw Error(errors.join("\n"));
-if (strictCampaign || strictMissions) {
-  const selected = strictMissions ? report.encounterEnemies : report.campaignEnemies;
+if (strictCampaign || strictMissions || strictPlayable) {
+  const selected = strictPlayable ? report.playableEnemies
+    : strictMissions ? report.encounterEnemies : report.campaignEnemies;
   const python = process.env.PYTHON || (process.platform === "win32" ? "py" : "python3");
   const validation = JSON.parse(execFileSync(python, [
     "tools/validate-fps-authored-directions.py",
@@ -174,6 +186,8 @@ if (process.argv.includes("--json")) {
   console.log(`Annexes — ${annexes.length} missions, ${report.annexes.reduce((sum, m) => sum + m.placements, 0)} apparitions, ${format(report.annexViews)} vues dessinées.`);
   console.log(`Sauvetages — ${rescues.length} missions, ${rescues.flatMap(m => m.enemies).length} apparitions, ${rescues.flatMap(m => m.lanterns).length} lanternes, ${format(report.rescueViews)} vues dessinées.`);
   console.log(`Ensemble des missions FPS — ${encounters.size} personnages, ${format(report.encounterViews)} vues dessinées.`);
+  console.log(`Défi des treize — ${report.duels.length} arènes, ${duelists.size} adversaires, ${format(report.duelViews)} vues dessinées.`);
+  console.log(`Missions et duels réunis — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
   console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches FPS.`);
   console.log(`Dōjō — ${report.playableWeapons} entrées jouables, dont ${report.startingWeapons} au départ. Le catalogue graphique recense ${equipment} sprites d’équipement.`);

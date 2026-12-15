@@ -32,6 +32,7 @@ recalcule les compteurs par acte. [Voir les sept actes en 2D et en FPS](docs/par
 | Missions FPS de campagne | 7, une par acte |
 | Missions FPS historiques conservées | 5 |
 | Sauvetages FPS | 5 missions, 10 lanternes |
+| Défi des treize | 13 duels FPS dans 4 arènes |
 | Coffres cachés en FPS | 7 |
 | Boss liés aux objectifs | 9 |
 
@@ -99,6 +100,20 @@ zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs 
 purifié les éventuels sceaux de ces zones. Le menu signale les fragments, les caches et
 les sauvetages restants. Le voyage est gratuit et se fait hors combat, en 2D.
 
+## Défi des treize
+
+Dans une zone 2D, ouvre le refuge avec `C`, puis **Défi des treize** au Pin Noir.
+Choisis un portrait pour affronter le sous-boss dans sa cour. Les duels sont
+rejouables dès le début. `E` ou `V` permet de rentrer. La pause arrête le chrono.
+
+Les essais utilisent ton équipement, avec une réserve de munitions pleine
+et 100 PV. Une victoire enregistre ton meilleur temps en millisecondes.
+La campagne reprend au même endroit avec tes ressources, tes points de vie
+et ton temps de jeu. Le pourcentage du défi suit les adversaires battus sur 13.
+Il est indépendant des 100 étapes de la chronique.
+
+[Voir les arènes et leurs adversaires](docs/defi-des-treize.jpg).
+
 ## FPS et matériaux
 
 Les **17 intérieurs FPS** comprennent sept missions de campagne, cinq
@@ -144,14 +159,15 @@ atlas ImageGen pour la face, le dos et les quatre diagonales. Cela représente
 Les cinq annexes utilisent 24 personnages, dont 12 également présents en
 campagne. Les [sauvetages](docs/bestiaire-sauvetages.jpg) en utilisent 25,
 dont 18 inédits en FPS. Les **60 personnages distincts** des 17 intérieurs
-ont leurs **360/360 vues**. La couverture du bestiaire entier atteint
-**360/630 (57,14 %)**.
+ont leurs **360/360 vues**. Le Défi des treize ajoute **78 vues**.
+Les 21 sous-boss ont désormais les six dessins attendus. Le bestiaire
+entier atteint **438/630 (69,52 %)**.
 Les profils gauche et droit des sept premiers ennemis ont été recalibrés
 à partir de leurs originaux archivés. Pour les autres, le moteur ajuste la
 taille d’affichage à chaque pose en gardant les pieds au sol.
 
 [L’artbook](assets.html) donne les pourcentages des actes, des intérieurs
-annexes, des sauvetages et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
+annexes, des sauvetages, des duels et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
 une même pose sous tous les angles. Le [bilan détaillé](docs/COMPLETION.md)
 explique le calcul et présente les planches de contrôle. Les consignes de
 dessin sont dans `assets/modular/manifests/directional-authoring-prompts.json`.
@@ -188,10 +204,10 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-résout les assets lourds depuis le tag GitHub immuable
-`authored-fps-v1`. Le moteur et l’interface restent ainsi sous la limite
-du plan Hobby, tandis que les planches servies correspondent exactement au
-commit de publication. Les nouveaux atlas locaux ne figurent pas dans ce tag.
+charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/b23e772ff2dbf8a1cc00859261389a0263cdba10).
+Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
+Après une mise à jour des planches, publier d’abord les dessins et leur registre
+puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
 Les quatre panoramas de `assets/scenery/` sont servis avec le moteur. Leurs
 empreintes et leurs descriptions figurent dans `assets/scenery/manifest.json`.
 Pour reconstituer les images unitaires avant les validations Python, lancer

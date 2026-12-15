@@ -141,7 +141,7 @@ async function testArtbook(page) {
     `Vues FPS dessinées · Campagne ${ratio(report.campaignViews)} · Bestiaire ${ratio(report.rosterViews)}`);
   assert.equal(await page.innerText("#mission-coverage"), "Toutes les missions · " + ratio(report.encounterViews));
   assert.deepEqual(await page.locator("#coverage-acts b").allTextContents(),
-    [...report.acts, ...report.annexes, ...report.rescues].map(row => ratio(row.views)));
+    [...report.acts, ...report.annexes, ...report.rescues, ...report.duels].map(row => ratio(row.views)));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#coverage-acts summary").first().click();
   assert.equal(await audit.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
@@ -180,9 +180,9 @@ async function testArtbook(page) {
   assert.equal(await comparison.isVisible(), false);
   await page.click("#dialog-close");
   await page.click('[data-filter="original"]');
-  const ids = report.encounterEnemies.filter(id =>
-    !report.missingByMission.some(m => m.enemies.includes(id)));
-  assert.equal(ids.length * 6, report.encounterViews.ready);
+  const ids = report.playableEnemies.filter(id =>
+    Object.values(characters.find(c => c.id === id).fpsDirections).filter(d => d.authoredDirection).length === 6);
+  assert.equal(ids.length * 6, report.playableViews.ready);
   for (const id of ids) {
     await page.click(`.asset-card[data-id="${id}"]`);
     const image = page.locator("#dialog-image");
@@ -227,7 +227,7 @@ async function testArtbook(page) {
     await testEpilogue(page);
     await testArtbook(page);
     assert.deepEqual(errors, []);
-    console.log("OK — journal, reprise, voyage depuis la pause, exploration libre, trois formats et huit directions pour chaque personnage des missions aux six vues dessinées.");
+    console.log("OK — journal, reprise, voyage depuis la pause, exploration libre, trois formats et huit directions pour chaque personnage des missions et des duels aux six vues dessinées.");
   } finally {
     await browser.close();
   }
