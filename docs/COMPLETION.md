@@ -1,13 +1,13 @@
 # Complétion de Yomi no Kage
 
-[Les sept actes en 2D et en FPS](parcours-2d-fps.jpg) · [Chronique à 100 %](chronique-100.jpg) · [Bestiaire de campagne](bestiaire-campagne.jpg) · [Bestiaire des annexes](bestiaire-annexes.jpg) · [Les cinq sauvetages](sauvetages.jpg) · [Leurs personnages](bestiaire-sauvetages.jpg) · [Le défi des treize](defi-des-treize.jpg)
+[Les sept actes en 2D et en FPS](parcours-2d-fps.jpg) · [Chronique à 100 %](chronique-100.jpg) · [Bestiaire de campagne](bestiaire-campagne.jpg) · [Bestiaire des annexes](bestiaire-annexes.jpg) · [Les cinq sauvetages](sauvetages.jpg) · [Leurs personnages](bestiaire-sauvetages.jpg) · [Le défi des treize](defi-des-treize.jpg) · [La météo et la procession](meteo-et-procession.jpg)
 
 **La campagne alpha atteint sa fin en trois traversées assistées.** Il reste à vérifier la durée et l’équilibrage en partie naturelle. La référence visuelle est celle du dépôt, avec les profils historiques et les contraintes de la [vague 02](FPS_AUTHORED_VAGUE_02.md). La [feuille de route](../GAME_DESIGN_ROADMAP.md) fixe les critères de la version 1.0.
 
 ## Où suivre les chiffres
 
 - **En partie**, ouvrir le refuge avec `C`. Le premier compteur suit la chronique sur 100. Le second indique la part de la route principale parcourue. Les pourcentages sont arrondis à l’entier inférieur.
-- **Dans [l’artbook](../assets.html)**, ouvrir « Vues FPS dessinées », puis un acte, une annexe, un sauvetage ou une arène. Choisir un personnage et « Comparer les 8 vues ». Le choix de l’animation et de la pose s’applique aux huit angles. Sélectionner une vignette pour l’agrandir. Les légendes distinguent les dessins, les profils historiques et les projections.
+- **Dans [l’artbook](../assets.html)**, ouvrir « Vues FPS dessinées », puis un acte, une annexe, un sauvetage, une arène ou une salle de la procession. Choisir un personnage et « Comparer les 8 vues ». Le choix de l’animation et de la pose s’applique aux huit angles. Sélectionner une vignette pour l’agrandir. Les légendes distinguent les dessins, les profils historiques et les projections.
 - **Depuis la racine du dépôt**, `node tools/audit-completion.mjs` produit le tableau suivant. L’option `--json` donne aussi les identifiants qui manquent à chaque mission et les totaux des décors, plateformes et portails.
 
 ## Comment atteindre 100 % en jeu
@@ -106,6 +106,21 @@ Le refuge calcule le pourcentage du défi sur **13 victoires distinctes**. Un no
 
 Les tests vérifient que chaque adversaire rejoint ou atteint le joueur immobile en moins de 30 secondes. Pour vérifier les victoires et les records, ils rapprochent ensuite les adversaires et réduisent leurs PV. Ces résultats ne mesurent pas la difficulté d’un combat complet.
 
+## La procession des six
+
+Depuis une zone 2D, ouvrir `C` puis **Le Pin Noir → La procession des six → Entrer en lice**. Chaque essai commence avec 100 PV et les munitions au maximum. Entre les salles, Akio récupère 12 PV sans dépasser 100. Les munitions restantes passent à la salle suivante. La pause et les transitions ne comptent pas dans le temps de combat.
+
+| Salle | Adversaire | PV | Vues dessinées |
+|---|---|---:|---:|
+| Les cachots de Sekimon | Geôlière de Sekimon | 16 | 6/6 |
+| Le temple de la cascade noire | Abbé de Kurotaki | 18 | 6/6 |
+| Le donjon des suies | Châtelain Ibushi | 21 | 6/6 |
+| Les greniers d’argent | Prince Marchand Kane | 20 | 6/6 |
+| La cour des érables rouges | Matriarche Beni-Tsuru | 22 | 6/6 |
+| Le pont des feux de mer | Amiral Shiranui | 26 | 6/6 |
+
+Un repli ou une défaite conserve le meilleur nombre de salles terminées d’affilée. À six victoires consécutives, le refuge garde aussi le meilleur temps. La campagne et les treize duels conservent leurs ressources et leurs propres compteurs. Le test vérifie l’engagement naturel de chacun des six boss, puis utilise des victoires assistées pour contrôler les transferts et les records. Les 581 cases praticables sont reliées à leur point de départ.
+
 ## Mesures de la version locale
 
 | Domaine | Résultat | Portée de la vérification |
@@ -115,18 +130,20 @@ Les tests vérifient que chaque adversaire rejoint ou atteint le joueur immobile
 | Rencontres | 152 placements 2D, 57 FPS obligatoires, 43 historiques, 31 en sauvetage | 209 éliminations sur les deux parcours principaux, 252 avec les missions historiques. Neuf boss liés à un objectif et 25 cibles d’interaction. |
 | Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | La sauvegarde conserve les éliminations et empêche les doubles récompenses. Tests de quota, de migration et de conservation des réglages. Le secours en mémoire reste temporaire. |
 | Exploration 2D | 246/246 plateformes, 7/7 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 552 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
-| Décors | 28 ambiances, 218 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Les extérieurs utilisent quatre plans. Huit zones exploitent les nouveaux panoramas. |
+| Décors | 28 ambiances, 218 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent six plans, les huit zones panoramiques en ont cinq. |
+| Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis et des effets aux réceptions et collectes. |
+| Lumière FPS | 7 variantes dans 17 intérieurs et 10 arènes | Vérification de la projection et de l’occultation dans les 17 missions et les 4 cours du défi. Les six nouvelles salles sont contrôlées par capture pendant la procession. |
 | Journal et refuge | 21/21 fragments, 7/7 caches, 4/4 contrats, 3/3 intérieurs secrets | Collecte, rechargement et remise unique vérifiés. Les 28 foyers deviennent accessibles. Le test de voyage couvre la pause et une reprise entre les actes I et VII. |
 | Dōjō | 53/53 entrées accessibles avant la dernière arène | Trois au départ. En ouvrant le dōjō avec `I`, les paliers de campagne donnent 9, 15, 22, 30, 39, 45 puis 53 entrées disponibles. Tests avec progression simulée. |
 | Animation 2D | 106 personnages, 530 planches, 3 180 poses | Cinq animations de base par personnage. Akio dispose aussi de cinq planches FPS de base. Les mouvements spécialisés restent à dessiner. |
 | Bestiaire FPS | 105/105 ennemis, 840 banques, 4 200 planches, 25 200 poses | Le moteur peut charger huit angles pour chaque ennemi. Cette mesure inclut les projections. |
-| Pack modulaire | 34 332 PNG et 427 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
-| Duels FPS | 13/13 adversaires, 4/4 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Contrôle du rendu des personnages et des 320 colonnes texturées de chaque arène dans Chromium. |
-| Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **438/630 au total (69,52 %)** | Six orientations par personnage, hors profils. Les 73 personnages utilisés en FPS passent le contrôle strict. Il vérifie 584 banques, 2 920 planches et 17 520 poses, profils inclus. |
-| Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | Déclenchements dans les 28 zones et rendu numérique contrôlés. Le mixage complet demande encore une écoute humaine. |
+| Pack modulaire | 34 368 PNG et 439 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
+| Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession et 10/10 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Contrôle du rendu des personnages et des 320 colonnes texturées de chaque arène dans Chromium. |
+| Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **474/630 au total (75,24 %)** | Six orientations par personnage, hors profils. Les 79 personnages utilisés en FPS passent le contrôle strict. Il vérifie 632 banques, 3 160 planches et 18 960 poses, profils inclus. |
+| Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | 27 rendus stéréo sans écrêtage couvrent 8 effets météo, les pas et réceptions sur 8 matières et 3 signaux de duel. Le mixage complet demande encore une écoute humaine. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Axes fixes. Manette simulée, déconnexion, veille, menus et huit configurations tactiles dans Chromium. |
-| Chargement | 35,96 Mo puis 6,60 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 875 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
-| Distribution | 5 067/5 067 URL locales accessibles | Le registre compressé, le catalogue et les 13 planches de face au repos du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/b23e772ff2dbf8a1cc00859261389a0263cdba10) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+| Chargement | 35,96 Mo puis 6,65 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 878 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Distribution | 5 068/5 068 URL locales accessibles | Le registre compressé, le catalogue et les six nouvelles planches de face au repos du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/bdae31d124140d8b48c7a7dd2cfb7dc8222b5b71) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -134,7 +151,7 @@ Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le jo
 
 Les 30 personnages de la campagne et les 24 des annexes ont 12 personnages en commun. Les sauvetages ajoutent 18 personnages aux 42 précédents et réemploient sept personnages des actes VI et VII. Sur les **131 apparitions** observées dans les 17 intérieurs, on compte donc **60 personnages distincts et 360/360 vues dessinées**. Le test Chromium compare chaque apparition avec la distribution prévue pour la mission.
 
-Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animations de six poses. Depuis le bilan à 360 vues, les treize adversaires ont reçu **78 atlas ImageGen supplémentaires**, soit 2 340 poses. Les profils historiques sont conservés. Le moteur adapte leur échelle pose par pose en gardant les pieds au sol. L’audit vérifie la provenance des PNG, repère les fichiers identiques et exclut les projections.
+Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animations de six poses. La procession étend le bilan de 438 à 474 vues avec **36 atlas ImageGen supplémentaires**, soit 1 080 poses. Les profils historiques sont conservés. Le moteur adapte leur échelle pose par pose en gardant les pieds au sol. L’audit vérifie la provenance des PNG, repère les fichiers identiques et exclut les projections.
 
 | Famille du bestiaire | Personnages couverts | Vues dessinées | Couverture | Vues restantes |
 |---|---:|---:|---:|---:|
@@ -142,13 +159,13 @@ Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animat
 | Ordinaires | 22/22 | 132/132 | 100 % | 0 |
 | Spéciaux | 24/24 | 144/144 | 100 % | 0 |
 | Sous-boss | 21/21 | 126/126 | 100 % | 0 |
-| Boss | 0/22 | 0/132 | 0 % | 132 |
+| Boss | 6/22 | 36/132 | 27,27 % | 96 |
 | Géants | 0/10 | 0/60 | 0 % | 60 |
-| **Bestiaire entier** | **73/105** | **438/630** | **69,52 %** | **192** |
+| **Bestiaire entier** | **79/105** | **474/630** | **75,24 %** | **156** |
 
-Ces familles viennent du registre graphique. Un personnage peut jouer le rôle de boss sans appartenir à la famille « Boss ». Le daimyō du donjon est ainsi classé parmi les historiques. Les 32 personnages qui utilisent encore des projections ne figurent ni dans les 17 missions FPS ni dans les duels. Ils représentent 192 vues à réaliser, soit 5 760 poses. Le contrôle strict global signale aussi 44 comparaisons de silhouettes en miroir. Ces diagnostics peuvent concerner les mêmes vues.
+Ces familles viennent du registre graphique. Un personnage peut jouer le rôle de boss sans appartenir à la famille « Boss ». Le daimyō du donjon est ainsi classé parmi les historiques. Les 26 personnages qui utilisent encore des projections restent hors des 17 missions FPS et des deux épreuves du refuge. Ils représentent 156 vues à réaliser, soit 4 680 poses. Le contrôle strict global signale aussi 34 comparaisons de silhouettes en miroir. Ces diagnostics peuvent concerner les mêmes vues.
 
-Les contrôles automatisés mesurent la couverture et la cohérence technique. Ils ne certifient pas la ressemblance au pixel près. L’alternance des appuis reste parfois peu lisible sur les diagonales du Hatamoto et du Gardien. L’ourlet du Navetteur varie selon la foulée. À fort zoom, des pixels violets sombres restent visibles sur certains contours du rōnin. Les deux profils de la miko, historiquement nommés à l’envers, sont affichés dans le bon sens en jeu et dans l’artbook. La démarche de Yoriki varie peu en diagonale. Certains gestes de face du Rōnin et du Sōhei utilisent les deux mains alors que les diagonales n’en montrent qu’une. Les raccords et les points d’attache restent à revoir en mouvement.
+Les contrôles automatisés mesurent la couverture et la cohérence technique. Ils ne certifient pas la ressemblance au pixel près. L’alternance des appuis reste parfois peu lisible sur les diagonales du Hatamoto et du Gardien. L’ourlet du Navetteur varie selon la foulée. À fort zoom, des pixels violets sombres restent visibles sur certains contours du rōnin. Les deux profils de la miko, historiquement nommés à l’envers, sont affichés dans le bon sens en jeu et dans l’artbook. La démarche de Yoriki varie peu en diagonale. Certains gestes de face du Rōnin et du Sōhei utilisent les deux mains alors que les diagonales n’en montrent qu’une. La vue avant droite de l’Abbé de Kurotaki est légèrement plus chaude que les autres. Les raccords et les points d’attache restent à revoir en mouvement.
 
 ## Contrôles reproductibles
 
@@ -169,18 +186,19 @@ python3 tools/validate-fps-enemies.py
 python3 tools/sprite_pipeline.py validate --root assets/modular
 ```
 
-L’option `--validate-playable-art` contrôle les 17 missions et les 13 duels. L’option `--validate-mission-art` contrôle les 17 missions seules. L’option `--validate-campaign-art` limite ce contrôle aux sept missions obligatoires. Utiliser `--json` pour obtenir le détail par famille.
+L’option `--validate-playable-art` contrôle les 17 missions, les 13 duels et la procession. L’option `--validate-mission-art` contrôle les 17 missions seules. L’option `--validate-campaign-art` limite ce contrôle aux sept missions obligatoires. Utiliser `--json` pour obtenir le détail par famille.
 
 Pour vérifier le jeu servi par `python3 -m http.server 8765`, les tests suivants utilisent Chromium et Playwright. Les captures FPS produisent aussi un fichier `coverage.json` qui recense les apparitions observées. Le dernier programme requiert la version Python de Playwright et produit la galerie dans `tmp/`.
 
 ```bash
 node tools/verify-http-assets.mjs http://127.0.0.1:8765/
 for test in tools/test-*browser.cjs; do node "$test" http://127.0.0.1:8765/; done
+node audio-effects-smoke-test.js --render
 node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande renvoie actuellement un code d’échec. Les 20 tests JavaScript de la racine, le test d’audit des sources et les six scénarios Chromium passent.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande renvoie actuellement un code d’échec. Les 22 tests JavaScript de la racine, le test d’audit des sources et les huit scénarios Chromium passent.
 
 ## Conditions encore ouvertes pour la 1.0
 

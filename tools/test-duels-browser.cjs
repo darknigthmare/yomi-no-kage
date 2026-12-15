@@ -57,8 +57,7 @@ async function main() {
       await page.waitForFunction(() => document.querySelector(".duel-portrait img").naturalWidth === 576);
       await page.screenshot({ path: path.join(dir, "refuge-" + width + ".png") });
     }
-    for (const [index, entry] of entries.entries()) {
-      await rows.nth(index).click();
+    async function capture(entry) {
       const id = await page.evaluate(() => {
         const { debug } = KageGame;
         for (let i = 0; i < 5; i++) debug.step(0.2);
@@ -85,6 +84,11 @@ async function main() {
       });
       fs.writeFileSync(path.join(dir, id + ".png"), Buffer.from(frame.split(",")[1], "base64"));
       await page.evaluate(() => KageGame.pause());
+      return id;
+    }
+    for (const [index, entry] of entries.entries()) {
+      await rows.nth(index).click();
+      const id = await capture(entry);
       if (index === 0) {
         await page.keyboard.press("e");
         await page.waitForSelector("#campaign-screen.active");
@@ -107,11 +111,46 @@ async function main() {
     }
     assert.equal(await page.innerText("#duel-count"), "13/13 · 100 %");
     assert.equal(await page.innerText("[data-total]"), "0 %");
+    await page.click("#duel-hall > summary");
+    await page.click("#procession-hall > summary");
+    const rush = await page.evaluate(() => KageGame.campaignSnapshot().duels.rush);
+    assert.equal(rush.entries.length, 6);
+    const start = page.locator("#procession-start");
+    for (const [width, height] of [[390, 844], [568, 320], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      await start.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => {
+        const imgs = [...document.querySelectorAll("#procession-faces img")];
+        return imgs.length === 6 && imgs.every(img => img.naturalWidth === 576);
+      });
+      const hall = page.locator("#procession-hall");
+      assert.ok(await hall.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+      await page.screenshot({ path: path.join(dir, "procession-" + width + ".png") });
+    }
+    await start.click();
+    for (const [i, boss] of rush.entries.entries()) {
+      await capture(boss);
+      await page.evaluate(round => {
+        const { debug, getState } = KageGame;
+        if (getState().bossRushRound !== round) throw Error("Mauvaise salle " + round);
+        const p = getState().playerFps;
+        debug.setFpsEnemy(0, { x: p.x, y: p.y - 0.45, hp: 1 });
+        KageGame.attack();
+        for (let n = 0; n < 20 && getState().bossRushRound === round; n++) debug.step(0.1);
+      }, i + 1);
+    }
+    await page.waitForSelector("#campaign-screen.active", { timeout: 4500 });
+    assert.equal(await page.innerText("#procession-count"), "6/6 · 100 %");
+    assert.match(await page.innerText("#procession-result"), /Record/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "procession-start");
+    assert.deepEqual(await hero(), before);
+    assert.equal(await page.innerText("[data-total]"), "0 %");
     await page.reload();
     await page.evaluate(async () => { await KageGame.continue(); KageGame.openCampaign(); });
     assert.equal(await page.innerText("#duel-count"), "13/13 · 100 %");
+    assert.equal(await page.innerText("#procession-count"), "6/6 · 100 %");
     assert.deepEqual(errors, []);
-    console.log("13 duels et records, 3 formats validés dans Chromium", browser.version(), dir);
+    console.log("13 duels, procession, records et 3 formats validés dans Chromium", browser.version(), dir);
   } finally {
     await browser.close();
   }

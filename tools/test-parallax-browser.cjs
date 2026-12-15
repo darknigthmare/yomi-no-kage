@@ -24,6 +24,7 @@ async function test() {
       const context = canvas.getContext("2d");
       const drawImage = context.drawImage;
       let layers = {};
+      const strips = new Map();
       context.drawImage = function(image, ...args) {
         const match = image.src?.match(/\/(?:layers|scenery)\/([\w-]+)\.png/);
         if (match && args.length === 4) {
@@ -32,6 +33,21 @@ async function test() {
           check(Math.abs(h - w * image.naturalHeight / image.naturalWidth) < 1, "rapport de forme");
           check(!layers[match[1]], match[1] + " répété");
           layers[match[1]] = { x, y, w, h };
+        } else if (image instanceof HTMLCanvasElement && image.width > 640 && args.length === 2) {
+          // Les bandes décoratives sont tracées à l'échelle 1 et mises en cache.
+          const [x, y] = args;
+          const { width: w, height: h } = image;
+          const key = y > 300 ? "verge" : h <= 70 ? "canopy" : h <= 124 && !y ? "fittings" : "structure";
+          check(!layers[key], key + " répété");
+          check(Number.isInteger(x) && x <= 0 && x + w >= 640, key + " cadrage");
+          if (key === "verge") check(y >= 315 && y + h === 360, "premier plan sur le joueur");
+          if (!strips.has(key)) {
+            const pixels = image.getContext("2d").getImageData(0, 0, w, h).data;
+            check(new Uint32Array(pixels.buffer).some(pixel => pixel !== 0), key + " vide");
+            strips.set(key, image);
+          }
+          check(strips.get(key) === image, key + " repeint à chaque déplacement");
+          layers[key] = { x, y, w, h };
         }
         return drawImage.call(this, image, ...args);
       };
@@ -47,34 +63,45 @@ async function test() {
         area.spawns[spawn] = { x: minimum + position * span + 640 * 0.32 };
         debug.setSideArea(area.id, spawn);
         delete area.spawns[spawn];
-        const expected = area.scenery.panorama ? [area.scenery.panorama] : ["sky", "far", "mid", "near"];
+        const { panorama } = area.scenery;
+        const expected = panorama ? [panorama, panorama === "clinic" ? "near" : "fittings", "structure"]
+          : ["sky", "far", "mid", "near"];
+        expected.push("canopy", "verge");
         const end = performance.now() + 10000;
         do {
           layers = {};
           await frame();
-          if (expected.every(id => layers[id])) return layers;
+          if (expected.every(id => layers[id])) {
+            check(Object.keys(layers).join() === expected.join(), area.id + " ordre de dessin");
+            return layers;
+          }
         } while (performance.now() < end);
         throw Error(area.id + " plan absent " + expected.filter(id => !layers[id]));
       }
       const route = KageLevels.campaignRuntime.linearRoute;
       for (const id of route) {
         const area = KageLevels.areas[id];
+        strips.clear();
         setMotion(false);
         const start = await capture(area, 0);
         const mid = await capture(area, 0.5);
         const end = await capture(area, 1);
+        const travel = area.width - 640 - (area.cameraMinX || 0);
         let previous = 0;
         for (const layer of Object.keys(start)) {
           const delta = start[layer].x - end[layer].x;
           check(delta > previous, id + " ordre des plans " + layer);
+          check(layer === "verge" ? delta > travel : delta < travel, id + " vitesse " + layer);
           check(Math.abs(start[layer].x - mid[layer].x - delta / 2) <= 1, id + " à-coup " + layer);
           previous = delta;
         }
+        check(JSON.stringify(start) === JSON.stringify(await capture(area, 0)), id + " retour caméra");
         setMotion(true);
         const still = await capture(area, 0);
         check(JSON.stringify(still) === JSON.stringify(await capture(area, 1)), id + " mouvement réduit");
       }
       setMotion(false);
+      strips.clear();
       await capture(KageLevels.areas[route[0]], 0.55);
       context.drawImage = drawImage;
       debug.clearSide();
@@ -92,7 +119,7 @@ async function test() {
     });
     assert.equal(result, 28);
     assert.deepEqual(errors, []);
-    console.log("OK — 28 zones, cadrages gauche/centre/droite, proportions, mouvement réduit et demi-tour au clavier.");
+    console.log("OK — 28 zones, 5 ou 6 plans, cache, cadrages, proportions, mouvement réduit et demi-tour au clavier.");
   } finally {
     await browser.close();
   }

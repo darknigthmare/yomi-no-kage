@@ -33,6 +33,8 @@ recalcule les compteurs par acte. [Voir les sept actes en 2D et en FPS](docs/par
 | Missions FPS historiques conservées | 5 |
 | Sauvetages FPS | 5 missions, 10 lanternes |
 | Défi des treize | 13 duels FPS dans 4 arènes |
+| La procession des six | 6 boss consécutifs dans 6 autres arènes FPS |
+| Ambiances 2D | 12 variantes, dont 3 zones orageuses |
 | Coffres cachés en FPS | 7 |
 | Boss liés aux objectifs | 9 |
 
@@ -90,10 +92,14 @@ peut alors faire perdre des progrès.
 Dans chaque acte, un chemin en hauteur mène à l’un des trois fragments et rejoint
 la rue. Les sauts se font sans sprint. Le plan en bas de l’écran montre les appuis
 et la prochaine cible. Les chevrons des portes distinguent l’aller du retour.
-La caméra anticipe les changements de direction. Le relief des paysages combine
-quatre plans de parallaxe. Dans huit zones, un panorama peint défile derrière
-une architecture et des nappes de brume mobiles. La réduction des mouvements
-fige les fonds et coupe les particules atmosphériques.
+La caméra anticipe les changements de direction. Vingt zones combinent six
+plans de parallaxe et les huit zones panoramiques en ont cinq. Branches,
+cordes et câbles défilent au-dessus du chemin. Les herbes et les garde-corps
+restent sous les pieds d’Akio. Les orages des rizières, de Tokyo et du marché
+aux néons s’accompagnent de rafales et de tonnerre retardé. Les gouttes
+rebondissent sur les plateformes. Dans le métro, l’eau tombe du plafond.
+La réduction des mouvements fige les fonds et coupe les particules
+atmosphériques et les éclairs.
 
 Ouvrir le refuge avec `C` puis le **Chemin des foyers** pour retourner dans une
 zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs et
@@ -113,6 +119,20 @@ et ton temps de jeu. Le pourcentage du défi suit les adversaires battus sur 13.
 Il est indépendant des 100 étapes de la chronique.
 
 [Voir les arènes et leurs adversaires](docs/defi-des-treize.jpg).
+
+## La procession des six
+
+Depuis une zone 2D, ouvre `C` puis **Le Pin Noir → La procession des six**.
+Choisis **Entrer en lice** pour traverser les six salles sans revenir au refuge.
+Tu commences avec 100 PV et une réserve pleine. Entre deux salles tu récupères
+12 PV, dans la limite de 100, et tu gardes tes munitions restantes. La pause
+et les transitions suspendent le chrono. `E` ou `V` met fin à l’essai.
+
+Le compteur indique le plus grand nombre de salles terminées en un essai.
+Le meilleur temps récompense une traversée complète. Chaque essai repart
+de la première salle. Tu retrouves ensuite ta campagne dans son état initial.
+
+[Voir la météo et les six arènes](docs/meteo-et-procession.jpg).
 
 ## FPS et matériaux
 
@@ -160,14 +180,15 @@ Les cinq annexes utilisent 24 personnages, dont 12 également présents en
 campagne. Les [sauvetages](docs/bestiaire-sauvetages.jpg) en utilisent 25,
 dont 18 inédits en FPS. Les **60 personnages distincts** des 17 intérieurs
 ont leurs **360/360 vues**. Le Défi des treize ajoute **78 vues**.
-Les 21 sous-boss ont désormais les six dessins attendus. Le bestiaire
-entier atteint **438/630 (69,52 %)**.
+La procession ajoute **36 vues** de six boss, soit **474/474** pour les
+79 adversaires présents en FPS et **474/630 (75,24 %)** dans le bestiaire entier.
+Les 21 sous-boss ont chacun leurs six vues non latérales.
 Les profils gauche et droit des sept premiers ennemis ont été recalibrés
 à partir de leurs originaux archivés. Pour les autres, le moteur ajuste la
 taille d’affichage à chaque pose en gardant les pieds au sol.
 
 [L’artbook](assets.html) donne les pourcentages des actes, des intérieurs
-annexes, des sauvetages, des duels et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
+annexes, des sauvetages, des duels, de la procession et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
 une même pose sous tous les angles. Le [bilan détaillé](docs/COMPLETION.md)
 explique le calcul et présente les planches de contrôle. Les consignes de
 dessin sont dans `assets/modular/manifests/directional-authoring-prompts.json`.
@@ -204,7 +225,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/b23e772ff2dbf8a1cc00859261389a0263cdba10).
+charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/bdae31d124140d8b48c7a7dd2cfb7dc8222b5b71).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -246,7 +267,10 @@ L’artbook interactif est disponible sur
 
 Les options permettent de réaffecter 21 commandes clavier et 16 boutons de
 manette standard. Les axes sont fixes. Le mixage sépare musique, bruitages
-et ambiance. Chaque acte a son thème et son ambiance.
+et ambiance. Chaque acte a son thème et son ambiance. Le volume d’ambiance
+règle la météo, celui des bruitages règle les pas, les réceptions et les signaux
+de duel. Huit matières ont un son de contact distinct. En FPS, les faisceaux de
+lumière et particules sont ancrés dans les salles et occultés par les murs.
 
 ## Vérification locale
 

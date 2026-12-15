@@ -38,6 +38,12 @@
     duelHelp: document.getElementById("duel-help"),
     duelResult: document.getElementById("duel-result"),
     duelList: document.getElementById("duel-list"),
+    processionHall: document.getElementById("procession-hall"),
+    processionCount: document.getElementById("procession-count"),
+    processionFaces: document.getElementById("procession-faces"),
+    processionBest: document.getElementById("procession-best"),
+    processionResult: document.getElementById("procession-result"),
+    processionStart: document.getElementById("procession-start"),
     chronicle: document.getElementById("campaign-chronicle"),
     fragmentCount: document.getElementById("fragment-count"),
     fragmentList: document.getElementById("fragment-list"),
@@ -227,14 +233,14 @@
 
   function renderDuels(duels) {
     if (!duels || !dom.duelHall) return;
-    const { entries, done, available, last } = duels;
+    const { entries, done, available, last, rush } = duels;
     const format = ms => (ms / 1000).toFixed(3).replace(".", ",") + " s";
     const percent = entries.length ? Math.floor(100 * done / entries.length) : 0;
     dom.duelCount.textContent = `${done}/${entries.length} · ${percent} %`;
     dom.duelHelp.textContent = available
       ? "Choisis un adversaire. Tes ressources et ta position seront restaurées. Seul ton meilleur temps compte."
       : "Retourne en 2D avant de choisir un adversaire.";
-    const opponent = last && entries.find(d => d.id === last.id);
+    const opponent = last && (last.rush ? rush.entries : entries).find(d => d.id === last.id);
     let result = "";
     if (opponent) {
       const outcome = last.outcome === "won"
@@ -242,7 +248,23 @@
         : last.outcome === "lost" ? "Défaite" : "Duel interrompu";
       result = opponent.name + " · " + outcome;
     }
-    dom.duelResult.textContent = result;
+    dom.duelResult.textContent = last?.rush ? "" : result;
+    if (dom.processionHall && rush?.entries.length) {
+      const total = rush.entries.length;
+      dom.processionCount.textContent = `${rush.cleared}/${total} · ${Math.floor(rush.cleared * 100 / total)} %`;
+      dom.processionBest.textContent = rush.bestMs ? "Record · " + format(rush.bestMs)
+        : "Départ à 100 PV. Retour au refuge avec tes ressources de campagne.";
+      dom.processionResult.textContent = last?.rush ? result + " · " + last.cleared + "/" + total : "";
+      dom.processionFaces.innerHTML = rush.entries.map((entry, index) => {
+        const portrait = entry.portrait && (global.KageAssets?.resolve?.(entry.portrait) || entry.portrait);
+        const description = escapeHtml((entry.name || "Chargement…") + " · " + entry.court);
+        return `<span class="duel-portrait${index < rush.cleared ? " won" : ""}" title="${description}">${portrait
+          ? `<img loading="lazy" src="${escapeHtml(portrait)}" width="216" height="48" alt="${description}">` : ""}</span>`;
+      }).join("");
+      const ready = rush.entries.every(entry => entry.name);
+      dom.processionStart.disabled = !available || !ready;
+      dom.processionStart.textContent = !available ? "Reviens en 2D" : ready ? "Entrer en lice" : "Chargement…";
+    }
     dom.duelList.innerHTML = entries.map((entry, index) => {
       const label = entry.bestMs ? format(entry.bestMs) : "Défier";
       const portrait = entry.portrait && (global.KageAssets?.resolve?.(entry.portrait) || entry.portrait);
@@ -507,11 +529,14 @@
   global.addEventListener("yomi:campaign-updated", (event) => {
     render(event.detail?.snapshot);
     if (event.detail?.action === "duel-result") {
-      dom.duelHall.open = true;
-      const button = dom.duelList.querySelector(`[data-campaign-id="${event.detail.result.id}"]`);
+      const { id, rush } = event.detail.result;
+      const hall = rush ? dom.processionHall : dom.duelHall;
+      hall.open = true;
+      const button = rush ? dom.processionStart : dom.duelList.querySelector(`[data-campaign-id="${id}"]`);
       button?.focus({ preventScroll: true });
       button?.scrollIntoView({ block: "nearest" });
-      setStatus(dom.duelResult.textContent, event.detail.result.outcome === "won" ? "success" : "neutral");
+      const label = rush ? dom.processionResult : dom.duelResult;
+      setStatus(label.textContent, event.detail.result.outcome === "won" ? "success" : "neutral");
     }
   });
   global.addEventListener("yomi:save-updated", () => {

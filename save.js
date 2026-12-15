@@ -57,6 +57,12 @@
     };
   }
 
+  function normalizeBossRush(value) {
+    const bestMs = Number.isSafeInteger(value?.bestMs) && value.bestMs > 0 ? value.bestMs : 0;
+    const cleared = Number.isInteger(value?.cleared) ? Math.min(5, Math.max(0, value.cleared)) : 0;
+    return { cleared: bestMs ? 6 : cleared, bestMs };
+  }
+
   function normalizeDuelTimes(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(Object.entries(value).filter(([id, ms]) =>
@@ -141,6 +147,7 @@
         elapsed: 0,
         timeByAct: {},
         duelTimes: {},
+        bossRush: { cleared: 0, bestMs: 0 },
         visitedAreas: [],
         takenPickupIds: [],
         consumedCheckpointIds: [],
@@ -339,6 +346,7 @@
         elapsed: number(source.progress?.elapsed, defaults.progress.elapsed, 0, 99999999),
         timeByAct: normalizeActTimes(source.progress?.timeByAct),
         duelTimes: normalizeDuelTimes(source.progress?.duelTimes),
+        bossRush: normalizeBossRush(source.progress?.bossRush),
         visitedAreas: uniqueStrings(source.progress?.visitedAreas).slice(0, 64),
         takenPickupIds: uniqueStrings(source.progress?.takenPickupIds).slice(0, 512),
         consumedCheckpointIds: uniqueStrings(source.progress?.consumedCheckpointIds).slice(0, 128),

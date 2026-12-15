@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "duels-v1";
+  const ASSET_VERSION = "procession-v1";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -2783,6 +2783,7 @@
     });
     const target = area.objectiveTargets?.find((entry) => entry.id === portal.objectiveTargetId);
     const cue = OBJECTIVE_CUES[target?.propFile];
+    signalAt("objective", portal.x, portal.floorY ?? SIDE_GROUND_Y);
     if (cue && window.gameAudio?.playObjectiveCue) playAudio("playObjectiveCue", cue);
     else playAudio("playPickup");
     game.shake = Math.max(game.shake, 2.4);
@@ -3943,6 +3944,7 @@
       health: game.health,
     });
     evaluateCampaignObjectives("checkpoint", { id: checkpoint.id });
+    signalAt("hearth", checkpoint.x, SIDE_GROUND_Y);
     announce(window.KageSave?.storageStatus?.().fallback
       ? "FOYER SÉCURISÉ — PROGRESSION EN MÉMOIRE POUR CETTE SESSION"
       : "FOYER SÉCURISÉ — PROGRESSION SAUVEGARDÉE");
@@ -4456,6 +4458,10 @@
 
   function duelRoster(profile) {
     const times = profile.progress?.duelTimes || {};
+    const procession = (window.KageLevels?.bossRush || []).map(({ id, court }) => {
+      const enemy = modularRoster.characters.find(c => c.id === id);
+      return { id, name: enemy?.name, court: court.label, portrait: enemy?.fpsDirections?.front?.animations?.idle };
+    });
     const entries = (window.KageLevels?.duelists || []).map(({ id, arena }) => {
       const character = modularRoster.characters.find(c => c.id === id);
       return {
@@ -4466,6 +4472,8 @@
     });
     return {
       entries, done: entries.filter(d => d.bestMs).length,
+      rush: { entries: procession, cleared: profile.progress?.bossRush?.cleared || 0,
+        bestMs: profile.progress?.bossRush?.bestMs || 0 },
       available: game.mode === "side" && !game.pendingTravel && !game.duel,
       last: game.lastDuel || null,
     };
@@ -4478,29 +4486,41 @@
   });
 
   function startDuel(id) {
-    const opponent = window.KageLevels?.duelists?.find(d => d.id === id);
-    const entry = modularRoster.characters.find(c => c.id === id);
-    if (!opponent || !entry || game.duel || game.mode !== "side"
-        || game.status !== "campaign" || game.pendingTravel) return { ok: false, reason: "duel" };
+    const levels = window.KageLevels;
+    const rush = id === "procession";
+    const lineup = rush ? levels?.bossRush : [levels?.duelists?.find(d => d.id === id)];
+    if (!lineup?.length || game.duel || game.mode !== "side" || game.status !== "campaign"
+        || game.pendingTravel || !lineup.every(d => d && modularRoster.characters.some(c => c.id === d.id))) {
+      return { ok: false, reason: "duel" };
+    }
+    startRound({ campaign: game, lineup, rush, round: 0, elapsed: 0 });
+    return { ok: true };
+  }
 
-    const arena = window.KageLevels.duelArenas[opponent.arena];
+  function startRound({ campaign, lineup, rush, round, elapsed }) {
+    const opponent = lineup[round];
+    const { id } = opponent;
+    const entry = modularRoster.characters.find(c => c.id === id);
+    const arena = opponent.court || window.KageLevels.duelArenas[opponent.arena];
     const definition = {
-      ...arena, id: "duel-" + id, label: entry.name, enemies: [], bossHp: 18,
+      ...arena, id: "duel-" + id, label: entry.name, enemies: [], bossHp: opponent.hp || 18,
       altar: arena.boss, bossRosterId: id, musicState: "boss", musicIntensity: 0.84,
       announcement: arena.label.toUpperCase() + " · " + entry.name.toUpperCase(),
     };
     // Le duel possède sa propre simulation. Le monde de campagne reste
     // suspendu, même si le joueur arrive en plein combat ou depuis la pause.
-    const campaign = game;
     const trial = createGameState(campaign.loadout, definition);
-    trial.duel = { campaign, id, elapsed: 0, victoryMs: 0 };
+    trial.duel = { campaign, id, lineup, rush, round, elapsed, victoryMs: 0 };
+    trial.settings = game.settings;
+    if (round) trial.health = Math.min(100, game.health + 12);
     trial.kills = campaign.kills;
     trial.seals = campaign.seals;
     const ranged = arsenalWeaponById(trial.loadout.ranged);
-    trial.ammo = rangedAmmoCapacity(ranged);
+    trial.ammo = round ? game.ammo : rangedAmmoCapacity(ranged);
     trial.ammoByType[rangedAmmoType(ranged)] = trial.ammo;
     const enemy = trial.fps.missions[0].enemies[0];
-    equipRosterEntry(enemy, entry, 40 + opponent.arena);
+    if (rush) enemy.authoredHp = true;
+    equipRosterEntry(enemy, entry, 40 + (opponent.arena ?? round));
     enemy.duelist = true;
     enemy.behaviorFamily = opponent.family;
     enemy.ai.heading = Math.PI / 2;
@@ -4513,15 +4533,26 @@
     enterFps(0, false);
     updateHud();
     canvas.focus?.({ preventScroll: true });
-    return { ok: true };
   }
 
   function finishDuel(outcome) {
     const duel = game.duel;
     if (!duel) return false;
-    const { campaign, id, victoryMs } = duel;
-    const result = { id, outcome, ms: victoryMs, record: false };
-    if (victoryMs) {
+    const { campaign, id, victoryMs, lineup, round, rush } = duel;
+    const result = { id, outcome, ms: victoryMs, record: false, rush };
+    if (rush) {
+      // Un repli pendant l'animation de mort valide uniquement cette salle.
+      const cleared = round + Number(Boolean(victoryMs));
+      const best = savedProgress()?.bossRush || { cleared: 0, bestMs: 0 };
+      result.cleared = cleared;
+      if (cleared === lineup.length) {
+        result.outcome = "won";
+        result.record = !best.bestMs || victoryMs < best.bestMs;
+      }
+      if (result.record || cleared > best.cleared) {
+        window.KageSave?.setProgress?.({ bossRush: { cleared, bestMs: result.record ? victoryMs : best.bestMs } });
+      }
+    } else if (victoryMs) {
       result.outcome = "won";
       const times = savedProgress()?.duelTimes || {};
       result.record = !times[id] || victoryMs < times[id];
@@ -4533,6 +4564,7 @@
     campaign.settings = game.settings;
     game = campaign;
     game.lastDuel = result;
+    if (result.outcome === "lost") playAudio("playDuel", "lost");
     lastTime = performance.now();
     document.body.dataset.state = "campaign";
     const music = sideMusicState();
@@ -4627,10 +4659,34 @@
     dom.announce.classList.add("show");
   }
 
+  // Les sons différés restent attachés au lieu qui les a produits.
+  function currentAtmosphere() {
+    if (!window.KageAtmosphere) return null;
+    const side = game.mode === "side";
+    const place = side ? currentSideArea() : currentMission();
+    if (!place || (side && !place.scenery)) return null;
+    if (game.atmospherePlace !== place) {
+      game.atmospherePlace = place;
+      game.atmosphere = window.KageAtmosphere.create(
+        side ? place : null, SIDE_GROUND_Y, W, side ? null : fpsAmbienceCue(place),
+      );
+    }
+    return game.atmosphere;
+  }
+
+  function playAtmosphereSound(cue, strength) {
+    playAudio("playWeather", cue, strength);
+  }
+
+  function signalAt(kind, x, y, power) {
+    if (!game.settings?.reducedMotion) currentAtmosphere()?.signal(kind, x, y, power);
+  }
+
   function update(dt, activeSeconds = dt) {
     // Seule la simulation est plafonnée à 33 ms. Le chrono mesure le temps
     // actif réel, même sur un écran lent. Les menus arrêtent les deux.
     game.elapsed += activeSeconds;
+    currentAtmosphere()?.advance(dt, playAtmosphereSound);
     if (game.duel && game.transition <= 0.05 && !game.duel.victoryMs) {
       game.duel.elapsed += activeSeconds;
     }
@@ -4688,7 +4744,9 @@
     if (game.mode === "side") updateSide(dt);
     else updateFps(dt);
     if (game.duel?.victoryMs && currentMission().enemies[0].dead) {
-      finishDuel("won");
+      const { round, lineup } = game.duel;
+      if (round + 1 < lineup.length) startRound({ ...game.duel, round: round + 1 });
+      else finishDuel("won");
       return;
     }
     updateHud();
@@ -4745,6 +4803,7 @@
     }
     const activeEncounter = updateSideEncounterLock();
     const previousBottom = p.y + p.h;
+    const fallingSpeed = p.grounded ? 0 : p.vy;
     p.vy += 590 * dt;
     p.y += p.vy * dt;
     p.grounded = false;
@@ -4764,14 +4823,28 @@
       }
     }
     const horizontalTravel = Math.abs(p.x - previousX);
+    const landing = p.grounded && fallingSpeed > 75;
+    if (landing || (p.grounded && horizontalTravel > 0.01)) {
+      p.footstepSurface = landedSurface?.ground && currentAtmosphere()?.wet
+        ? "water" : sideFootstepSurface(landedSurface);
+    }
+    if (landing) {
+      const power = clamp(fallingSpeed / 280, 0.32, 1);
+      playAudio("playLanding", p.footstepSurface, power);
+      signalAt("landing", p.x + p.w / 2, p.y + p.h, power);
+    }
     if (p.grounded && horizontalTravel > 0.01) {
       p.walkDistance = (p.walkDistance || 0) + horizontalTravel;
-      p.footstepSurface = sideFootstepSurface(landedSurface);
       const stride = sprint ? 30 : 38;
       const footstepIndex = Math.floor(p.walkDistance / stride);
       if (p.footstepIndex !== footstepIndex) {
         p.footstepIndex = footstepIndex;
-        playAudio("playFootstep", p.footstepSurface);
+        if (!landing) {
+          playAudio("playFootstep", p.footstepSurface);
+          if (sprint || p.footstepSurface === "water") {
+            signalAt("step", p.x + p.w / 2 - p.facing * 4, p.y + p.h, sprint ? 0.45 : 0.32);
+          }
+        }
       }
     } else if (p.grounded && Math.abs(p.vx) <= 8) {
       // Un nouveau départ commence toujours sur une pose de contact franche.
@@ -5511,6 +5584,7 @@
           game.health = Math.min(100, game.health + (item.amount || 28));
         }
         game.score += 100;
+        if (item.kind === "fragment") signalAt("fragment", item.x, item.y + 8);
         playAudio("playPickup");
         announce(pickupMessage);
         persistRunProgress();
@@ -5591,7 +5665,21 @@
 
     const mx = Math.cos(p.angle) * forward * speed + Math.cos(p.angle + Math.PI / 2) * strafe * speed;
     const my = Math.sin(p.angle) * forward * speed + Math.sin(p.angle + Math.PI / 2) * strafe * speed;
+    const startX = p.x, startY = p.y;
     moveFpsPlayer(mission, mx, my);
+    // Compter le déplacement réel. Ni tourner ni pousser un mur ne crée de pas.
+    const distance = Math.hypot(p.x - startX, p.y - startY);
+    if (distance > 0.0001) {
+      mission.stride = (mission.stride || 0) + distance;
+      if (mission.stride >= 0.84) {
+        mission.stride %= 0.84;
+        const { atlasId, semanticProfile } = currentFpsMaterialScheme();
+        const surface = atlasId === "cyber" ? "tech" : atlasId === "contemporary" ? "metal"
+          : semanticProfile?.floor === "damp-stone" ? "stone"
+          : semanticProfile?.floor === "soiled-tatami" ? "tatami" : "wood";
+        playAudio("playFootstep", surface);
+      }
+    }
     // La courte transition sert de sas visuel : aucun ennemi ne peut frapper
     // avant que le joueur ait réellement récupéré le contrôle de la caméra.
     if (game.transition <= 0.05) {
@@ -6162,7 +6250,9 @@
         if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) {
           transitionFpsEnemyAi(enemy, "returnHome", "no-target");
         } else {
-          const engagementGoal = ai.targetVisible && distance < profile.reach + 2
+          // Une place de flanc sert aux groupes. Seul, le duelliste doit
+          // pouvoir engager depuis l'allée centrale entre deux piliers.
+          const engagementGoal = !enemy.duelist && ai.targetVisible && distance < profile.reach + 2
             ? fpsEngagementGoal(mission, enemy, profile)
             : null;
           const retreating = profile.ranged && distance < profile.minRange;
@@ -6191,6 +6281,7 @@
           } else {
             ai.heading = targetHeading;
           }
+          if (enemy.duelist && retreating) ai.heading = targetHeading;
           if (
             ai.targetVisible
             && distance <= profile.reach + 0.12
@@ -6647,7 +6738,8 @@
       enemy.attack = 0;
       if (game.duel) {
         game.duel.victoryMs = Math.max(1, Math.round(game.duel.elapsed * 1000));
-        playAudio("playPickup");
+        if (game.duel.round + 1 === game.duel.lineup.length) playAudio("playDuel", "won");
+        else playAudio("playPickup");
         return true;
       }
       game.kills += 1;
@@ -7080,6 +7172,7 @@
     );
     const def = currentMission().definition;
     const mission = currentMission();
+    mission.stride = 0;
     if (mission.rescue) {
       // Un garde ayant suivi le joueur jusqu’au seuil ne doit pas bloquer
       // le retour. Les ennemis déjà vaincus ne réapparaissent pas.
@@ -7101,7 +7194,8 @@
     game.transition = 0.85;
     game.transitionLabel = automatic ? "LE VOILE DE YOMI SE DÉCHIRE" : "REGARD DE L'OMBRE";
     document.body.classList.add("fps-mode");
-    playAudio("playTransition", "fps");
+    if (game.duel) playAudio("playDuel", "start");
+    else playAudio("playTransition", "fps");
     setMusicState(def.musicState || "yomi", Number(def.musicIntensity) || 0.54);
     const allCollected = mission.rescue && lanternCount(mission) === mission.lanterns.length;
     announce(
@@ -7263,6 +7357,7 @@
     const cam = Math.floor(side.cameraX);
     const scene = previewEnvironmentIndex == null ? currentSideArea()?.scenery : null;
     drawSideBackdrop(cam, scene);
+    if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.rear(ctx, cam);
 
     ctx.save();
     ctx.translate(-cam, 0);
@@ -7281,7 +7376,8 @@
     drawWorldParticles(side.particles);
     ctx.restore();
 
-    if (scene) drawSideWeather(scene, cam);
+    if (scene) sideSceneryStrips(scene).verge?.(cam);
+    if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.front(ctx, cam);
     drawSideEntrancePrompt(cam);
     drawSideMiniMap();
     drawHitConfirm(cam);
@@ -8055,11 +8151,13 @@
       ctx.fillStyle = panorama === "archive" ? "#08091964" : "#0b0c1840";
       ctx.fillRect(0, 0, W, H);
       drawSideMist(mist, ambient * 0.17, time, 216);
+      const { fittings, structure } = sideSceneryStrips(scene);
       if (panorama === "clinic") {
         drawParallaxLayer(layers.near, cam, 0.205 * depth, focus, 0.93, 320, 15);
       } else {
-        drawInteriorStructure(panorama, ambient * depth, mist);
+        fittings?.(cam);
       }
+      structure?.(cam);
     } else if (layers) {
       // Une fois le ciel prêt, les plans transparents restent ancrés au
       // niveau de leur propre ligne d'horizon, même en bout de parcours.
@@ -8071,6 +8169,7 @@
         ctx.fillStyle = shade;
         ctx.fillRect(0, 0, W, H);
       }
+      if (scene?.weather === "storm" && !game.settings?.reducedMotion) currentAtmosphere()?.lightning(ctx, cam);
       const city = index === 3 || index === 4;
       const horizon = city ? 214 : index === 0 ? 232 : 304;
       drawParallaxLayer(layers.far, cam, 0.045 * depth, focus, SIDE_FAR_SOURCE_Y[index] / 936, horizon, 22);
@@ -8092,6 +8191,7 @@
       ctx.fillRect(0, 0, W, SIDE_GROUND_Y);
       drawParallaxLayer(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20);
     }
+    if (scene) sideSceneryStrips(scene).canopy?.(cam);
     ctx.restore();
   }
 
@@ -8122,78 +8222,286 @@
     ctx.restore();
   }
 
-  function drawInteriorStructure(panorama, cam, color) {
-    const wood = panorama === "donjon";
-    const station = panorama === "station";
-    const space = wood ? 368 : station ? 414 : 460;
-    const offset = -Math.round(cam * 0.29) % space;
-    const edge = wood ? "#744334" : station ? "#384c59" : "#392950";
-    ctx.fillStyle = "#090a13";
-    ctx.fillRect(0, 0, W, 12);
-    ctx.fillStyle = edge;
-    ctx.fillRect(0, 12, W, 2);
-    for (let x = offset + 46; x <= W + 40; x += space) {
-      ctx.fillStyle = "#0a0912";
-      ctx.fillRect(x - 9, 0, 18, SIDE_GROUND_Y);
-      ctx.fillRect(x - 27, 6, 54, 18);
-      ctx.fillRect(x - 17, 24, 34, 10);
-      ctx.fillStyle = edge;
-      ctx.fillRect(x - 7, 35, 2, SIDE_GROUND_Y - 35);
-      ctx.fillRect(x + 6, 35, 1, SIDE_GROUND_Y - 35);
-      ctx.fillRect(x - 25, 21, 50, 2);
-      for (const y of [36, 116, 216]) {
-        ctx.fillStyle = "#10101a";
-        ctx.fillRect(x - 11, y, 22, 14);
-        ctx.fillStyle = edge;
-        ctx.fillRect(x - 10, y, 20, 2);
-        ctx.fillStyle = wood ? "#ac7444" : color;
-        ctx.fillRect(x - 2, y + 5, 4, 4);
-      }
-      if (!wood) {
-        ctx.fillStyle = station ? "#8cbdc1" : "#bb579d";
-        ctx.fillRect(x + 62, 14, station ? 52 : 21, 2);
+  // Bandes indépendantes des objets de jeu. Leur largeur couvre la course
+  // entière sans boucler. Seule la zone visible conserve ses bandes en mémoire.
+  let sceneryStrips;
+  function sideSceneryStrips(scene) {
+    if (sceneryStrips?.scene === scene) return sceneryStrips;
+    const { width, cameraMinX = 0, environmentIndex: index } = currentSideArea();
+    const span = Math.max(0, width - W - cameraMinX);
+    let seed = 1 + Math.round(1000 * scene.focus);
+    const roll = count => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor(seed / 4294967296 * count);
+    };
+    function paint(rate, y, height, render) {
+      const strip = document.createElement?.("canvas");
+      if (!strip?.getContext) return null;
+      strip.width = W + Math.ceil(rate * span);
+      strip.height = height;
+      const c = strip.getContext("2d");
+      if (!c) return null;
+      const pixel = (color, x, top, w = 1, h = 1) => {
+        c.fillStyle = color;
+        c.fillRect(Math.round(x), Math.round(top), w, h);
+      };
+      render(strip.width, pixel, roll, index, scene);
+      return cam => {
+        const travel = game.settings?.reducedMotion ? span / 2 : clamp(cam - cameraMinX, 0, span);
+        ctx.drawImage(strip, -Math.round(travel * rate), y);
+      };
+    }
+    sceneryStrips = {
+      scene,
+      fittings: scene.panorama && scene.panorama !== "clinic"
+        ? paint(0.215 * scene.depth, 0, 124, paintCeilingFittings) : null,
+      structure: scene.panorama === "clinic"
+        ? paint(0.33 * scene.depth, 223, 77, paintClinicFence)
+        : scene.panorama && paint(0.33 * scene.depth, 0, SIDE_GROUND_Y, paintInteriorStructure),
+      canopy: paint(0.54 * scene.depth, 0, 70, paintCanopy),
+      // Tout le premier plan passe sous les pieds, même au bord de l'écran.
+      verge: paint(1.16, H - 45, 45, paintVerge),
+    };
+    return sceneryStrips;
+  }
+
+  function paintCeilingFittings(width, dot, roll, index, scene) {
+    const cloth = scene.panorama === "donjon";
+    const station = scene.panorama === "station";
+    for (let x = 70 + roll(240); x < width + 60; x += 335 + roll(165)) {
+      const y = 44 + roll(24);
+      const ink = "#090713";
+      if (cloth) {
+        // Noren déchiré, ourlet couleur de la salle et losange brodé.
+        dot(ink, x - 19, 0, 39, y + 22);
+        dot("#351521", x - 17, 0, 35, y + 20);
+        for (let i = -17; i <= 17; i++) {
+          const hem = roll(9) + Math.abs(i) % 4;
+          dot(["#200f1c", "#4c1d2980", "#29101a"][roll(3)], x + i, 0, 1, y + 23 + hem);
+          dot(scene.mist + "72", x + i, y + 17 + Math.floor(hem / 4));
+        }
+        for (const sign of [-1, 1]) {
+          dot("#8a4b37", x + 15 * sign, 0, 1, y + 14);
+          for (let i = -11; i <= 11; i++) {
+            const h = 11 - Math.abs(i);
+            dot("#995c42", x + i, y + h * sign);
+            if (h > 4) dot("#a8754b", x + i, y + (h - 4) * sign, 1, 2);
+          }
+        }
+        dot("#c28b56", x - 1, y - 1, 3, 3);
+      } else {
+        const length = station ? 64 : 34;
+        const tint = station ? "#93e6e3" : scene.mist;
+        for (const side of [-1, 1]) {
+          const dx = x + side * (length / 2 - 5);
+          dot(ink, dx, 0, 3, y);
+          dot("#484458", dx, 0, 1, y);
+        }
+        dot(ink, x - length / 2, y, length, 11);
+        dot("#475160", x - length / 2, y, length, 2);
+        dot(tint + "99", x - length / 2 + 2, y + 6, length - 4, 4);
+        dot(station ? "#c4f6df" : "#fcabd8", x - length / 2 + 3, y + 7, length - 6, 2);
+        if (station) {
+          for (let i = 0; i < 44; i++) {
+            const inset = Math.round(i / 3);
+            dot("rgba(127,212,214," + (44 - i) / 230 + ")", x - 28 - inset, y + 10 + i, 56 + 2 * inset);
+          }
+        } else {
+          for (let i = -14; i < 15; i += 4) {
+            const end = 16 + roll(30);
+            dot(tint + "42", x + i, y + 10, 2, end);
+            for (let j = 0; j < end; j += 5) dot(tint, x + i, y + 10 + j, 1 + roll(3), 2);
+          }
+        }
       }
     }
   }
 
-  function drawSideWeather(scene, cam) {
-    if (game.settings?.reducedMotion) return;
-    const { weather } = scene;
-    const time = game.elapsed;
-    const rain = weather === "rain";
-    const drift = weather === "leaves" || weather === "snow";
-    const up = weather === "embers" || weather === "spores";
-    const count = rain ? 86 : weather === "dust" ? 18 : 32;
-    const tint = {
-      rain: "#b2c8de", snow: "#e1faff", leaves: "#e3a24f", embers: "#ff8c46",
-      ash: "#c2ae9f", motes: "#e9da8d", spores: "#dc92ec", data: "#68e3fc", dust: "#ebc887",
-    }[weather];
-    ctx.save();
-    for (let i = 0; i < count; i++) {
-      const z = 0.38 + ((i * 47) % 89) / 100;
-      const speed = rain ? 218 : drift ? 21 : weather === "data" ? 45 : 13;
-      const wave = Math.sin(i + time * (0.75 + z));
-      const u = i * 211 - (cam * z) + (rain ? -48 : 12) * time * z + (rain ? 0 : wave * 7);
-      const x = Math.floor(((u % (W + 20)) + W + 20) % (W + 20)) - 10;
-      const v = (i * 137 + time * speed * z) % 310;
-      const y = Math.floor(up ? 302 - v : v - 10);
-      ctx.globalAlpha = (rain ? 0.3 : 0.52) * (0.72 + wave * 0.26) * z;
-      ctx.fillStyle = tint;
-      if (rain) {
-        const len = Math.ceil(z * 3);
-        ctx.fillRect(x, y, 1, len);
-        ctx.fillRect(x - 1, y + len, 1, len);
-      } else {
-        const size = z > 0.95 ? 2 : 1;
-        ctx.fillRect(x, y, size, weather === "data" ? 3 : size);
-        if (weather === "leaves") ctx.fillRect(x + 1, y + Math.round(wave), size + 1, 1);
-        if (up || weather === "motes") {
-          ctx.globalAlpha *= 0.24;
-          ctx.fillRect(x - 1, y - 1, size + 2, size + 2);
+  // Sur les deux toits de l'hôpital le ciel reste ouvert.
+  function paintClinicFence(width, dot, roll) {
+    for (let x = roll(60) - 145; x < width; x += 282 + roll(154)) {
+      const w = 99 + roll(105);
+      for (let i = 0; i < w; i++) {
+        const y = i % 12;
+        for (let j = 0; j < 5; j++) {
+          dot("#151f32bd", x + i, 16 + 12 * j + y);
+          dot("#16213adf", x + i, 27 + 12 * j - y);
+        }
+      }
+      dot("#101629", x, 12, w, 5);
+      dot("#546281", x, 12, w);
+      for (const dx of [x, x + w]) {
+        dot("#111629", dx - 3, 8, 7, 69);
+        dot("#3a465c", dx - 2, 8, 2, 69);
+        dot("#211629", dx - 4, 2, 9, 8);
+        dot("#b23b43", dx - 2, 3, 5, 5);
+        dot("#ff9673", dx - 1, 4, 2, 2);
+      }
+    }
+  }
+
+  function paintCanopy(width, dot, roll, index, scene) {
+    const grove = index === 1 || index === 5 || index === 6;
+    const cable = index === 3 || index === 4;
+    const ink = "#080813";
+    const rim = scene.mist + "80";
+    if (grove) {
+      // Quelques branches au bord du champ, plus rares sur les rizières.
+      const leaves = index === 1 ? "#183135" : index === 5 ? "#30203e" : "#41243a";
+      for (let x = 98 + roll(175); x < width + 100; x += 330 + roll(195) + (index === 6 ? 188 : 0)) {
+        const sign = roll(2) ? 1 : -1;
+        for (let i = 0; i < 109; i++) {
+          const bx = x + i * sign;
+          const by = 6 + Math.round(0.51 * i - i * i * 0.0036);
+          const size = 10 - Math.floor(i / 12);
+          dot(ink, bx, by - size, 1, size);
+          dot(leaves, bx, by);
+          if (i % 16 !== 0) continue;
+          for (let n = 0; n < 7; n++) {
+            const dx = roll(55) - 27;
+            const dy = roll(48) - 17;
+            const shape = 1 + roll(index === 1 ? 2 : 3);
+            for (let j = 0; j <= 32; j++) {
+              const t = j / 32;
+              const thick = Math.round(4 * t * (1 - t) * shape);
+              const lx = bx + dx * t;
+              const ly = by + dy * t - 17 * t * (1 - t);
+              dot(ink, lx - thick, ly - thick, 1 + 2 * thick, 2 + 2 * thick);
+              if (n % 3 && t > 0.4) {
+                dot(leaves, lx - thick, ly + thick, 1 + 2 * thick, 2);
+                if (n % 2 && t > 0.7) dot(rim, lx, ly + thick + 1);
+              }
+            }
+          }
+        }
+      }
+      return;
+    }
+    // Cordons rituels du village et du château, faisceaux de câbles en ville.
+    for (let x = roll(150) - 106; x < width; x += 436 + roll(215)) {
+      const w = 198 + roll(180);
+      const sag = 24 + roll(19);
+      for (let i = 0; i < w; i++) {
+        const t = i / w;
+        const y = Math.round(4 * t * (1 - t) * sag) - 13;
+        dot(ink, x + i, y, 1, 4);
+        dot(i % 6 === 0 ? ink : rim, x + i, y + 4);
+        if (cable) {
+          dot(ink, x + i, y - 9 + Math.round(15 * t), 1, 2);
+          if (i % 81 === 0 && y > -6) {
+            dot(ink, x + i, y - 9, 4, 18);
+            dot(rim, x + i + 1, y + 6, 2);
+          }
+        } else if (i % 53 === 0 && y > 1) {
+          for (let j = 0; j < 4; j++) {
+            const fx = x + i + (j % 2) * 4;
+            dot(ink, fx - 1, y + 3 + j * 5, 8, 8);
+            dot(j % 2 ? "#705653" : "#b79b7c", fx, y + 4 + j * 5, 6, 6);
+          }
         }
       }
     }
-    ctx.restore();
+  }
+
+  function paintVerge(width, dot, roll, index, scene) {
+    const ink = "#090913";
+    const edge = scene.mist + "94";
+    if (index === 1 || index === 5 || index === 6) {
+      for (let x = roll(60); x < width + 36; x += 24 + roll(131)) {
+        for (let i = 0; i < 18; i++) {
+          const dx = roll(71) - 35;
+          const h = 10 + roll(35 - Math.floor(Math.abs(dx) / 2));
+          const root = x + roll(31) - 15;
+          for (let j = 0; j < h; j++) {
+            const t = j / h;
+            const bx = Math.round(root + t * (0.25 + 0.75 * t) * dx);
+            dot(ink, bx, 44 - j, 4 - Math.round(t * 3));
+            if (i % 3 === 0) dot(edge, bx, 44 - j);
+          }
+          if (index === 6 && i % 4 === 0) {
+            for (let j = 0; j < 7; j++) {
+              dot(ink, root + dx - j * 0.5, 47 - h - j, 4, 2);
+              dot("#93633b", root + dx - j * 0.5, 47 - h - j);
+            }
+          }
+        }
+      }
+      return;
+    }
+    const steel = index === 3 || index === 4;
+    const shade = steel ? "#1c2033" : "#28161b";
+    for (let x = roll(120) - 10; x < width; x += 241 + roll(210)) {
+      const w = 127 + roll(80);
+      dot(ink, x, 31, w, 14);
+      dot(edge, x, 31, w);
+      dot(shade, x, 32, w, 3);
+      for (let i = 0; i < 14; i++) dot(ink, x + roll(w - 12), 31 + roll(4), 3 + roll(10));
+      if (steel) {
+        dot("#35405d", x, 39, w);
+        dot(scene.mist, x + 19, 40, 26, 2);
+      }
+      for (const dx of [x, x + w]) {
+        const y = 9 + roll(16);
+        dot(ink, dx - 8, y, 16, 45 - y);
+        dot(shade, dx - 6, y, 5, 45 - y);
+        dot(ink, dx - 10, y, 20, 6);
+        dot(edge, dx - 9, y, 18);
+        dot(shade, dx - 9, y + 1, 18, 2);
+        dot(edge, dx - 4, y + 6, 1, 12);
+        dot(shade, dx + 5, y + 6, 1, 45 - y);
+        dot(shade, dx - 6, 39, 12, 2);
+        if (steel) {
+          dot(scene.mist, dx - 3, y + 3, 6, 2);
+          dot(edge, dx + 2, y + 8, 2, 2);
+        } else {
+          dot("#553131", dx - 8, y + 8, 16, 3);
+          dot("#91663e", dx - 6, y + 8, 9);
+          dot("#ab7247", dx - 1, y + 9, 2, 2);
+        }
+      }
+    }
+  }
+
+  function paintInteriorStructure(width, dot, roll, index, scene) {
+    const wood = scene.panorama === "donjon";
+    const station = scene.panorama === "station";
+    const space = wood ? 368 : station ? 414 : 460;
+    const edge = wood ? "#744334" : station ? "#384c59" : "#392950";
+    const face = wood ? "#361824" : station ? "#222a36" : "#1d142c";
+    const accent = wood ? "#ac7444" : scene.mist;
+    const ink = "#090a13";
+    dot(ink, 0, 0, width, 12);
+    dot(edge, 0, 12, width, 2);
+    dot(edge, 0, 7, width);
+    for (let x = 46; x <= width + 27; x += space) {
+      dot(ink, x - 9, 0, 18, SIDE_GROUND_Y);
+      dot(ink, x - 27, 6, 54, 18);
+      dot(ink, x - 17, 24, 34, 10);
+      dot(edge, x - 7, 35, 2, SIDE_GROUND_Y - 35);
+      dot(edge, x + 6, 35, 1, SIDE_GROUND_Y - 35);
+      dot(edge, x - 25, 21, 50, 2);
+      dot(edge, x - 22, 12, 44);
+      dot(edge, x - 15, 30, 30);
+      dot(face, x - 5, 35, 7, SIDE_GROUND_Y - 35);
+      dot(face, x - 21, 14, 42, 4);
+      dot(face, x - 12, 24, 24, 5);
+      for (let i = 0; i < 38; i++) {
+        dot(roll(2) ? ink + "8d" : edge + "62", x - 7 + roll(10), 36 + roll(250), 1, roll(15) + 1);
+      }
+      for (const y of [36, 116, 216]) {
+        dot("#10101a", x - 11, y, 22, 14);
+        dot(edge, x - 10, y, 20, 2);
+        dot(accent, x - 2, y + 5, 4, 4);
+        dot(accent, x - 8, y + 4, 1, 2);
+        dot(accent, x + 7, y + 4, 1, 2);
+        if (wood) {
+          dot(accent, x - 3, y + 6, 6, 2);
+          dot(accent, x - 1, y + 4, 2, 6);
+          dot("#351120", x - 1, y + 6, 2, 2);
+        }
+      }
+      if (!wood) dot(station ? "#8cbdc1" : "#bb579d", x + 62, 14, station ? 52 : 21, 2);
+    }
   }
 
   const opaqueBoundsCache = new WeakMap();
@@ -9566,7 +9874,7 @@
     const animation = moving ? "move" : "idle";
     return {
       animation,
-      frame: Math.floor(performance.now() / (moving ? 95 : 165)) % 6,
+      frame: Math.floor(game.elapsed * 1000 / (moving ? 95 : 165)) % 6,
       moving,
     };
   }
@@ -9788,7 +10096,7 @@
       } else if (moving) {
         frame = Math.floor((p.walkDistance || 0) / SIDE_WALK_DISTANCE_PER_FRAME) % 6;
       } else {
-        frame = Math.floor(performance.now() / 165) % 6;
+        frame = Math.floor(game.elapsed * 1000 / 165) % 6;
       }
       ctx.save();
       ctx.translate(x + p.w / 2, y + p.h);
@@ -9878,7 +10186,7 @@
         ) * 6));
       } else {
         frame = Math.floor(
-          (performance.now() + e.seed * 53) / (animation === "move" ? 110 : 175),
+          (game.elapsed * 1000 + e.seed * 53) / (animation === "move" ? 110 : 175),
         ) % 6;
       }
       const frameBounds = massive
@@ -9990,37 +10298,88 @@
     ctx.restore();
   }
 
+  // Miniatures en pixels. La forme reste identifiable sans couleur et
+  // leur animation suit la simulation, même pendant une reprise de partie.
+  const PICKUP_COLORS = {
+    fragment: ["#ffd16a", "#ffe4a3", "#984021"],
+    health: ["#85ffa6", "#6db986", "#214651"],
+    ammo: ["#ffba70", "#ffe1aa", "#713119"],
+    tamahagane: ["#95dff4", "#aec6d7", "#3b4e70"],
+    yomiAsh: ["#ce91ff", "#cfb0ef", "#493263"],
+  };
+
   function drawPickup(item) {
-    const bob = Math.round(Math.sin(performance.now() / 220 + item.x) * 3);
+    if (!nearSideViewport(item.x - 20, 40)) return;
+    const wave = game.settings?.reducedMotion ? 0 : Math.sin(game.elapsed * 3 + item.x);
+    const [light, body, shade] = PICKUP_COLORS[item.kind] || PICKUP_COLORS.health;
+    const ink = "#180f1d", white = "#fff6cf", cord = "#b03528";
+    const pixel = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    ctx.save();
+    ctx.translate(item.x, item.y + Math.round(wave * 2));
+    ctx.globalAlpha = 0.1 + wave * 0.04;
+    pixel(-10, -14, 20, 20, light);
+    pixel(-8, -16, 16, 24, light);
+    ctx.globalAlpha = 1;
     if (item.kind === "fragment") {
-      ctx.save();
-      ctx.translate(item.x, item.y + bob);
-      ctx.fillStyle = "#291925";
-      ctx.fillRect(-7, -10, 14, 17);
-      ctx.fillStyle = "#ffdf97";
-      ctx.fillRect(-6, -9, 12, 15);
-      ctx.fillStyle = "#7a422b";
-      for (let y = -6; y <= -2; y += 2) ctx.fillRect(-4, y, 8, 1);
-      ctx.fillStyle = "#aa2928";
-      ctx.fillRect(0, 0, 4, 4);
-      ctx.fillStyle = "#fff6bc";
-      ctx.fillRect(-2, -16, 5, 1);
-      ctx.fillRect(0, -18, 1, 5);
-      ctx.restore();
-      return;
+      pixel(-6, -12, 12, 18, ink);
+      pixel(-5, -11, 10, 16, body);
+      for (let y = -10; y <= 4; y += 14) {
+        pixel(-8, y - 2, 16, 3, ink);
+        pixel(-7, y - 1, 14, 1, light);
+      }
+      for (let y = -7; y <= -3; y += 2) pixel(-3, y, 6, 1, shade);
+      pixel(0, -1, 4, 4, cord);
+    } else if (item.kind === "tamahagane") {
+      for (const [x, y] of [[-8, -4], [-4, -10], [0, -3]]) {
+        pixel(x, y, 9, 7, ink);
+        pixel(x + 1, y + 1, 7, 5, shade);
+        pixel(x + 1, y + 1, 6, 2, body);
+        pixel(x + 1, y + 2, 2, 3, light);
+        pixel(x + 2, y + 1, 3, 1, white);
+      }
+    } else if (item.kind === "ammo") {
+      // Étui d'ofuda laqué de rouge, lié par une corde.
+      pixel(-6, -10, 12, 15, ink);
+      pixel(-5, -9, 10, 13, shade);
+      for (let x = -4; x < 5; x += 3) {
+        const y = x === -1 ? -13 : -11;
+        pixel(x, y, 2, 7, body);
+        pixel(x, y, 2, 1, white);
+        pixel(x, y + 2, 1, 3, cord);
+      }
+      pixel(-4, -4, 8, 7, cord);
+      pixel(-6, -2, 12, 2, light);
+      pixel(-1, -3, 3, 4, white);
+    } else {
+      // Gourde de soin et urne cinéraire.
+      const healing = item.kind === "health";
+      pixel(-4, -13, 8, 6, ink);
+      pixel(-3, -12, 6, 2, "#c3824b");
+      pixel(-2, -10, 4, 3, body);
+      pixel(-5, -8, 10, 13, ink);
+      pixel(-7, -6, 14, 9, ink);
+      pixel(-4, -7, 8, 11, shade);
+      pixel(-6, -5, 12, 7, shade);
+      pixel(-5, -5, 3, 6, body);
+      pixel(-4, -6, 6, 2, body);
+      pixel(-4, -5, 2, 2, white);
+      pixel(-4, -9, 8, 2, healing ? cord : light);
+      if (healing) {
+        pixel(-2, -2, 5, 1, white);
+        pixel(0, -4, 1, 5, white);
+      } else {
+        pixel(-2, -1, 5, 1, light);
+        pixel(-1, -2, 3, 3, light);
+        pixel(0, -1, 1, 1, shade);
+      }
     }
-    const resource = ["tamahagane", "yomiAsh"].includes(item.kind);
-    ctx.fillStyle = item.kind === "ammo"
-      ? "#e9dab6"
-      : (resource ? (item.kind === "tamahagane" ? "#9db9c3" : "#9486b5") : "#8ec86d");
-    ctx.fillRect(item.x - 5, item.y + bob - 10, 10, 13);
-    ctx.fillStyle = item.kind === "ammo" ? "#b52d34" : "#e7e1b5";
-    const glyph = item.kind === "ammo"
-      ? "刃"
-      : (item.kind === "tamahagane" ? "鋼" : (item.kind === "yomiAsh" ? "灰" : "+"));
-    ctx.font = "bold 8px serif";
-    ctx.textAlign = "center";
-    ctx.fillText(glyph, item.x, item.y + bob);
+    const gleam = Math.round(2 + wave);
+    pixel(6 - gleam, -13, gleam * 2 + 1, 1, light);
+    pixel(6, -13 - gleam, 1, gleam * 2 + 1, white);
+    ctx.restore();
   }
 
   function drawOfuda(x, y, direction) {
@@ -10066,7 +10425,7 @@
     const spins = ["throwing", "fan"].includes(family)
       || /shuriken|makibishi/.test(String(weapon?.id || ""));
     const angle = spins
-      ? performance.now() * 0.018 * Math.sign(projectile.vx || 1)
+      ? game.elapsed * 1000 * 0.018 * Math.sign(projectile.vx || 1)
       : (projectile.vx < 0 ? Math.PI : 0);
     ctx.save();
     ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
@@ -10417,20 +10776,43 @@
 
   // Couleur des lampes par lieu. Une même matière réagit différemment dans
   // une cave éclairée à l'huile et dans un sanctuaire sous la lune.
-  const FPS_LAMP_COLORS = {
-    "contaminated-sanctuary": [183, 240, 156],
-    "kurokawa-donjon": [255, 160, 82],
-    "kurokawa-sick-house": [206, 226, 142],
-    "market-road-shrine": [142, 224, 238],
-    "daimyo-archive": [255, 201, 124],
-    "forest-root-heart": [255, 179, 89],
-    "bamboo-moon-sanctum": [133, 217, 255],
-    "fields-granary-cellar": [255, 206, 114],
-    "city-firewatch-vault": [255, 100, 54],
-    "castle-yomi-threshold": [255, 86, 112],
-    "modern-lab-containment": [154, 227, 246],
-    "cyber-yomi-mainframe": [42, 209, 255],
+  const FPS_LIGHTING = {
+    "contaminated-sanctuary": { lamp: [183, 240, 156], air: "spore" },
+    "kurokawa-donjon": { lamp: [255, 160, 82], air: "ember" },
+    "kurokawa-sick-house": { lamp: [206, 226, 142], air: "spore" },
+    "market-road-shrine": { lamp: [142, 224, 238], air: "dust" },
+    "daimyo-archive": { lamp: [255, 201, 124], air: "dust" },
+    "forest-root-heart": { lamp: [255, 179, 89], air: "ember" },
+    "bamboo-moon-sanctum": { lamp: [133, 217, 255], air: "petal" },
+    "fields-granary-cellar": { lamp: [255, 206, 114], air: "dust" },
+    "city-firewatch-vault": { lamp: [255, 100, 54], air: "ember" },
+    "castle-yomi-threshold": { lamp: [255, 86, 112], air: "spore" },
+    "modern-lab-containment": { lamp: [154, 227, 246], air: "drip" },
+    "cyber-yomi-mainframe": { lamp: [42, 209, 255], air: "data" },
+    "rescue-watchfire": { lamp: [255, 139, 66], air: "ember" },
+    "rescue-wind": { lamp: [149, 215, 227], air: "petal" },
+    "rescue-mill": { lamp: [226, 199, 144], air: "drip" },
+    "rescue-platform": { lamp: [147, 195, 234], air: "drip" },
+    "rescue-relay": { lamp: [179, 102, 248], air: "data" },
   };
+  const FPS_COURT_AIR = { pine: "spore", flower: "petal", ember: "ember", bolt: "spark" };
+  const FPS_AIR = {
+    ember: { cue: "fire", speed: 0.34 },
+    spore: { cue: "spirit", speed: 0.12 },
+    dust: { cue: "gust", speed: 0.12 },
+    petal: { cue: "gust", speed: 0.18 },
+    drip: { cue: "drip", speed: 0.12 },
+    data: { cue: "data", speed: 0.42 },
+    spark: { cue: "thunder", speed: 0.56 },
+  };
+
+  function fpsAirType(mission) {
+    return FPS_COURT_AIR[mission.definition.crest] || FPS_LIGHTING[mission.id]?.air || "dust";
+  }
+
+  function fpsAmbienceCue(mission) {
+    return FPS_AIR[fpsAirType(mission)].cue;
+  }
 
   // Surfaces préparées une fois par mission. Le plafond partage les UV du
   // sol et les lampes occupent des cellules fixes, même pendant un demi-tour.
@@ -10578,8 +10960,12 @@
     const source = fpsFloorSource(scheme.atlasId, scheme.floorTile);
     if (!source) return null;
     const court = mission.definition.crest ? mission.definition : null;
-    const lamp = court?.lamp || FPS_LAMP_COLORS[mission.id] || [255, 192, 100];
-    const interior = { mission, scheme, lamp, court, atlas, source, walls: [] };
+    const light = FPS_LIGHTING[mission.id];
+    const lamp = court?.lamp || light?.lamp || [255, 192, 100];
+    const air = fpsAirType(mission);
+    const interior = { mission, scheme, lamp, court, atlas, source, air, walls: [] };
+    interior.shaft = fpsLightShaft(interior);
+    interior.cells = fpsAirCells(mission);
     const ceilingTile = scheme.atlasId === "feudal" ? 0 : (scheme.atlasId === "cyber" ? 2 : 1);
     interior.ceiling = [false, true].map(lit => fpsPanel(interior, ceilingTile, lit, true));
     // Un masque de quatre bits par case donne les contacts sol-mur. Il reste
@@ -10596,6 +10982,146 @@
 
   function fpsCellLit(x, y) {
     return (x + y) % 3 === 1;
+  }
+
+  // Chaque source correspond au caisson de plafond et à sa tache au sol.
+  // Une seule texture de diffusion par lieu, projetée sur les axes des lampes.
+  function fpsLightShaft(interior) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 96;
+    canvas.height = 128;
+    const c = canvas.getContext("2d");
+    const image = c.createImageData(canvas.width, canvas.height);
+    const [r, g, b] = interior.lamp;
+    const neon = interior.scheme.atlasId !== "feudal";
+    let offset = 0;
+    for (let y = 0; y < canvas.height; y++) {
+      const t = y / canvas.height * 1.12 - 0.12;
+      const radius = (neon ? 0.36 : 0.24) + t * 0.58;
+      const haze = 0.15 * (1 - t) ** 2 + 0.05;
+      for (let x = 0; x < canvas.width; x++) {
+        const u = (x + 0.5) / canvas.width * 2 - 1;
+        const edge = Math.abs(u / radius);
+        const bands = neon ? 1 : 0.85 + 0.15 * Math.cos(edge * 14);
+        const halo = Math.max(0, 1 - u * u - 53 * t * t);
+        const shaft = clamp((1 - edge) * 2, 0, 1) * clamp(Math.min(1 - t, t + 0.06) * 11, 0, 1);
+        image.data[offset++] = r;
+        image.data[offset++] = g;
+        image.data[offset++] = b;
+        image.data[offset++] = 255 * (0.32 * halo * halo + haze * shaft * bands);
+      }
+    }
+    c.putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  // Phases fixes par case. Un demi-tour, une pause ou un rechargement du
+  // panneau lumineux ne doit pas faire sauter les grains d'un couloir à l'autre.
+  function fpsAirCells(mission) {
+    const cells = [];
+    mission.map.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (!isFpsWalkableCell(row[x])) continue;
+        const phase = ((x * 137 + y * 61 + x * y * 13) % 211) / 211;
+        cells.push({ x: x + 0.5, y: y + 0.5, lit: fpsCellLit(x, y), phase });
+      }
+    });
+    return cells;
+  }
+
+  // La goutte atteint le sol aux trois quarts du cycle. Les derniers
+  // instants dessinent les reflets d'une onde au niveau du plancher.
+  function drawFpsRipple(side, depth, focal, t, color) {
+    const radius = 0.11 * Math.sqrt(t);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = (1 - t) * 0.44;
+    for (let i = 0; i < 16; i++) {
+      const angle = TAU * i / 16;
+      const d = depth + radius * Math.sin(angle);
+      if (d < 1) continue;
+      const u = Math.round(W / 2 + focal * (side + radius * Math.cos(angle)) / d);
+      const v = Math.round(H / 2 + H / (2 * d));
+      if (u >= 0 && u < W && d < game.fps.zBuffer[u >> 1]) ctx.fillRect(u, v, 2, 1);
+    }
+  }
+
+  function drawFpsAtmosphere(interior) {
+    if (!interior) return;
+    const { mission, air, cells, shaft } = interior;
+    const p = mission.player;
+    const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+    const plane = Math.tan(FOV / 2);
+    const focal = W / (2 * plane);
+    const still = game.settings?.reducedMotion;
+    const time = still ? 0 : game.elapsed;
+    const ember = air === "ember", spore = air === "spore", data = air === "data";
+    const speed = FPS_AIR[air].speed;
+    const color = ember ? "#ff9d53" : data ? "#6fefff" : `rgb(${interior.lamp})`;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const cell of cells) {
+      const dx = cell.x - p.x, dy = cell.y - p.y;
+      const depth = dx * cos + dy * sin;
+      const side = dy * cos - dx * sin;
+      if (depth < -0.3 || depth > 9 || Math.abs(side) > depth * plane + 0.75) continue;
+      const seed = cell.phase * TAU;
+      if (cell.lit && depth > 0.55) {
+        const center = W / 2 + focal * side / depth;
+        const width = focal * 0.93 / depth;
+        const height = H / depth;
+        const left = center - width / 2;
+        ctx.save();
+        if (clipBillboardToDepth(left, width, depth, 0)) {
+          const fade = Math.min(1, (depth - 0.55) * 2, (9 - depth) / 5);
+          const pulse = ember ? Math.sin(time * 5 + seed) * 0.09 : 0;
+          ctx.globalAlpha = fade * (0.79 + pulse + Math.sin(time * 1.5 + seed) * 0.08);
+          ctx.drawImage(shaft, left, H / 2 - height * 0.62, width, height * 1.12);
+        }
+        ctx.restore();
+      }
+      if (still || depth > 6.5) continue;
+      // Coordonnées du monde avant projection. La chute des gouttes
+      // s'accélère et les braises montent avec l'air chaud.
+      const count = cell.lit ? 6 : 2;
+      for (let i = 0; i < count; i++) {
+        const drip = air === "drip" && cell.lit && i === 0;
+        const phase = seed + i * 2.4;
+        const t = (time * (drip ? 0.68 : speed * (0.8 + 0.08 * i)) + cell.phase + i * 0.618) % 1;
+        const z = drip ? 1 - (t / 0.75) ** 2 : (ember || spore) ? t : 1 - t;
+        const sway = data || drip ? 0 : Math.sin(t * TAU + phase) * 0.103;
+        const x = dx + Math.cos(phase) * 0.31 + sway;
+        const y = dy + Math.sin(phase * 2) * 0.32 - sway * 0.6;
+        const d = x * cos + y * sin;
+        if (d < 0.32 || d > 6) continue;
+        const lateral = y * cos - x * sin;
+        if (drip && z <= 0) {
+          drawFpsRipple(lateral, d, focal, (t - 0.75) * 4, color);
+          continue;
+        }
+        const u = Math.round(W / 2 + focal * lateral / d);
+        const v = Math.round(H / 2 + (0.5 - z) * H / d);
+        if (u < 0 || u >= W || v < 0 || v >= H || d > game.fps.zBuffer[u >> 1]) continue;
+        const fade = Math.min(1, (d - 0.32) * 3, (6 - d) / 2, t * 6, (1 - t) * 6);
+        const size = clamp(Math.round(2.4 / d), 1, 3);
+        ctx.globalAlpha = fade * (cell.lit ? 0.74 : 0.35);
+        ctx.fillStyle = data && i % 3 === 0 ? "#fd48c6" : color;
+        ctx.fillRect(u, v, size, drip ? size * 4 : data ? size * 2 : size);
+        if (air === "spark") {
+          ctx.globalAlpha *= 0.5;
+          ctx.fillRect(u - size, v, size * 3, 1);
+          ctx.fillRect(u, v - size, 1, size * 3);
+        } else if (air === "petal") {
+          ctx.fillRect(u + size, v + Math.round(sway * 11), size, 1);
+        } else if (spore || ember) {
+          ctx.globalAlpha *= 0.18;
+          ctx.fillRect(u - size, v - size, size * 3, size * 3);
+        } else if (data) {
+          ctx.globalAlpha *= 0.38;
+          ctx.fillRect(u, v - 3 * size, size, size * 2);
+        }
+      }
+    }
+    ctx.restore();
   }
 
   function drawFpsFloor(player, scheme, interior) {
@@ -10791,11 +11317,17 @@
     const firstRay = clamp(Math.floor(left / 2), 0, 319);
     const lastRay = clamp(Math.ceil((left + width) / 2), 0, 319);
     let visible = false;
+    let start = -1;
     ctx.beginPath();
-    for (let ray = firstRay; ray <= lastRay; ray++) {
-      if (corrected > game.fps.zBuffer[ray] + tolerance) continue;
-      ctx.rect(ray * 2, -2, 2, H + 4);
-      visible = true;
+    // Fusionner les colonnes contiguës, en gardant la précision du z-buffer.
+    for (let ray = firstRay; ray <= lastRay + 1; ray++) {
+      if (ray <= lastRay && corrected <= game.fps.zBuffer[ray] + tolerance) {
+        if (start < 0) start = ray;
+      } else if (start >= 0) {
+        ctx.rect(start * 2, -2, (ray - start) * 2, H + 4);
+        start = -1;
+        visible = true;
+      }
     }
     if (visible) ctx.clip();
     return visible;
@@ -10926,10 +11458,9 @@
         0.999,
       ) * 6));
     }
-    return Math.floor((performance.now() + spriteIndex * 113) / (animation === "move" ? 105 : 155)) % 6;
+    return Math.floor((game.elapsed * 1000 + spriteIndex * 113) / (animation === "move" ? 105 : 155)) % 6;
   }
 
-  // Petit coffret laqué au sol, dessiné dans le même espace que les acteurs.
   function drawFpsLantern(distance, angle) {
     const { screenX, groundY, height, corrected } = projectFpsEntity(distance, angle, 0.62);
     ctx.save();
@@ -10941,6 +11472,12 @@
       ctx.fillRect(-9, -1, 18, 2);
       ctx.fillRect(-5, -2, 10, 4);
       ctx.translate(0, -23 + Math.sin(time * 2.4) * 1.4);
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+      glow.addColorStop(0, "rgba(255,144,90,.52)");
+      glow.addColorStop(0.52, "rgba(255,78,105,.18)");
+      glow.addColorStop(1, "rgba(255,78,105,0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(-18, -18, 36, 36);
       drawSpiritLantern(false, true);
       ctx.fillStyle = "#ffca92";
       for (let i = 0; i < 6; i++) {
@@ -10951,6 +11488,7 @@
     ctx.restore();
   }
 
+  // Petit coffret laqué au sol, dessiné dans le même espace que les acteurs.
   function drawFpsCache(mission) {
     const item = mission.detour;
     if (!item || game.takenPickupIds.has(item.id)) return;
@@ -11009,6 +11547,9 @@
       drawFpsWallColumn(hit, i * 2, H / 2 - halfHeight, halfHeight * 2, corrected, scheme, interior);
     }
 
+    // Les personnages et objets occultent le voile, les armes et le HUD
+    // conservent leur contraste, même sous la source la plus proche.
+    drawFpsAtmosphere(interior);
     if (!game.duel) drawFpsAltar(mission);
     drawFpsCache(mission);
     const lanterns = mission.lanterns.filter(item => !game.takenPickupIds.has(item.id)
@@ -11269,7 +11810,7 @@
       const spriteSize = size * (giantBoss ? 1.5 : (enemy.boss ? 1.34 : 1.16));
       const frame = modularAnimation === "attack"
         ? Math.min(5, Math.floor(clamp(1 - enemy.attack / (enemy.boss ? 0.72 : 1.08), 0, 0.999) * 6))
-        : Math.floor((performance.now() + spriteIndex * 113) / 130) % 6;
+        : Math.floor((game.elapsed * 1000 + spriteIndex * 113) / 130) % 6;
       ctx.save();
       if (enemy.flash > 0) ctx.filter = "brightness(2.3) saturate(.2)";
       ctx.fillStyle = "rgba(0,0,0,.48)";
@@ -11380,7 +11921,7 @@
     );
 
     if (!mission.purified) {
-      const pulse = 0.22 + Math.sin(performance.now() / 170) * 0.06;
+      const pulse = game.settings?.reducedMotion ? 0.22 : 0.22 + Math.sin(game.elapsed * 3) * 0.06;
       ctx.shadowColor = scheme.atlasId === "contemporary"
         ? "rgba(214, 72, 66, .78)"
         : (scheme.atlasId === "cyber"
@@ -11665,7 +12206,8 @@
       ? "Sceaux des sept missions FPS obligatoires"
       : "Sceaux historiques";
     dom.score.textContent = game.kills;
-    dom.mode.textContent = game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE";
+    dom.mode.textContent = game.duel?.rush ? "LA PROCESSION DES SIX"
+      : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE";
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
     dom.hint.textContent = controls?.hint(game.mode, nearbyPortal?.prompt) ?? (game.mode === "side"
       ? (nearbyPortal
@@ -11706,6 +12248,10 @@
     if (game.duel) {
       const { elapsed, victoryMs } = game.duel;
       const seconds = ((victoryMs || elapsed * 1000) / 1000).toFixed(2).replace(".", ",");
+      if (game.duel.rush) {
+        const { round, lineup } = game.duel;
+        return `Salle ${round + 1}/${lineup.length} · ${seconds} s · E pour rentrer`;
+      }
       return `${victoryMs ? "Victoire" : "Duel"} · ${seconds} s · E pour rentrer`;
     }
     if (game.mode === "side") {
@@ -12193,6 +12739,7 @@
       playerFps: { ...currentMission().player },
       fpsMissionId: currentMission().id,
       duelId: game.duel?.id || null,
+      bossRushRound: game.duel?.rush ? game.duel.round + 1 : 0,
       fpsOptional: currentMission().optional,
       fpsCampaignMission: currentMission().campaignMission,
       fpsMapIndex: currentMission().mapIndex,

@@ -27,7 +27,8 @@ const rescues = levels.rescueFpsMissions;
 const rescueEnemies = new Set(rescues.flatMap(distribution));
 const encounters = new Set([...mandatory, ...annexEnemies, ...rescueEnemies]);
 const duelists = new Set(levels.duelists.map(d => d.id));
-const playable = new Set([...encounters, ...duelists]);
+const procession = new Set(levels.bossRush.map(boss => boss.id));
+const playable = new Set([...encounters, ...duelists, ...procession]);
 const route = levels.campaignRuntime.linearRoute.map(id => levels.areas[id]);
 const errors = [];
 const percentage = (ready, total) => total ? Math.round(10000 * ready / total) / 100 : 0;
@@ -121,7 +122,11 @@ const report = {
     const ids = levels.duelists.filter(d => d.arena === index).map(d => d.id);
     return { label, ids, views: views(new Set(ids)) };
   }),
-  duelViews: views(duelists), playableViews: views(playable), playableEnemies: [...playable],
+  bossRush: levels.bossRush.map(({ court, id }) => ({
+    label: court.label, ids: [id], views: views(new Set([id])),
+  })),
+  duelViews: views(duelists), bossRushViews: views(procession),
+  playableViews: views(playable), playableEnemies: [...playable],
   sideSheets, playerSheets, scenery, equipment,
   panoramas: panoramas.length, caches: missions.filter(m => m.detour).length,
   playableWeapons: arsenal.weapons.filter(w => w.playable).length,
@@ -151,7 +156,7 @@ if ((strictCampaign || process.argv.includes("--require-campaign-art")) && repor
   errors.push(`Vues manquantes pour la campagne : ${report.campaignViews.missing}`);
 }
 if (strictPlayable && report.playableViews.missing) {
-  errors.push(`Vues manquantes pour les missions et les duels : ${report.playableViews.missing}`);
+  errors.push(`Vues manquantes pour les missions, les duels et la procession : ${report.playableViews.missing}`);
 }
 if (strictMissions && report.encounterViews.missing) {
   errors.push(`Vues manquantes dans les missions FPS : ${report.encounterViews.missing}`);
@@ -187,7 +192,8 @@ if (process.argv.includes("--json")) {
   console.log(`Sauvetages — ${rescues.length} missions, ${rescues.flatMap(m => m.enemies).length} apparitions, ${rescues.flatMap(m => m.lanterns).length} lanternes, ${format(report.rescueViews)} vues dessinées.`);
   console.log(`Ensemble des missions FPS — ${encounters.size} personnages, ${format(report.encounterViews)} vues dessinées.`);
   console.log(`Défi des treize — ${report.duels.length} arènes, ${duelists.size} adversaires, ${format(report.duelViews)} vues dessinées.`);
-  console.log(`Missions et duels réunis — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
+  console.log(`La procession des six — ${report.bossRush.length} arènes, ${procession.size} boss, ${format(report.bossRushViews)} vues dessinées.`);
+  console.log(`Missions, duels et procession — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
   console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches FPS.`);
   console.log(`Dōjō — ${report.playableWeapons} entrées jouables, dont ${report.startingWeapons} au départ. Le catalogue graphique recense ${equipment} sprites d’équipement.`);

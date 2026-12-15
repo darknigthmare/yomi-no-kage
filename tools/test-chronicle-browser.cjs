@@ -140,8 +140,18 @@ async function testArtbook(page) {
   assert.equal(await audit.locator(":scope > summary").textContent(),
     `Vues FPS dessinées · Campagne ${ratio(report.campaignViews)} · Bestiaire ${ratio(report.rosterViews)}`);
   assert.equal(await page.innerText("#mission-coverage"), "Toutes les missions · " + ratio(report.encounterViews));
+  assert.equal(report.bossRush.length, 6);
+  assert.equal(report.bossRushViews.total, 36);
+  assert.equal(await page.locator("#coverage-acts h3").last().textContent(),
+    "La procession des six · " + ratio(report.bossRushViews));
   assert.deepEqual(await page.locator("#coverage-acts b").allTextContents(),
-    [...report.acts, ...report.annexes, ...report.rescues, ...report.duels].map(row => ratio(row.views)));
+    [...report.acts, ...report.annexes, ...report.rescues, ...report.duels, ...report.bossRush].map(row => ratio(row.views)));
+  const stages = await page.locator("#coverage-acts details").evaluateAll(rows => rows.slice(-6).map(row => ({
+    label: row.querySelector("summary span").textContent,
+    ids: [...row.querySelectorAll("[data-character]")].map(b => b.dataset.character),
+  })));
+  assert.deepEqual(stages, report.bossRush.map(({ label, ids }) => ({ label, ids })));
+  assert.ok(stages.every(stage => report.playableEnemies.includes(stage.ids[0])));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#coverage-acts summary").first().click();
   assert.equal(await audit.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
@@ -227,7 +237,7 @@ async function testArtbook(page) {
     await testEpilogue(page);
     await testArtbook(page);
     assert.deepEqual(errors, []);
-    console.log("OK — journal, reprise, voyage depuis la pause, exploration libre, trois formats et huit directions pour chaque personnage des missions et des duels aux six vues dessinées.");
+    console.log("OK — journal, reprise, voyage depuis la pause, exploration libre, trois formats et huit directions pour chaque personnage dessiné des missions, des duels et de la procession.");
   } finally {
     await browser.close();
   }

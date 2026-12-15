@@ -16,6 +16,21 @@
 
   const AudioContextClass = global.AudioContext || global.webkitAudioContext;
   const EPSILON = 0.0001;
+  const FOOTFALLS = Object.freeze({
+    earth:   { frequency: 285, gain: 0.11,  type: "lowpass",  pitch: 98 },
+    wood:    { frequency: 520, gain: 0.095, type: "bandpass", pitch: 165 },
+    stone:   { frequency: 960, gain: 0.08,  type: "bandpass", pitch: 127 },
+    tatami:  { frequency: 460, gain: 0.07,  type: "lowpass",  pitch: 84 },
+    water:   { frequency: 870, gain: 0.09,  type: "bandpass", pitch: 115 },
+    metal:   { frequency: 1800, gain: 0.075, type: "bandpass", pitch: 217 },
+    asphalt: { frequency: 780, gain: 0.08,  type: "lowpass",  pitch: 109 },
+    tech:    { frequency: 2450, gain: 0.068, type: "bandpass", pitch: 264 },
+  });
+  // La simulation décide du moment des effets. Ces intervalles en secondes
+  // limitent le cumul si plusieurs sources proches émettent le même signal.
+  const WEATHER_INTERVAL = Object.freeze({
+    gust: 1.2, rain: 1, thunder: 3, fire: 0.6, spirit: 1, data: 0.45, drip: 0.3, spark: 0.18,
+  });
   const MUSIC_STATES = Object.freeze({
     title: {
       bpm: 72,
@@ -252,6 +267,7 @@
       this.ambienceStep = 0;
       this.musicIntensity = clamp(options.musicIntensity ?? 0.5, 0, 1);
       this._spatialNodes = new Set();
+      this._weatherReadyAt = new Map();
 
       this._gestureHandler = () => {
         this.unlock().catch(() => {
@@ -453,6 +469,9 @@
         checkpoint: () => this.playCombatCue("checkpoint", options),
         door: () => this.playCombatCue("door", options),
         footstep: () => this.playFootstep(options?.surface, options),
+        landing: () => this.playLanding(options?.surface, options?.strength),
+        weather: () => this.playWeather(options?.cue, options?.strength),
+        duel: () => this.playDuel(options?.cue || options),
         victoire: () => this.playVictory(),
         victory: () => this.playVictory(),
         defaite: () => this.playDefeat(),
@@ -534,29 +553,133 @@
     }
 
     playFootstep(surface = "earth", options = {}) {
-      if (!this._canPlay()) return false;
+      return this._footfall(surface, 1, false, options);
+    }
+
+    playLanding(surface = "earth", strength = 1) {
+      return this._footfall(surface, clamp(strength, 0, 1), true);
+    }
+
+    _footfall(surface, strength, landing, options) {
+      if (!this._canPlay() || this.muted || !this.sfxVolume || !strength) return false;
       const now = this.context.currentTime;
       const destination = this._createSfxDestination(options);
       const material = String(surface || "earth").toLowerCase();
-      const profiles = {
-        wood: { frequency: 520, gain: 0.095, type: "bandpass" },
-        stone: { frequency: 960, gain: 0.08, type: "highpass" },
-        tatami: { frequency: 280, gain: 0.07, type: "lowpass" },
-        water: { frequency: 640, gain: 0.09, type: "bandpass" },
-        metal: { frequency: 1420, gain: 0.075, type: "highpass" },
-        asphalt: { frequency: 360, gain: 0.08, type: "bandpass" },
-        tech: { frequency: 1760, gain: 0.068, type: "highpass" },
-        earth: { frequency: 190, gain: 0.085, type: "lowpass" },
-      };
-      const profile = profiles[material] || profiles.earth;
+      const profile = Object.hasOwn(FOOTFALLS, material) ? FOOTFALLS[material] : FOOTFALLS.earth;
+      const pitch = 0.94 + Math.random() * 0.12;
+      const wet = material === "water";
+      // Attaque de la semelle, suivie du poids du corps. Une réception forte
+      // fait résonner le support plus longtemps et dans un registre plus bas.
       this._noiseBurst({
-        start: now,
-        duration: material === "water" ? 0.18 : 0.11,
-        gain: profile.gain,
-        type: profile.type,
-        frequency: profile.frequency,
-        q: 0.8,
-        destination,
+        start: now, destination, type: profile.type, q: 0.8,
+        frequency: profile.frequency * pitch, gain: profile.gain * strength * (landing ? 2 : 1),
+        duration: (wet ? 0.22 : 0.11) * (landing ? 1.6 : 1),
+      });
+      this._tone({
+        start: now + 0.008, destination, type: "sine", attack: 0.004,
+        frequency: profile.pitch * pitch, endFrequency: profile.pitch * (landing ? 0.41 : 0.64),
+        duration: landing ? 0.24 : 0.107, gain: strength * (landing ? 0.15 : 0.045),
+      });
+      if (wet) {
+        this._tone({ start: now + 0.038, destination, type: "sine", frequency: 370 * pitch,
+          endFrequency: 860 * pitch, duration: 0.09, gain: strength * (landing ? 0.047 : 0.023) });
+      } else if (landing && ["wood", "metal", "tech"].includes(material)) {
+        this._tone({ start: now + 0.014, destination, type: "sine", frequency: profile.pitch * 3.28,
+          duration: material === "wood" ? 0.12 : 0.39, gain: 0.039 * strength });
+      }
+      return true;
+    }
+
+    /** Bruits ponctuels sur le bus d'ambiance, sans horloge supplémentaire. */
+    playWeather(cue, strength = 1) {
+      const level = clamp(strength, 0, 1) * (1 - 0.32 * this.musicIntensity);
+      if (!this._canPlay() || this.muted || !this.ambienceVolume || !level
+          || typeof cue !== "string" || !Object.hasOwn(WEATHER_INTERVAL, cue)) return false;
+      const now = this.context.currentTime;
+      if ((this._weatherReadyAt.get(cue) || 0) > now) return false;
+      this._weatherReadyAt.set(cue, now + WEATHER_INTERVAL[cue]);
+
+      const destination = this.ambienceGain;
+      const pan = Math.random() * 1.2 - 0.6;
+      const pitch = 0.91 + Math.random() * 0.18;
+      const noise = (delay, frequency, duration, gain, options = {}) =>
+        this._noiseBurst({ start: now + delay, destination, pan, frequency: frequency * pitch,
+          duration, gain: gain * level, ...options });
+      const ring = (delay, frequency, endFrequency, duration, gain, options = {}) =>
+        this._tone({ start: now + delay, destination, pan, frequency, endFrequency,
+          type: "sine", duration, gain: gain * level, ...options });
+      switch (cue) {
+        case "gust": {
+          // La frondaison répond au passage du front de vent.
+          const side = pan < 0 ? -0.62 : 0.62;
+          noise(0, 240, 2.1, 0.24, { pan: side, endFrequency: 470, attack: 0.47, hold: 0.29 });
+          noise(0.35, 930, 1.66, 0.088, { pan: -side, endFrequency: 490, attack: 0.4, hold: 0.2 });
+          break;
+        }
+        case "rain":
+          noise(0, 1280, 2.12, 0.08, { pan: -0.53, attack: 0.22, hold: 1.22 });
+          noise(0, 2240, 2.1, 0.058, { pan: 0.53, attack: 0.25, hold: 1.21 });
+          for (let i = 0; i < 6; i++) {
+            noise(i * 0.29 + Math.random() * 0.21, 820 + Math.random() * 2500, 0.063,
+              0.046 + Math.random() * 0.044, { pan: Math.random() * 1.5 - 0.75, q: 2.9 });
+          }
+          break;
+        case "thunder":
+          // L'éclair et le retard du tonnerre sont pilotés par la scène.
+          noise(0, 410, 0.69, 0.38, { type: "lowpass", endFrequency: 160, attack: 0.045 });
+          noise(0.06, 135, 2.42, 0.69, { endFrequency: 55, attack: 0.14, hold: 0.35, pan: 0 });
+          noise(0.54, 185, 2.4, 0.45, { type: "lowpass", attack: 0.32, hold: 0.26, pan: -pan });
+          break;
+        case "fire":
+          noise(0, 290, 1.38, 0.2, { attack: 0.19, hold: 0.54 });
+          for (let i = 0; i < 4; i++) {
+            noise(i * 0.22 + Math.random() * 0.16, 1100 + Math.random() * 2100,
+              0.035 + Math.random() * 0.055, 0.07 + Math.random() * 0.05, { attack: 0.002 });
+          }
+          break;
+        case "spirit":
+          noise(0, 530, 1.42, 0.14, { endFrequency: 1250, attack: 0.37, q: 3, hold: 0.12 });
+          ring(0.14, 287, 294, 1.27, 0.033, { pan: -pan, attack: 0.39 });
+          ring(0.31, 447, 435, 1.11, 0.016, { attack: 0.32 });
+          break;
+        case "data": {
+          const base = Math.random() < 0.5 ? 554 : 740;
+          ring(0, base, base, 0.115, 0.053, { type: "triangle" });
+          ring(0.089, base * 1.5, base * 1.5, 0.14, 0.04, { pan: -pan });
+          ring(0.24, base, base, 0.16, 0.015);
+          break;
+        }
+        case "drip":
+          noise(0, 1480, 0.065, 0.061);
+          ring(0.01, 470 * pitch, 1130 * pitch, 0.105, 0.053, { attack: 0.003 });
+          ring(0.124, 480 * pitch, 1080 * pitch, 0.18, 0.012, { pan: -pan });
+          break;
+        case "spark":
+          noise(0, 3650, 0.065, 0.13, { attack: 0.001 });
+          noise(0.03 + Math.random() * 0.05, 2380, 0.105, 0.079, { attack: 0.002 });
+          ring(0, 1840 * pitch, 390, 0.055, 0.021, { type: "triangle" });
+          break;
+      }
+      return true;
+    }
+
+    /** Le coup de tambour appelle au duel. La cloche donne l'issue. */
+    playDuel(cue) {
+      if (!this._canPlay() || this.muted || !this.sfxVolume
+          || !["start", "won", "lost"].includes(cue)) return false;
+      const now = this.context.currentTime;
+      const destination = this.sfxGain;
+      const drum = cue === "start";
+      const duration = drum ? 0.37 : 0.86;
+      const notes = { start: [45, 52], won: [62, 69, 74], lost: [55, 50] };
+      notes[cue].forEach((note, i) => {
+        const start = now + i * (cue === "won" ? 0.113 : 0.213);
+        const root = midiToHz(note);
+        this._noiseBurst({ start, destination, frequency: drum ? 470 : 1320, duration: 0.1, gain: 0.12 });
+        this._tone({ start, destination, type: "sine", frequency: root * (drum ? 1.48 : 1),
+          endFrequency: root * (drum ? 0.55 : 1), duration, gain: drum ? 0.21 : 0.12 });
+        this._tone({ start, destination, type: "sine", frequency: root * (drum ? 2.1 : 2.73),
+          duration: duration * 0.54, gain: 0.04 });
       });
       return true;
     }
@@ -1044,6 +1167,7 @@
         });
       });
       this._spatialNodes.clear();
+      this._weatherReadyAt.clear();
       if (this.context && this.context.state !== "closed") {
         await this.context.close();
       }
@@ -1181,6 +1305,20 @@
       return buffer;
     }
 
+    // Un panoramique par voix pour dissocier un son de son écho. La fin de
+    // l'enveloppe libère le nœud même si la page est passée en arrière-plan.
+    _routeEnvelope(envelope, destination, pan) {
+      if (!Number.isFinite(pan) || typeof this.context.createStereoPanner !== "function") {
+        envelope.connect(destination);
+        return null;
+      }
+      const panner = this.context.createStereoPanner();
+      panner.pan.value = clamp(pan, -1, 1);
+      envelope.connect(panner);
+      panner.connect(destination);
+      return panner;
+    }
+
     /** Crée une note avec enveloppe et arrêt automatique. */
     _tone({
       frequency,
@@ -1190,6 +1328,7 @@
       gain,
       type = "square",
       destination,
+      pan,
       attack = 0.008,
     }) {
       const oscillator = this.context.createOscillator();
@@ -1212,12 +1351,13 @@
       envelope.gain.exponentialRampToValueAtTime(EPSILON, end);
 
       oscillator.connect(envelope);
-      envelope.connect(destination);
+      const panner = this._routeEnvelope(envelope, destination, pan);
       oscillator.start(safeStart);
       oscillator.stop(end + 0.02);
       oscillator.addEventListener("ended", () => {
         oscillator.disconnect();
         envelope.disconnect();
+        panner?.disconnect();
       });
     }
 
@@ -1228,8 +1368,11 @@
       gain,
       type = "bandpass",
       frequency = 900,
+      endFrequency,
       q = 1,
       attack = 0.004,
+      hold = 0,
+      pan,
       destination = this.sfxGain,
     }) {
       const source = this.context.createBufferSource();
@@ -1241,23 +1384,34 @@
       source.buffer = this.noiseBuffer;
       filter.type = type;
       filter.frequency.setValueAtTime(frequency, safeStart);
+      if (endFrequency) filter.frequency.exponentialRampToValueAtTime(endFrequency, end);
       filter.Q.value = q;
       envelope.gain.setValueAtTime(EPSILON, safeStart);
-      envelope.gain.exponentialRampToValueAtTime(
-        Math.max(EPSILON, gain),
-        safeStart + Math.min(attack, duration * 0.3)
-      );
-      envelope.gain.exponentialRampToValueAtTime(EPSILON, end);
+      const peak = safeStart + Math.min(attack, duration * 0.3);
+      if (hold > 0) {
+        // Une nappe de pluie ou de vent reste audible entre deux impulsions.
+        envelope.gain.linearRampToValueAtTime(gain, peak);
+        envelope.gain.linearRampToValueAtTime(gain * 0.85, Math.min(peak + hold, end));
+        envelope.gain.linearRampToValueAtTime(0, end);
+      } else {
+        envelope.gain.exponentialRampToValueAtTime(Math.max(EPSILON, gain), peak);
+        envelope.gain.exponentialRampToValueAtTime(EPSILON, end);
+      }
 
       source.connect(filter);
       filter.connect(envelope);
-      envelope.connect(destination);
-      source.start(safeStart);
+      const panner = this._routeEnvelope(envelope, destination, pan);
+      // Des lectures décalées évitent la répétition exacte de chaque pas et
+      // la corrélation des deux canaux. Le tonnerre dépasse le tampon de 1,5 s.
+      const offset = Math.random() * this.noiseBuffer.duration;
+      source.loop = offset + duration > this.noiseBuffer.duration;
+      source.start(safeStart, offset);
       source.stop(end + 0.02);
       source.addEventListener("ended", () => {
         source.disconnect();
         filter.disconnect();
         envelope.disconnect();
+        panner?.disconnect();
       });
     }
 

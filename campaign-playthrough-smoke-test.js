@@ -59,6 +59,7 @@ global.fetch = async url => ({
 require("./level-data.js");
 require("./arsenal.js");
 require("./save.js");
+require("./atmosphere.js");
 require("./game.js");
 
 const { KageGame: game, KageSave: save, KageLevels: levels } = global;
@@ -284,7 +285,10 @@ async function testDuels() {
   assert.equal(levels.duelists.length, 13);
   assert.equal(new Set(levels.duelists.map(d => d.id)).size, 13);
   assert.equal(new Set(levels.duelArenas.map(a => a.map.join(""))).size, 4);
-  for (const court of levels.duelArenas) {
+  const courts = levels.duelArenas.concat(levels.bossRush.map(d => d.court));
+  assert.equal(new Set(courts.map(a => a.map.join(""))).size, 10);
+  assert.equal(new Set(levels.bossRush.map(d => d.id)).size, 6);
+  for (const court of courts) {
     const { map, start, boss } = court;
     const queue = [[Math.floor(start[0]), Math.floor(start[1])]];
     const cells = new Set(queue.map(String));
@@ -307,6 +311,7 @@ async function testDuels() {
     delete data.revision;
     delete data.updatedAt;
     delete data.progress.duelTimes;
+    delete data.progress.bossRush;
     return { data, state: getState(), area: snapshot() };
   };
   const initial = campaign();
@@ -373,10 +378,79 @@ async function testDuels() {
   assert.equal(game.campaignSnapshot().duels.last.record, false);
   assert.ok(win(first, 0) < best);
   assert.equal(game.campaignSnapshot().duels.last.record, true);
+
+  const times = save.getProgress().duelTimes;
+  const begin = () => {
+    assert.ok(game.campaignAction("duel", "procession").ok);
+    assert.equal(getState().bossRushRound, 1);
+    assert.equal(getState().health, 100);
+    settle();
+  };
+  const defeat = round => {
+    const p = getState().playerFps;
+    debug.setFpsEnemy(0, { x: p.x, y: p.y - 0.44, hp: 1 });
+    debug.setPlayerCombat({ playerStagger: 0, invulnerable: 20 });
+    assert.ok(game.attack());
+    for (let n = 0; n < 20 && getState().bossRushRound === round; n++) debug.step(0.1);
+  };
+  begin();
+  debug.setHealth(44);
+  const before = getState().ammo;
+  game.ranged();
+  const remaining = getState().ammo;
+  assert.equal(remaining, before - 1);
+  settle();
+  defeat(1);
+  assert.equal(getState().bossRushRound, 2);
+  assert.equal(getState().health, 56);
+  assert.equal(getState().ammo, remaining);
+  game.interact();
+  assert.deepEqual(save.getProgress().bossRush, { cleared: 1, bestMs: 0 });
+  assert.deepEqual(campaign(), initial);
+
+  // Laisser chaque adversaire engager le joueur immobile à sa position
+  // de départ. Seule la victoire qui suit le premier coup est assistée.
+  for (const observe of [true, false]) {
+    begin();
+    for (const [i, boss] of levels.bossRush.entries()) {
+      if (i) settle();
+      assert.equal(getState().duelId, boss.id);
+      assert.equal(getState().bossRushRound, i + 1);
+      const enemy = debug.combatSnapshot().fpsEnemies[0];
+      assert.equal(enemy.hp, boss.hp);
+      assert.equal(enemy.rosterId, boss.id);
+      assert.ok(debug.fpsMissionSnapshot().startWalkable);
+      assert.deepEqual(debug.fpsMissionSnapshot().invalidEnemyPositions, []);
+      if (observe) {
+        const hp = getState().health;
+        for (let n = 0; n < 900 && getState().health === hp; n++) debug.step(1 / 30);
+        assert.ok(getState().health < hp, boss.id + " n’engage pas le combat");
+        debug.setHealth(100);
+      }
+      defeat(i + 1);
+    }
+    assert.equal(game.campaignSnapshot().duels.last.outcome, "won");
+    assert.equal(game.campaignSnapshot().duels.last.record, true);
+    assert.equal(save.getProgress().bossRush.cleared, 6);
+    assert.ok(save.getProgress().bossRush.bestMs > 0);
+    assert.deepEqual(save.getProgress().duelTimes, times);
+    assert.deepEqual(campaign(), initial);
+  }
+  const record = save.getProgress().bossRush;
+  begin();
+  debug.setPlayerCombat({ invulnerable: 0 });
+  debug.damagePlayer(999);
+  const end = performance.now();
+  for (let i = 1; i <= 90 && getState().status === "dying"; i++) nextFrame(end + i * 33);
+  assert.equal(game.campaignSnapshot().duels.last.outcome, "lost");
+  assert.deepEqual(save.getProgress().bossRush, record);
+  assert.deepEqual(campaign(), initial);
   game.closeCampaign();
   assert.equal(game.campaignAction("duel", first).ok, false);
   await resume();
   assert.equal(game.campaignSnapshot().duels.done, 13);
+  assert.equal(game.campaignSnapshot().duels.rush.bestMs, record.bestMs);
+  console.log("Procession des six, transferts, repli, records et défaites vérifiés");
   assert.equal(game.campaignSnapshot().completion.overall.percent, 100);
   console.log("13 duels, 4 arènes, défaite, repli et records vérifiés");
 }

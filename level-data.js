@@ -5359,6 +5359,17 @@
     return direction;
   };
 
+  function buildCourt({ plan, ...arena }) {
+    const position = token => {
+      const row = plan.findIndex(line => line.includes(token));
+      return [plan[row].indexOf(token) + 0.5, row + 0.5];
+    };
+    return {
+      ...arena, start: [...position("S"), -Math.PI / 2], boss: position("B"),
+      map: plan.map(row => row.replaceAll("#", "1").replace(/[.SB]/g, "0")),
+    };
+  }
+
   // Les duels partagent quatre cours. L’axe de départ reste dégagé, les
   // piliers latéraux permettent de rompre le contact et de contourner.
   KageLevels.duelArenas = [
@@ -5433,16 +5444,7 @@
         "###############",
       ],
     },
-  ].map(({ plan, ...arena }) => {
-    const position = token => {
-      const row = plan.findIndex(line => line.includes(token));
-      return [plan[row].indexOf(token) + 0.5, row + 0.5];
-    };
-    return {
-      ...arena, start: [...position("S"), -Math.PI / 2], boss: position("B"),
-      map: plan.map(row => row.replaceAll("#", "1").replace(/[.SB]/g, "0")),
-    };
-  });
+  ].map(buildCourt);
 
   KageLevels.duelists = [
     ["mb-02-ronin-kurogane", 0, "melee"],
@@ -5459,6 +5461,124 @@
     ["mb-16-yoriki-gashadokuro", 3, "shield"],
     ["mb-19-faucon-orage", 3, "charger"],
   ].map(([id, arena, family]) => ({ id, arena, family }));
+
+  // La procession des six. Les salles suivent les récits du registre, de
+  // la prison de Sekimon aux feux de mer. Une allée libre relie les départs.
+  KageLevels.bossRush = [
+    {
+      id: "boss-01-geoliere-sekimon", family: "ranged", hp: 16,
+      label: "Les cachots de Sekimon", crest: "ember", lamp: [250, 101, 69], cloth: "#66232c",
+      materialProfile: "market-road-shrine", fog: [38, 17, 26],
+      plan: [
+        "#############",
+        "#...........#",
+        "###...B...###",
+        "#...........#",
+        "#.###...###.#",
+        "#...........#",
+        "#..#.....#..#",
+        "#..##...##..#",
+        "#...........#",
+        "###...S...###",
+        "#...........#",
+        "#############",
+      ],
+    },
+    {
+      id: "boss-02-abbe-kurotaki", family: "spirit", hp: 18,
+      label: "Le temple de la cascade noire", crest: "pine", lamp: [118, 224, 214], cloth: "#124452",
+      materialProfile: "contaminated-sanctuary", fog: [12, 31, 39],
+      plan: [
+        "###############",
+        "####.......####",
+        "#......B......#",
+        "#.##.......##.#",
+        "#..##.....##..#",
+        "#.............#",
+        "###...#.#...###",
+        "#.............#",
+        "#..##..S..##..#",
+        "#.............#",
+        "####.......####",
+        "###############",
+      ],
+    },
+    {
+      id: "boss-03-chatelain-ibushi", family: "melee", hp: 21,
+      label: "Le donjon des suies", crest: "ember", lamp: [255, 180, 95], cloth: "#46252d",
+      materialProfile: "kurokawa-donjon", fog: [35, 29, 26],
+      plan: [
+        "###############",
+        "##...........##",
+        "#..#...B...#..#",
+        "#..###...###..#",
+        "#.............#",
+        "#.#.........#.#",
+        "#.##.......##.#",
+        "#....#...#....#",
+        "##.....S.....##",
+        "####.......####",
+        "###############",
+      ],
+    },
+    {
+      id: "boss-04-prince-marchand-kane", family: "shield", hp: 20,
+      label: "Les greniers d’argent", crest: "flower", lamp: [255, 220, 147], cloth: "#463573",
+      materialProfile: "daimyo-archive", fog: [32, 25, 45],
+      plan: [
+        "#################",
+        "#...............#",
+        "#.####..B...###.#",
+        "#...........#...#",
+        "###..##.......###",
+        "#...............#",
+        "#...#.....##....#",
+        "#.###...S..####.#",
+        "#...............#",
+        "#################",
+      ],
+    },
+    {
+      id: "boss-05-matriarche-beni-tsuru", family: "charger", hp: 22,
+      label: "La cour des érables rouges", crest: "flower", lamp: [255, 142, 175], cloth: "#811b3a",
+      materialProfile: "kurokawa-sick-house", fog: [39, 15, 33],
+      plan: [
+        "#############",
+        "##.........##",
+        "#..#..B..#..#",
+        "#..#.....#..#",
+        "#...........#",
+        "#....#......#",
+        "###.......###",
+        "#......#....#",
+        "#...........#",
+        "#..#.....#..#",
+        "#..#..S..#..#",
+        "##.........##",
+        "#############",
+      ],
+    },
+    {
+      id: "boss-06-amiral-shiranui", family: "melee", hp: 26,
+      label: "Le pont des feux de mer", crest: "bolt", lamp: [99, 185, 241], cloth: "#18294c",
+      materialProfile: "market-road-shrine", fog: [12, 21, 43],
+      plan: [
+        "###############",
+        "#####.....#####",
+        "###....B....###",
+        "##...#...#...##",
+        "#.............#",
+        "#.##.......##.#",
+        "#....#...#....#",
+        "#.##.......##.#",
+        "#.............#",
+        "##...#...#...##",
+        "###....S....###",
+        "#####.....#####",
+        "###############",
+      ],
+    },
+  ].map(({ id, family, hp, ...layout }) => ({ id, family, hp, court: buildCourt(layout) }));
 
   // Les deux lanternes peuvent être rapportées dans n’importe quel ordre.
   // Une cellule du plan est la source commune de la collision et du repère.
@@ -6111,7 +6231,7 @@
     "bamboo-hollow-path": landscape(0.92, 1.18, "#6c8298", "rain"),
     "bamboo-moon-clearing": landscape(0.52, 0.78, "#a28bd9", "motes"),
     "tsuru-rice-fields": landscape(0.62, 0.82, "#d48658", "leaves"),
-    "fields-drowned-paddies": landscape(0.08, 0.96, "#6f91a0", "rain"),
+    "fields-drowned-paddies": landscape(0.08, 0.96, "#6f91a0", "storm"),
     "fields-mill-road": landscape(0.85, 1.24, "#b87950", "motes"),
     "fields-burning-granary": landscape(0.32, 1.07, "#d96137", "embers"),
     "kurokawa-main-street": landscape(0.15, 0.88, "#c06642", "embers"),
@@ -6123,13 +6243,13 @@
     "castle-armory": landscape(0.96, 1.28, "#8b7485", "ash", "donjon"),
     "castle-donjon": landscape(0.46, 1.10, "#c44756", "embers", "donjon"),
     "castle-yomi-rift": landscape(0.17, 1.11, "#bb447f", "spores"),
-    "tokyo-contemporary-rift": landscape(0.18, 1.00, "#567bb0", "rain"),
-    "modern-subway-station": landscape(0.28, 1.23, "#508786", "dust", "station"),
+    "tokyo-contemporary-rift": landscape(0.18, 1.00, "#567bb0", "storm"),
+    "modern-subway-station": landscape(0.28, 1.23, "#508786", "leak", "station"),
     "modern-quarantine-hospital": landscape(0.28, 0.90, "#84a9ba", "snow", "clinic"),
     "modern-metropolitan-lab": landscape(0.97, 1.31, "#51a195", "rain", "clinic"),
     "neo-edo-cyber-rift": landscape(0.08, 1.01, "#ac4c9e", "data"),
-    "cyber-neon-market": landscape(0.98, 0.87, "#616cc5", "rain"),
-    "cyber-maglev-ruins": landscape(0.54, 1.16, "#456f8a", "embers"),
+    "cyber-neon-market": landscape(0.98, 0.87, "#616cc5", "storm"),
+    "cyber-maglev-ruins": landscape(0.54, 1.16, "#456f8a", "sparks"),
     "cyber-yomi-datacenter": landscape(0.04, 1.18, "#386fae", "data", "archive"),
     "cyber-shogun-core": landscape(0.89, 0.79, "#d4477c", "spores", "archive"),
   };
