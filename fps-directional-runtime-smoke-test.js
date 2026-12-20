@@ -109,6 +109,27 @@ assert.equal(sandbox.resolveFpsFacing(semanticEnemy, semanticPlayer).direction, 
 semanticEnemy.ai.heading = -Math.PI / 4;
 assert.equal(sandbox.resolveFpsFacing(semanticEnemy, semanticPlayer).direction, "front-right");
 
+// Un pas latéral de part et d'autre d'une limite ne doit pas faire alterner
+// les deux poses. Deux adversaires peuvent venir de côtés différents.
+for (let i = 0; i < directions.length; i++) {
+  const facing = (enemy, degrees) => {
+    enemy.ai.heading = (i * 45 + degrees) * Math.PI / 180;
+    return sandbox.resolveFpsFacing(enemy, semanticPlayer).direction;
+  };
+  const first = { x: 0, y: 0, ai: {} };
+  const second = { x: 0, y: 0, ai: {} };
+  const next = directions[(i + 1) % directions.length];
+  assert.equal(facing(first, 22), directions[i]);
+  assert.equal(facing(second, 23), next);
+  for (const degrees of [24, 21, 24, 21]) {
+    assert.equal(facing(first, degrees), directions[i]);
+    assert.equal(facing(second, degrees), next);
+  }
+  assert.equal(facing(first, 26), next);
+  assert.equal(facing(second, 19), directions[i]);
+  assert.equal(facing(first, 225), directions[(i + 5) % directions.length]);
+}
+
 const enemies = registry.characters.filter((entry) => enemyCategories.has(entry.category));
 assert.equal(enemies.length, 105, "Le contrat FPS doit couvrir les 105 ennemis");
 assert.equal(registry.fps.authoredDirectionalCharacters, enemies.length,

@@ -205,7 +205,7 @@ async function settleRoster() {
   assert.fail("Le registre modulaire n'a pas fini de charger");
 }
 
-async function measureSideAttack(weaponId, targetDistance) {
+async function prepareSideTarget(weaponId, targetDistance, hp = 20) {
   await global.KageGame.start();
   global.KageGame.applyLoadout({
     ...global.KageArsenal.defaultLoadout,
@@ -226,8 +226,8 @@ async function measureSideAttack(weaponId, targetDistance) {
     x: playerCenterX + targetDistance - enemyWidth / 2,
     y: 276,
     w: enemyWidth,
-    hp: 20,
-    maxHp: 20,
+    hp,
+    maxHp: hp,
     dead: false,
     dying: false,
     attack: 0,
@@ -237,6 +237,10 @@ async function measureSideAttack(weaponId, targetDistance) {
     knockbackVx: 0,
     impactMaterial: "flesh",
   });
+}
+
+async function measureSideAttack(weaponId, targetDistance) {
+  await prepareSideTarget(weaponId, targetDistance);
   global.KageGame.attack();
   global.KageGame.debug.step(0.25);
   return 20 - global.KageGame.debug.combatSnapshot().sideEnemies[0].hp;
@@ -808,6 +812,26 @@ async function measureSideAttack(weaponId, targetDistance) {
   assert.equal(restoredBoss?.phase, 2, "La phase 2 d'Aka-Ushi doit survivre au rechargement");
   assert.equal(restoredBoss?.detachablePartAttached, false, "Le joug ne doit pas se rattacher au rechargement");
   assert.equal(restoredBoss?.detachedHazard?.active, true, "Le joug au sol doit rester un hazard actif");
+
+  // La maîtrise revient à l'arme qui a porté le coup, même si le joueur
+  // change de lame avant l'impact ou de projectile pendant son trajet.
+  for (const ranged of [false, true]) {
+    const { KageGame: game, KageSave: save } = global;
+    save.reset();
+    await prepareSideTarget("bokuto", ranged ? 70 : 30, 1);
+    if (ranged) {
+      game.applyLoadout({ ranged: "kunai" });
+      game.ranged();
+      game.applyLoadout({ ranged: "ofuda-purification" });
+    } else {
+      assert.equal(game.attack(), true);
+      assert.equal(game.swapWeapon(), true);
+      assert.equal(game.getState().activeWeapon, "wakizashi");
+    }
+    for (let frame = 0; frame < 20; frame++) game.debug.step(1 / 60);
+    assert.equal(game.debug.combatSnapshot().sideEnemies[0].hp, 0);
+    assert.deepEqual(save.load().mastery.weapons, { [ranged ? "kunai" : "bokuto"]: 6 });
+  }
 
   console.log(
     "Expansion smoke test OK — arsenal ancré, Aka-Ushi 2D, château profond persistant et FPS final au donjon",

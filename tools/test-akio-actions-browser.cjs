@@ -15,6 +15,8 @@ async function scenario(view) {
   const stills = {};
   const frames = {};
   const state = game();
+  const [main, second] = [state.loadout.primary, state.loadout.secondary].map(id =>
+    actionProbe.playerWeaponBitmap(KageArsenal.weaponById(id), view));
   KageGame.pause();
   if (fps) {
     debug.setMode("fps");
@@ -36,16 +38,18 @@ async function scenario(view) {
   sheet.height = h * scale;
   const out = sheet.getContext("2d");
   out.imageSmoothingEnabled = false;
-  function observe(action, length) {
+  function observe(action, length, expectedWeapon = null) {
     out.clearRect(0, 0, sheet.width, sheet.height);
     const seen = new Set();
     for (let i = 0; i < length; i++) {
       let cell = -1;
+      const weapons = [];
       ctx.save();
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.fillStyle = "#14151e";
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage = (image, ...args) => {
+        if (image === main || image === second) weapons.push(image);
         if (image.src?.includes("/akio/") && image.src.includes("/sheets/" + action + ".png")) {
           cell = args[0] / args[2];
         }
@@ -59,6 +63,16 @@ async function scenario(view) {
       ctx.drawImage = draw;
       ctx.restore();
       if (cell >= 0 && !seen.has(cell)) {
+        if (expectedWeapon) {
+          check(weapons.length === 1 && weapons[0] === expectedWeapon,
+            action + " changement prématuré à la pose " + cell);
+        }
+        if (action === "stow" || action === "draw") {
+          const stow = action === "stow";
+          const hidden = cell === (stow ? 5 : 0);
+          check(hidden ? weapons.length === 0 : weapons.length === 1 && weapons[0] === (stow ? main : second),
+            action + " arme incorrecte à la pose " + cell);
+        }
         seen.add(cell);
         out.drawImage(ctx.canvas, 0, 0, w * scale, h * scale, cell * w * scale, 0, w * scale, h * scale);
       }
@@ -70,7 +84,35 @@ async function scenario(view) {
     stills[action] = sheet.toDataURL("image/png").split(",")[1];
   }
 
+  const cues = [];
+  const sound = gameAudio.playWeaponSwap;
+  gameAudio.playWeaponSwap = (phase, { weaponId }) => cues.push(phase + "/" + weaponId);
+  const swap = () => {
+    key("keydown", "q", "KeyQ");
+    key("keyup", "q", "KeyQ");
+  };
+  swap();
+  check(state.activeWeaponSlot === "secondary", "changement immédiat");
+  observe("stow", 40);
+  const remaining = state.weaponSwap.remaining;
+  KageGame.pause();
+  advance(6, 0.1);
+  check(state.weaponSwap.remaining === remaining && cues.length === 1, "pause pendant le rangement");
+  KageGame.pause();
+  observe("draw", 40);
+  advance(8);
+  check(!state.weaponSwap && cues.join(" ") === "stow/" + state.loadout.primary + " draw/" + state.loadout.secondary,
+    "sons de la permutation " + cues.join(" "));
+  gameAudio.playWeaponSwap = sound;
+  swap();
+  advance(8);
+  swap();
+  check(state.weaponSwap.phase === "draw" && state.weaponSwap.remaining < 0.08, "inversion en cours de geste");
+  advance(10);
+  check(!state.weaponSwap, "fin de l'inversion");
+  swap();
   key("keydown", "u", "KeyU");
+  check(!state.weaponSwap, "interruption immédiate par la garde");
   check(KageGame.getState().guarding, "garde au clavier");
   observe("guard", 28);
   const parry = () => {
@@ -114,9 +156,12 @@ async function scenario(view) {
     advance(22);
     key("keydown", "Shift", "ShiftLeft");
     key("keydown", "d", "KeyD");
+    swap();
     observe("sprint", 108);
+    check(state.activeWeaponSlot === "secondary" && state.side.player.vx > 120, "permutation en course");
     key("keyup", "d", "KeyD");
     key("keyup", "Shift", "ShiftLeft");
+    swap();
   } else {
     check(!currentMission().walking, "pas de marche à l'arrêt");
   }
@@ -175,6 +220,18 @@ async function scenario(view) {
   advance(10, 0.1);
   check(!state.comboStep, "fin du combo");
   tap();
+  swap();
+  check(!state.comboTimer && state.attackTimer > 0 && !state.weaponSwap.phase,
+    "la sélection interrompt le combo après la frappe en cours");
+  observe("attack", 80, main);
+  advance(10);
+  check(state.weaponSwap.phase === "stow", "rangement après impact");
+  advance(8, 0.1);
+  check(!state.weaponSwap && state.activeWeaponSlot === "secondary", "nouvelle arme sortie");
+  swap();
+  tap();
+  check(!state.weaponSwap && state.attackSpec.weapon.id === state.loadout.primary,
+    "une attaque prend la main dès la sélection");
   advance(2, (state.attackCooldown - 0.08) / 2);
   tap();
   check(state.comboQueued && KageGame.guard(), "interrompre le combo");
@@ -247,7 +304,8 @@ async function scenario(view) {
       KageGame.pause();
       const { bitmapAssets, ensureFpsPlayerAssets, currentPlayerWeapon, playerWeaponBitmap, requestBitmap } = actionProbe;
       const images = [...Object.values(bitmapAssets.akioModular), ...Object.values(ensureFpsPlayerAssets()),
-        ...["side", "fps"].map(view => playerWeaponBitmap(currentPlayerWeapon(), view))];
+        ...["side", "fps"].flatMap(view => [currentPlayerWeapon(),
+          KageArsenal.weaponById(actionProbe.game().loadout.secondary)].map(weapon => playerWeaponBitmap(weapon, view)))];
       await Promise.all(images.map(image => requestBitmap(image).decode()));
     });
     for (const view of ["side", "fps"]) {
@@ -255,20 +313,20 @@ async function scenario(view) {
       for (const [action, image] of Object.entries(stills)) {
         fs.writeFileSync(path.join(dir, view + "-" + action + ".png"), Buffer.from(image, "base64"));
       }
-      assert.equal(Object.keys(frames).length, view === "side" ? 12 : 10);
+      assert.equal(Object.keys(frames).length, view === "side" ? 14 : 12);
       console.log(view, frames);
     }
     await page.goto(new URL("assets.html", page.url()).href);
     await page.locator('.asset-card[data-id="akio"]').click();
     const stats = await page.locator("#collection-stats").innerText();
-    assert.match(stats, /541\s*PLANCHES 2D/);
-    assert.match(stats, /3246\s*POSES 2D/);
-    for (const [view, width, count] of [["side", 192, 16], ["fps", 960, 14]]) {
+    assert.match(stats, /543\s*PLANCHES 2D/);
+    assert.match(stats, /3258\s*POSES 2D/);
+    for (const [view, width, count] of [["side", 192, 18], ["fps", 960, 16]]) {
       await page.click('[data-view="' + view + '"]');
       const actions = page.locator("#dialog-animations button:visible");
       assert.equal(await actions.count(), count);
       for (const name of ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3",
-        "interact", "stagger", ...(view === "side" ? ["jump", "sprint"] : [])]) {
+        "interact", "stagger", "stow", "draw", ...(view === "side" ? ["jump", "sprint"] : [])]) {
         await page.click('[data-animation="' + name + '"]');
         await page.waitForFunction(([name, width]) => {
           const image = document.getElementById("dialog-image");
@@ -297,6 +355,6 @@ async function scenario(view) {
     await page.keyboard.press("Escape");
     await page.waitForSelector("#dialog-preview[hidden]", { state: "attached" });
     assert.deepEqual(errors, []);
-    console.log("132 poses de combat, de déplacement et d'interaction vérifiées", dir);
+    console.log("156 poses de combat, de déplacement et d'interaction vérifiées", dir);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -5,6 +5,9 @@ require("./audio.js");
 const arsenal = {};
 require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("./arsenal.js"), "utf8"), { window: arsenal });
 const melee = arsenal.KageArsenal.weapons.filter(w => w.playable && w.slots.some(slot => slot !== "ranged"));
+const swaps = melee.flatMap(w => ["stow", "draw"].map(phase => ({
+  phase, weaponId: w.id, family: w.category, weaponFamily: w.family,
+})));
 
 const surfaces = ["earth", "wood", "water", "stone", "metal", "tech", "asphalt", "tatami"];
 const effects = {
@@ -26,6 +29,7 @@ const silent = () => {
   for (const method of ["playImpact", "playKatana", "playShot", "playTransition"]) {
     assert.equal(audio[method](), false, method);
   }
+  assert.equal(audio.playWeaponSwap("draw"), false);
   assert.equal(events.length, 0);
 };
 silent(); // Avant le geste de déverrouillage.
@@ -66,6 +70,7 @@ assert.equal(audio.playWeather("rain", 0), false);
 assert.equal(audio.playWeather("inconnu"), false);
 assert.equal(audio.playLanding("earth", -0.5), false);
 assert.equal(audio.playDuel("left"), false);
+assert.equal(audio.playWeaponSwap("guard"), false);
 assert.equal(events.length, 0);
 
 function capture(method, cue, ...args) {
@@ -152,8 +157,22 @@ assert.equal(voice("breaker")[1].type, "triangle", "fer du hachiwari");
 assert.equal(voice("dagger")[1].type, "highpass", "lame du tantō");
 assert.ok(capture("playWeapon", "heavy", "light", { activeAt: 0.19 })[1].start >
   capture("playWeapon", "heavy", "light", { activeAt: 0.08 })[1].start);
+for (const options of swaps) {
+  const draw = options.phase === "draw";
+  const notes = capture("playWeaponSwap", options.phase, options);
+  const [slide, latch] = notes;
+  assert.equal(slide.frequency < slide.endFrequency, draw, options.weaponId);
+  assert.equal(latch.start < slide.start, draw, options.weaponId);
+  assert.ok(notes.length <= 5 && notes.every(e => Math.abs(e.pan) <= 0.2
+    && e.start + e.duration - audio.context.currentTime <= 0.22), options.weaponId);
+}
+const drawVoices = id => capture("playWeaponSwap", "draw", swaps.find(w => w.weaponId === id && w.phase === "draw"));
+assert.ok(drawVoices("bokuto")[0].endFrequency < drawVoices("01-kurokage")[0].endFrequency);
+assert.ok(drawVoices("otsuchi")[1].frequency < drawVoices("bo")[1].frequency);
+assert.equal(drawVoices("chigiriki").filter(e => e.resonant).length, 3);
+assert.ok(drawVoices("tessen-ouvert").length > drawVoices("tessen-ferme").length);
 console.log("Effets audio OK — 8 ambiances, 8 surfaces, 3 sons de duel, 6 gestes, 13 interactions, 11 familles et "
-  + melee.length + " armes de mêlée.");
+  + melee.length + " armes de mêlée, rangement et dégainage compris.");
 
 // Avec --render, contrôler aussi le signal en sortie du compresseur sans
 // carte son. Le rendu hors ligne démarre après programmation des voix.
@@ -184,7 +203,9 @@ async function renderEffects() {
             ...(method === "overlap" && { masterVolume: 1, sfxVolume: 1 }) });
           sound._ensureContext();
           sound._canPlay = () => true;
-          if (method === "combo") {
+          if (method === "swap") {
+            sound.playWeaponSwap(cue.phase, cue);
+          } else if (method === "combo") {
             sound.playWeapon(cue.category, "light", { ...cue, activeAt: 0.12 });
           } else if (method === "shortcut") {
             sound.playObjectiveCue("shortcut", { surface: cue });
@@ -217,10 +238,13 @@ async function renderEffects() {
         }
       }
       return renders;
-    }, { ...effects, combo: combos, shortcut: doors.slice(1), overlap: ["guard-break", "perfect-parry", "shortcut"] });
+    }, { ...effects, combo: combos, shortcut: doors.slice(1), overlap: ["guard-break", "perfect-parry", "shortcut"], swap: swaps });
     for (const { method, cue, peak, mono, stereo, end } of results) {
       assert.ok(peak > 0.0001 && peak < 1 && end < 3.1, method + " " + cue);
       if (method === "playCombatCue") assert.ok(mono > 0.01 && end < 0.5, cue);
+      if (method === "swap") {
+        assert.ok(stereo > 0 && mono > 0.01 && mono > peak * 0.7 && end < 0.25, JSON.stringify(cue));
+      }
       if (method === "combo" || method === "shortcut" || ["lantern", "echo", "shortcut"].includes(cue)) {
         assert.ok(stereo > 0 && mono > 0.01 && end < 1, JSON.stringify(cue));
       }
@@ -230,6 +254,10 @@ async function renderEffects() {
     }
     const steps = results.filter(r => r.method === "combo");
     const spreadDb = values => 10 * Math.log10(Math.max(...values) / Math.min(...values));
+    const swapSounds = results.filter(r => r.method === "swap");
+    const levels = spreadDb(swapSounds.map(r => r.energy));
+    console.log("Écart maximal des", swapSounds.length, "rengainages et dégainages en dB", levels.toFixed(2));
+    assert.ok(levels < 4, "équilibre des changements d’arme");
     const combosByWeapon = steps.filter(r => r.cue.comboStep === 1).map(first =>
       steps.filter(r => r.cue.weaponFamily === first.cue.weaponFamily).map(r => r.energy));
     const strikes = Math.max(...combosByWeapon.map(spreadDb));

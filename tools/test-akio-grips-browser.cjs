@@ -71,12 +71,12 @@ async function audit() {
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const state = game();
   state.attackDuration = 1;
-  let poses = 0, contacts = 0, chains = 0, shots = 0;
+  let poses = 0, contacts = 0, chains = 0, shots = 0, hidden = 0;
   let maxError = 0;
   for (const view of ["side", "fps"]) {
     const fps = view === "fps";
     const rect = fps ? FPS_VIEWMODEL_RECT : { x: 272, y: 100, width: 96, height: 80 };
-    const actions = ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3", "stagger", "interact"];
+    const actions = ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3", "stagger", "interact", "stow", "draw"];
     if (!fps) actions.push("jump", "sprint");
     for (const animation of ["idle", "move", "attack", "hurt", ...actions]) {
       const body = (fps ? bitmapAssets.akioFpsBody : bitmapAssets.akioModular)[animation];
@@ -98,6 +98,11 @@ async function audit() {
             draws.length = 0;
             if (fps) drawFpsWeaponSprite(image, animation, frame, weapon);
             else drawPlayerWeapon(animation, frame);
+            if ((animation === "stow" && frame === 5) || (animation === "draw" && frame === 0)) {
+              check(!draws.length, label + " " + weapon.id + " encore visible");
+              hidden++;
+              continue;
+            }
             const main = parts ? draws.at(-2) : draws[0];
             check(main?.image === (parts ? playerComponentBitmap(parts.main) : image), weapon.id + " absente");
             const error = distance(main.point(parts?.main.anchor || weapon.anchor), hand);
@@ -139,7 +144,7 @@ async function audit() {
     }
   }
   check(overlays > 0, "Aucune prise FPS au premier plan");
-  return { weapons: weapons.length, poses, contacts, chains, shots, overlays, maxError };
+  return { weapons: weapons.length, poses, contacts, chains, shots, overlays, hidden, maxError };
 }
 
 async function run() {
@@ -167,9 +172,11 @@ async function run() {
     const result = await page.evaluate(audit);
     assert.deepEqual(errors, []);
     // Six poses par geste équipé, les deux orientations du profil et une vue FPS.
-    const side = 15 * 6, fps = 13 * 6;
-    const projections = 2 * side + fps;
+    const side = 17 * 6, fps = 15 * 6;
+    // Deux poses à main vide par orientation entre les deux armes.
+    const projections = 2 * (side - 2) + (fps - 2);
     assert.equal(result.poses, side + fps);
+    assert.equal(result.hidden, result.weapons * 3 * 2);
     assert.equal(result.contacts, result.weapons * projections);
     assert.ok(result.weapons >= 53 && result.chains >= 6 * projections && result.shots >= 10 * 18);
     console.log(JSON.stringify(result));

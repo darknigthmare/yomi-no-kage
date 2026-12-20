@@ -10,7 +10,7 @@
     />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111217'/%3E%3Ccircle cx='16' cy='16' r='13' fill='%23b62f33'/%3E%3Cpath stroke='%23f0d8b0' stroke-width='3' d='M5 10h22M8 16h16M11 11v14m10-14v14'/%3E%3C/svg%3E" />
     <title>Yomi no Kage — L'Ombre du Shogun</title>
-    <link rel="stylesheet" href="styles.css?v=40" />
+    <link rel="stylesheet" href="styles.css?v=41" />
   </head>
   <body>
     <main class="game-shell" aria-label="Yomi no Kage, jeu d'action pixel-art">
@@ -44,13 +44,13 @@
               <strong id="hud-objective">Rejoindre le torii contaminé</strong>
             </div>
 
-            <div id="hud-weapon" class="hud-weapon" data-weapon="01-kurokage">
+            <div id="hud-weapon" class="hud-weapon" data-weapon="01-kurokage" data-slot="primary">
               <span class="hud-weapon-visual" aria-hidden="true">
                 <img id="hud-weapon-icon" alt="" />
               </span>
               <span>
                 <small id="hud-weapon-slot">PRINCIPALE</small>
-                <b id="hud-weapon-name">KUROKAGE</b>
+                <b id="hud-weapon-name" aria-live="polite" aria-atomic="true">KUROKAGE</b>
               </span>
             </div>
 
@@ -600,7 +600,10 @@
         <div class="touch-cluster actions">
           <button class="touch-button small" data-action="switch" type="button" aria-label="Changer de vue">VUE</button>
           <button class="touch-button small" data-action="interact" type="button" aria-label="Interagir">E</button>
-          <button id="touch-weapon-swap" class="touch-button small" data-action="weapon-swap" type="button" aria-label="Changer entre arme principale et secondaire">ARME</button>
+          <button id="touch-weapon-swap" class="touch-button small" data-action="weapon-swap" type="button" aria-label="Changer entre arme principale et secondaire">
+            ARME
+            <span class="weapon-slots" aria-hidden="true"><i>I</i><i>II</i></span>
+          </button>
           <button class="touch-button ranged" data-action="ranged" type="button" aria-label="Utiliser le projectile équipé">TIR</button>
           <button id="touch-attack" class="touch-button attack" data-action="attack" type="button">COUP</button>
           <button id="touch-heavy" class="touch-button heavy" data-action="heavy" type="button" aria-label="Déclencher une attaque lourde">LOURD</button>
@@ -611,15 +614,15 @@
     </main>
 
     <noscript>Ce jeu nécessite JavaScript pour fonctionner.</noscript>
-    <script src="asset-runtime.js?v=10"></script>
-    <script src="audio.js?v=12"></script>
+    <script src="asset-runtime.js?v=11"></script>
+    <script src="audio.js?v=13"></script>
     <script src="arsenal.js?v=4"></script>
     <script src="save.js?v=12"></script>
     <script src="loadout.js?v=2"></script>
     <script src="level-data.js?v=26"></script>
     <script src="controls.js?v=4"></script>
     <script src="atmosphere.js?v=3"></script>
-    <script src="game.js?v=55"></script>
+    <script src="game.js?v=56"></script>
     <script src="campaign-ui.js?v=12"></script>
     <script src="cinematic.js?v=15"></script>
   </body>

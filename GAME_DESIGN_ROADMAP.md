@@ -110,6 +110,12 @@ Critères de sortie :
 
 ### P0.2 — verrouiller les sockets d’armes
 
+L’[audit des prises](docs/AUDIT_VISUEL.md) couvre 15 264 contacts sur les 53
+armes d’Akio. Pour les ennemis, le [comparatif des angles FPS](docs/transitions-fps.jpg)
+montre les corrections de la miko et du Fossoyeur de Haka. Un point de prise
+sur un pixel opaque peut encore correspondre à une manche ou à la ceinture.
+Une inspection en mouvement reste nécessaire pour chaque famille.
+
 Travail restant :
 
 - générer une matrice de rendu corps + arme pour chaque animation utilisée ;
@@ -301,14 +307,17 @@ Critères de sortie :
 
 ### P1.4 — compléter les animations d’Akio
 
-Akio dispose de 16 animations en 2D et de 14 en FPS, soit 180 poses.
+Akio dispose de 18 animations en 2D et de 16 en FPS, soit 204 poses.
 Les [trois coups légers, la rupture de garde et le geste d’interaction](docs/combo-akio.jpg)
 complètent les [gestes de défense et de déplacement](docs/akio-actions.jpg).
+Le [rangement et le dégainage](docs/permutation-akio.jpg) se rejoignent à la
+ceinture en 2D et en bas de l’écran en FPS. La course et le saut conservent
+leurs appuis pendant la permutation.
 
 Prochaines animations à travailler
 
-1. Animer le dégainage, le rangement et le changement d’arme. Décliner les
-   prises par famille, de la lame courte à l’arme à feu.
+1. Décliner les prises et le passage en garde par famille, de la lame courte
+   à l’arme à feu.
 2. Affiner les départs, les freinages et les réceptions, puis la charge
    et le relâchement des attaques lourdes.
 3. Dessiner les gestes d’ouverture, d’escalade et d’exécution.
@@ -327,13 +336,18 @@ Critères de sortie :
 Le catalogue est plus large que les comportements disponibles. Ajouter encore
 des sprites n’est pas prioritaire tant que les rôles ne sont pas distincts.
 
+Les dix rencontres de boss en 2D [annoncent la direction et la portée du
+coup](docs/boss-2d.jpg) et signalent la fenêtre de parade. Les géants alternent
+leurs gestes selon la phase. En seconde phase, Aka-Ushi alterne une charge
+courte et une ruade que le joueur peut franchir en sautant.
+
 Travail restant :
 
 - créer des rôles de mêlée, garde, tireur, soutien, alarme, chasseur et contrôle
   de zone ;
 - faire utiliser aux groupes l’encerclement, le retrait et les renforts ;
-- authored les patrouilles par plateforme et les lignes de vue ;
-- donner aux boss des phases, télégraphes, faiblesses et arènes propres ;
+- régler les patrouilles par plateforme et les lignes de vue ;
+- compléter les enchaînements exclusifs, les faiblesses et les arènes propres aux boss ;
 - lier les boss massifs au décor sans les transformer en simples sprites plus
   grands ;
 - équilibrer la transition 2D/FPS des boss multi-vues.

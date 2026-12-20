@@ -185,16 +185,17 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Lumière FPS | 7 variantes dans 17 intérieurs et 21 arènes | Projection, occultation, arrêt des particules en pause et option de réduction des mouvements dans les 38 salles. |
 | Journal et refuge | 21/21 fragments, 7/7 caches et raccourcis, 4/4 contrats, 3/3 intérieurs secrets | Collecte, rechargement et remise unique vérifiés. Les 28 foyers deviennent accessibles. Le test de voyage couvre la pause et une reprise entre les actes I et VII. |
 | Dōjō | 53/53 entrées accessibles avant la dernière arène | Trois au départ. En ouvrant le dōjō avec `I`, les paliers de campagne donnent 9, 15, 22, 30, 39, 45 puis 53 entrées disponibles. Tests avec progression simulée. |
-| Animation 2D | 106 personnages, 541 planches, 3 246 poses | Cinq animations de base par personnage et onze animations supplémentaires pour Akio. |
-| [Gestes d’Akio](akio-actions.jpg) | 96 poses en 2D et 84 en FPS | Les [trois coups du combo, la rupture de garde et l’interaction](combo-akio.jpg) ont chacun six poses par mode. Le test observe les 120 poses spécialisées et les 12 poses de la première frappe. Lecture normale et ralentie dans l’artbook. |
+| Animation 2D | 106 personnages, 543 planches, 3 258 poses | Cinq animations de base par personnage et treize animations supplémentaires pour Akio. |
+| [Gestes d’Akio](akio-actions.jpg) | 108 poses en 2D et 96 en FPS | Les [trois frappes, la rupture de garde et l’interaction](combo-akio.jpg) ainsi que le [rangement et le dégainage](permutation-akio.jpg) ont chacun six poses par mode. Le test observe les 144 poses spécialisées et les 12 poses de la première frappe. Lecture normale et ralentie dans l’artbook. |
+| [Boss 2D](boss-2d.jpg) | 10/10 rencontres à 33 et 16,67 ms | Mesure de l’avertissement et de l’impact dans chaque rencontre. Tests ciblés sur la direction de charge, les coups bas, l’interruption au changement de phase et les parades successives. |
 | Bestiaire FPS | 105/105 ennemis, 840 banques, 4 200 planches, 25 200 poses | Le moteur peut charger huit angles pour chaque ennemi. Deux profils de référence et six autres angles indépendants par personnage. |
-| Pack modulaire | 34 564 PNG et 508 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
+| Pack modulaire | 34 572 PNG et 509 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 13 signaux d’interaction | 100 rendus stéréo sans écrêtage. Les 44 armes de mêlée sont testées sur les trois frappes. Un mix simulé de 120 s à plein volume atteint −1,4 dBTP. Une écoute en partie réelle reste nécessaire. |
-| Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](commandes-tactiles.jpg) sur six formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 24 configurations Chromium. [Riposte à deux doigts](riposte-tactile.jpg) en 2D et en FPS, bascule de course en 2D et permutation pendant la marche. |
-| Chargement | 35,96 Mo puis 6,76 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 894 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
-| Distribution | 5 088/5 088 URL locales accessibles | Le registre compressé, le catalogue et les huit nouvelles planches d’Akio du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/00c321bb257d61d4558382e60a9530c5869c5928) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 13 signaux d’interaction | 188 rendus stéréo sans écrêtage. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 nouveaux sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
+| Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](petits-ecrans.jpg) sur 16 formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 64 configurations Chromium. Les 992 zones tactiles font au moins 44 × 44 pixels. [Riposte à deux doigts](riposte-tactile.jpg), bascule de course en 2D et permutation pendant la marche. |
+| Chargement | 35,96 Mo puis 6,78 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 894 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Distribution | 5 092/5 092 URL locales accessibles | Le registre compressé, le catalogue et les quatre nouvelles planches d’Akio du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/f2417dd62ffb0f3de6cac1f23f10e69a7f2c173a) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -228,6 +229,7 @@ python3 tools/materialize-frame-cache.py
 for test in *smoke-test.js tools/*smoke-test.mjs; do node "$test"; done
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
+node tools/test-side-bosses.cjs
 node tools/test-fps-walkthrough.cjs
 node tools/test-fps-walkthrough.cjs --60hz
 node tools/audit-completion.mjs --json
@@ -256,11 +258,11 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS et dix-sept scénarios Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, les dix boss en situation isolée et dix-huit scénarios Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 
-- Dessiner le dégainage, le changement d’arme et les interactions spécialisées d’Akio. Vérifier en mouvement les transitions entre les diagonales et les profils historiques des adversaires.
+- Décliner les prises d’Akio par famille d’arme et dessiner des interactions spécialisées. Étendre l’inspection des appuis et des prises des ennemis FPS à toutes les animations et à tous les angles.
 - Éprouver les neuf combats de boss sans assistance, la variété des comportements, les choix d’équipement et l’économie du refuge en partie réelle.
 - Chronométrer au moins cinq personnes qui découvrent la campagne. L’objectif de huit à dix heures reste à démontrer.
 - Contrôler le son, la lisibilité et la fluidité sur téléphone et manette physiques, y compris pendant les foules et les grands combats.

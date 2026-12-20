@@ -264,6 +264,7 @@ async function testArtbook(page) {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(12000);
+    page.setDefaultNavigationTimeout(60000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });

@@ -256,10 +256,12 @@ Les manifests sources déclarent :
 - des bâtiments, murs, tours, foyers, plateformes et objets de premier plan
   indépendants.
 
-Akio dispose de 96 poses en 2D et de 84 en FPS. Les trois frappes du combo,
+Akio dispose de 108 poses en 2D et de 96 en FPS. Les trois frappes du combo,
 la rupture de garde et les interactions sont [visibles dans les deux modes](docs/combo-akio.jpg).
 Les [gestes de défense, la riposte et la frappe lourde](docs/akio-actions.jpg)
 ont aussi six poses chacun. Le sprint et le saut complètent la vue latérale.
+Le [changement d’arme](docs/permutation-akio.jpg) enchaîne six poses de
+rangement et six de dégainage dans chaque vue.
 Dans l’artbook, choisir une animation puis **Lire les six poses**. Cocher
 **Ralenti** pour inspecter les transitions. Les armes sont montées en jeu.
 
@@ -271,7 +273,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/00c321bb257d61d4558382e60a9530c5869c5928).
+charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/f2417dd62ffb0f3de6cac1f23f10e69a7f2c173a).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -301,6 +303,13 @@ les 130 dernières millisecondes de récupération. Un « + » à côté du comb
 confirme qu’elle est enregistrée. La garde, l’esquive ou un coup reçu
 interrompent l’enchaînement. Le Ki est dépensé au départ de la frappe.
 
+**Changer d’arme.** Appuyer sur `Q` ou toucher **ARME** pour permuter les
+deux armes du dōjō. Les touches `1` et `2` permettent de choisir directement
+l’emplacement. Le coup en cours se termine avec l’arme qui l’a lancé, qui
+reçoit aussi la maîtrise en cas de victoire. La permutation met fin au combo.
+Une attaque, une garde ou une esquive peut interrompre le geste sans attendre
+la fin des deux phases de 0,24 seconde.
+
 **Surveiller sa garde.** La jauge orange sous le Ki mesure la pression des
 coups bloqués. Elle devient rayée à 75 %. Relâcher la garde pour la laisser
 retomber. À saturation ou si un blocage épuise le Ki, Akio perd sa garde
@@ -311,6 +320,11 @@ l’impact. Quand « RIPOSTE » apparaît, appuyer sur `J` dans les 0,72 s.
 La frappe coûte le Ki d’une attaque légère. Elle inflige un point de dégâts
 supplémentaire et 50 % de dégâts de posture en plus. Garder `U` enfoncé
 pour reprendre la garde après la frappe.
+
+**Lire les attaques des boss en 2D.** La [marque au sol](docs/boss-2d.jpg)
+indique la portée et la direction du coup. Quand le nom de l’attaque s’éclaire,
+la fenêtre de parade est ouverte. Une fois la charge annoncée, passer derrière
+le boss permet de l’éviter. Sauter au-dessus des balayages et des ruades.
 
 - `A` / `D` : déplacement latéral ;
 - `W` / `S` : avancer / reculer en FPS ;

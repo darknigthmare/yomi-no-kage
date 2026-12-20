@@ -47,6 +47,8 @@
     combo3: "COMBO III",
     stagger: "GARDE BRISÉE",
     interact: "INTERACTION",
+    stow: "RANGEMENT",
+    draw: "DÉGAINAGE",
     hurt: "DÉGÂTS",
     death: "MORT",
     guard: "GARDE",
@@ -474,7 +476,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=akio-v4"))
+  fetch(assetUrl("assets/modular/catalog.json?v=akio-v5"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

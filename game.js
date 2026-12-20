@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "akio-v4";
+  const ASSET_VERSION = "akio-v5";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -69,6 +69,7 @@
   const ENEMY_DEATH_DURATION = 0.78;
   const PLAYER_COMBO_WINDOW = 0.72;
   const PLAYER_COMBO_BUFFER = 0.13;
+  const WEAPON_PHASE_DURATION = 0.24;
   const PLAYER_GUARD_BREAK_DURATION = 0.62;
   const PLAYER_INTERACTION_DURATION = 0.48;
   const LIGHT_ATTACK_POSES = ["attack", "combo2", "combo3"];
@@ -1427,6 +1428,20 @@
     return bitmapAssets.akioFpsBody;
   }
 
+  function prepareWeaponSwap() {
+    // Au premier changement, 240 ms ne suffisent pas toujours à charger la
+    // planche suivante. Donner la priorité au décor et au personnage actif.
+    if (window.navigator?.connection?.saveData || game.loadout.primary === game.loadout.secondary) return;
+    const body = game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular;
+    const slot = game.activeWeaponSlot === "secondary" ? "primary" : "secondary";
+    const other = arsenalWeaponById(game.loadout[slot]);
+    for (const image of [body.stow, body.draw, other && playerWeaponBitmap(other, game.mode)]) {
+      if (!image?.__kageDeferredSrc) continue;
+      image.fetchPriority = "low";
+      requestBitmap(image);
+    }
+  }
+
   // Le registre complet reste charge a la demande : seuls les adversaires
   // visibles instancient leurs cinq planches, ce qui evite de charger les
   // centaines de PNG du bestiaire en une seule fois.
@@ -1795,6 +1810,7 @@
       document.body.dataset.rosterCharacters = String(modularRoster.characters.length);
       document.body.dataset.rosterWeapons = String(modularRoster.weapons.length);
       applyRosterToGame(game);
+      if (game.status === "playing") prepareWeaponSwap();
       if (game.status === "campaign") dispatchCampaignUpdated("roster");
     } catch (_) {
       // Le bestiaire historique reste un secours jouable hors serveur HTTP.
@@ -1829,6 +1845,7 @@
     activeWeaponFamily: document.getElementById("hud-weapon-slot"),
     touchAttack: document.getElementById("touch-attack"),
     touchDown: document.getElementById("touch-down"),
+    touchSwap: document.getElementById("touch-weapon-swap"),
     mode: document.getElementById("view-mode-label"),
     hint: document.getElementById("context-hint"),
     bossBar: document.getElementById("boss-bar"),
@@ -2228,6 +2245,7 @@
       comboTimer: 0,
       comboQueued: false,
       interactionTimer: 0,
+      weaponSwap: null,
       guardBroken: false,
       guardHeld: false,
       guardTimer: 0,
@@ -4146,6 +4164,7 @@
     // briefing ou le chargement d'un foyer. La première commande écourte
     // cette grâce sans permettre un coup instantané hors champ.
     game.engagementGrace = continueRequested ? 1.8 : 8;
+    prepareWeaponSwap();
     lastTime = performance.now();
     document.body.classList.remove("fps-mode");
     document.body.dataset.state = "playing";
@@ -4843,6 +4862,7 @@
       game.playerPosture = Math.max(0, game.playerPosture - 32 * dt);
     }
     game.rangedViewTimer = Math.max(0, game.rangedViewTimer - dt);
+    if (game.weaponSwap) updateWeaponSwap(dt);
     game.shake = Math.max(0, game.shake - dt * 22);
     const previousTransition = game.transition;
     game.transition = Math.max(0, game.transition - dt);
@@ -5057,19 +5077,31 @@
         && detachablePart.detachedCollision === "hazard"
         && detachablePart.persistsAfterDetach
       ) {
+        // Le joug tombe de l'autre côté d'Aka-Ushi, avec un délai pour
+        // quitter le piège si la limite de l'arène dévie sa chute.
+        const band = sideEnemyNavigationBand(enemy);
+        const center = enemy.x + enemy.w / 2;
+        const away = center < game.side.player.x + game.side.player.w / 2 ? -1 : 1;
+        const width = Math.max(112, enemy.w * 0.92);
         enemy.detachedEquipment = {
           weaponId: detachablePart.weaponId,
-          x: enemy.x + enemy.w * 0.34,
+          x: clamp(center + away * enemy.w * 0.9, band.minX + width / 2, band.maxX + enemy.w - width / 2),
           bottomY: SIDE_GROUND_Y,
-          width: Math.max(112, enemy.w * 0.92),
+          width,
           damage: 14,
-          cooldown: 0,
+          cooldown: 0.75,
           active: true,
         };
       }
     }
     enemy.attack = 0;
     enemy.attackCooldown = 0.45;
+    if (mode === "side") {
+      enemy.strikeIndex = 0;
+      enemy.bossStrike = null;
+      // Une phase peut couper l'attaque avant sa sortie normale vers la poursuite.
+      if (enemy.ai?.state === "attack") transitionEnemyAi(enemy, "pursue", "phase-change");
+    }
     game.shake = Math.max(game.shake, 12);
     const bossName = String(
       enemy.massiveProfile?.name
@@ -5110,6 +5142,32 @@
     return phases[Math.max(0, (enemy.massivePhase || 1) - 1)] || null;
   }
 
+  // Le premier coup change à chaque phase. Un coup interrompu par une
+  // rupture de posture ne consomme pas le suivant.
+  const SIDE_BOSS_SEQUENCES = {
+    "palms-and-forearms": ["palm", "smash"],
+    "horizontal-ram-charge": ["ram", "palm"],
+    "guard-and-low-charge": ["lowRush", "smash"],
+    "fast-lateral-rushes": ["rush", "lowRush"],
+    "telegraphed-horizontal-charge": ["ram", "sweep", "smash"],
+    "short-charge-and-back-kick": ["rush", "kick"],
+    "four-arm-unarmed-combos": ["palm", "palm", "smash"],
+    "nodachi-sweeps": ["sweep", "smash"],
+    "desperate-mixed-combos": ["palm", "sweep", "rush"],
+    "door-sweeps-and-heavy-charge": ["sweep", "ram"],
+    "shockwave-combos-and-rail-rush": ["rush", "sweep", "smash"],
+  };
+  // Portée depuis le flanc, durée totale du geste et temps de reprise.
+  const SIDE_BOSS_STRIKES = {
+    palm:    { range: 14, duration: 0.72, recovery: 0.53 },
+    smash:   { range: 18, duration: 1.08, recovery: 0.90 },
+    sweep:   { range: 42, duration: 0.9, recovery: 0.72, low: true },
+    kick:    { range: 25, duration: 0.77, recovery: 0.86, low: true },
+    lowRush: { range: 36, duration: 0.88, recovery: 0.65, travel: 32, low: true },
+    rush:    { range: 42, duration: 0.72, recovery: 0.60, travel: 42 },
+    ram:     { range: 52, duration: 1.08, recovery: 0.95, travel: 55 },
+  };
+
   function sideEnemyCombatProfile(enemy) {
     const family = enemy.behaviorFamily || enemyBehaviorFamily(enemy);
     if (isMassiveEnemy(enemy)) {
@@ -5117,20 +5175,25 @@
       const enraged = (enemy.massivePhase || 1) >= 2;
       const phaseSpeed = Number(phase?.speedMultiplier) || 1;
       const pattern = String(phase?.pattern || "");
-      const charge = /charge|rush|advance/.test(pattern);
+      const sequence = SIDE_BOSS_SEQUENCES[pattern];
+      const kind = sequence ? sequence[(enemy.strikeIndex || 0) % sequence.length]
+        : /charge|rush|advance/.test(pattern) ? "ram" : "smash";
+      const move = SIDE_BOSS_STRIKES[kind];
       return {
         family: "charger",
         speed: (enraged ? 45 : 32) * phaseSpeed,
         damage: enraged ? 25 : 21,
         postureDamage: enraged ? 44 : 36,
-        attackDuration: enraged ? 0.72 : 1.02,
-        activeAt: enraged ? 0.48 : 0.64,
-        recovery: enraged ? 0.58 : 0.92,
-        reach: charge ? (enraged ? 118 : 104) : (enraged ? 92 : 82),
+        attackDuration: move.duration,
+        activeAt: 0.58,
+        recovery: move.recovery,
+        reach: enemy.w / 2 + move.range,
         minRange: 0,
         ranged: false,
-        charge,
-        attackKind: charge ? "charge" : "smash",
+        charge: Boolean(move.travel),
+        travel: move.travel || 0,
+        low: move.low,
+        attackKind: move.travel ? "charge" : kind,
         pattern,
       };
     }
@@ -5167,10 +5230,10 @@
     return {
       family, speed: elite ? 22 : 29, damage: elite ? 16 : 11,
       postureDamage: elite ? 28 : 20,
-      attackDuration: elite ? 0.64 : 0.56,
+      attackDuration: enemy.boss ? 0.8 : elite ? 0.64 : 0.56,
       activeAt: elite ? 0.54 : 0.48,
       recovery: elite ? 0.68 : 0.82,
-      reach: elite ? 22 : 18,
+      reach: enemy.boss ? enemy.w / 2 + 12 : elite ? 22 : 18,
       minRange: 0,
       ranged: false,
       attackKind: "melee",
@@ -5445,6 +5508,24 @@
     moveSideEnemyToward(enemy, targetX + enemy.w / 2, profile.speed * 0.62, dt);
   }
 
+  function prepareSideBossStrike(enemy, profile, dx) {
+    const center = enemy.x + enemy.w / 2;
+    const direction = enemy.facing;
+    let reach = profile.reach + 6;
+    // Une porte fermée interrompt aussi le marquage du danger au sol.
+    for (const portal of sideBlockedPortals()) {
+      const barrier = sidePortalBarrier(portal);
+      const gap = direction > 0 ? barrier.left - center : center - barrier.right;
+      if (gap > 0) reach = Math.min(reach, gap);
+    }
+    if (profile.attackKind === "kick") enemy.facing = -direction;
+    enemy.bossStrike = {
+      direction, center, end: center + direction * reach,
+      travel: profile.charge ? clamp(Math.abs(dx) - enemy.w / 2, 0, profile.travel || 18) : 0,
+      low: Boolean(profile.low), activeAt: profile.activeAt,
+    };
+  }
+
   function updateSideEnemies(dt) {
     const player = game.side.player;
     for (const enemy of game.side.enemies) {
@@ -5516,18 +5597,29 @@
         transitionEnemyAi(enemy, "attack", "attack-active");
         enemy.attack = Math.max(0, enemy.attack - dt);
         const progress = 1 - enemy.attack / enemy.attackDuration;
-        if (profile.charge && progress < profile.activeAt) {
+        const strike = enemy.boss && enemy.bossStrike;
+        if (strike?.travel && !enemy.attackHitApplied) {
+          // La course ne commence qu'après l'armé. Ni demi-tour si Akio
+          // passe derrière, ni déplacement supplémentaire au-delà de la cible.
+          const t = clamp((progress / strike.activeAt - 0.48) / 0.52, 0, 1);
+          const destination = strike.center + strike.direction * strike.travel * t * t;
+          const distance = (destination - enemyCenter) * strike.direction;
+          if (t > 0 && distance > 0 && dt > 0) moveSideEnemyToward(enemy, destination, distance / dt, dt);
+        } else if (!strike && profile.charge && progress < profile.activeAt) {
           moveSideEnemyToward(enemy, playerCenter, profile.speed * 2.25, dt);
         }
         if (!enemy.attackHitApplied && progress >= profile.activeAt) {
           enemy.attackHitApplied = true;
-          const targetStillInFront = Math.sign(dx) === enemy.facing
-            || Math.abs(dx) < Math.max(10, enemy.w * 0.7);
+          if (strike) enemy.strikeIndex = (enemy.strikeIndex || 0) + 1;
+          const center = enemy.x + enemy.w / 2;
+          const inReach = strike
+            ? (playerCenter - center) * strike.direction >= 0
+              && (playerCenter - strike.end) * strike.direction <= 0
+            : (Math.sign(dx) === enemy.facing || Math.abs(dx) < Math.max(10, enemy.w * 0.7))
+              && Math.abs(dx) <= profile.reach + 6;
           if (
-            targetStillInFront
-            && Math.abs(dx) <= profile.reach + 6
-            && feetGap < 55
-            && !sideStrikeBlocked(enemyCenter, playerCenter)
+            inReach && feetGap < (strike?.low ? 24 : 55)
+            && !sideStrikeBlocked(center, playerCenter)
           ) {
             const damaged = damagePlayer(profile.damage, {
               attacker: enemy,
@@ -5582,6 +5674,7 @@
               enemy.attackKind = profile.attackKind;
               enemy.attackHitApplied = false;
               enemy.attackCooldown = profile.attackDuration + profile.recovery;
+              if (enemy.boss) prepareSideBossStrike(enemy, profile, dx);
               transitionEnemyAi(enemy, "attack", "in-range");
             }
           } else {
@@ -5677,6 +5770,7 @@
         hitEnemy(victim, projectile.damage, {
           mode: "side",
           ranged: true,
+          weaponId: projectile.weaponId,
           direction: Math.sign(projectile.vx),
           postureDamage: projectile.postureDamage,
         });
@@ -6599,11 +6693,14 @@
       const dx = x - (p.x + p.w / 2);
       if (Math.abs(dx) > 3) p.facing = Math.sign(dx);
     }
+    game.weaponSwap = null;
     game.interactionTimer = PLAYER_INTERACTION_DURATION;
     requestBitmap((game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular).interact);
   }
 
-  function endCombo() {
+  function interruptPlayerAction() {
+    game.weaponSwap = null;
+    game.interactionTimer = 0;
     game.comboQueued = false;
     game.comboStep = 0;
     game.comboTimer = 0;
@@ -6612,8 +6709,8 @@
   function stopActionsForTravel() {
     // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
     clearHeldControls();
-    endCombo();
-    game.attackTimer = game.rangedViewTimer = game.interactionTimer = 0;
+    interruptPlayerAction();
+    game.attackTimer = game.rangedViewTimer = 0;
     game.guardTimer = game.parryTimer = game.counterTimer = 0;
   }
 
@@ -6629,8 +6726,7 @@
     if (active && game.guardHeld) return true;
     game.guardHeld = Boolean(active);
     if (active) {
-      endCombo();
-      game.interactionTimer = 0;
+      interruptPlayerAction();
       game.guardTimer = PLAYER_GUARD_DURATION;
       game.parryTimer = PLAYER_PARRY_WINDOW;
       game.attackTimer = 0;
@@ -6661,8 +6757,7 @@
     const omamori = game.loadout?.omamori || [];
     const shadowCharm = omamori.includes("ombre") || game.loadout?.charm === "omamori-ombre";
     game.stamina -= 18;
-    endCombo();
-    game.interactionTimer = 0;
+    interruptPlayerAction();
     game.dodgeTimer = PLAYER_DODGE_DURATION;
     game.dodgeCooldown = shadowCharm ? PLAYER_DODGE_COOLDOWN * 0.82 : PLAYER_DODGE_COOLDOWN;
     game.invulnerable = Math.max(game.invulnerable, PLAYER_DODGE_DURATION + (shadowCharm ? 0.08 : 0));
@@ -6716,7 +6811,7 @@
       return false;
     }
     game.stamina = Math.max(0, game.stamina - spec.staminaCost);
-    game.interactionTimer = 0;
+    interruptPlayerAction();
     game.counterTimer = 0;
     if (counter) {
       game.guardTimer = 0;
@@ -6725,7 +6820,6 @@
     game.hurtTimer = 0;
     game.attackKind = attackKind;
     game.attackSpec = spec;
-    endCombo();
     const set = game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular;
     if (attackKind === "light" && !counter) {
       game.comboStep = comboStep;
@@ -6820,6 +6914,7 @@
       targets.slice(0, spec.targets).forEach((enemy) => {
         hitEnemy(enemy, weaponDamageAgainst(enemy, spec), {
           mode: "side",
+          weaponId: spec.weapon?.id,
           direction: p.facing,
           postureDamage: spec.postureDamage,
           heavy: spec.attackKind === "heavy",
@@ -6832,6 +6927,7 @@
       if (target) {
         hitEnemy(target, weaponDamageAgainst(target, spec), {
           mode: "fps",
+          weaponId: spec.weapon?.id,
           postureDamage: spec.postureDamage,
           heavy: spec.attackKind === "heavy",
         });
@@ -6858,8 +6954,7 @@
     const rangedStats = rangedSpec.stats;
     const rangedDamage = rangedSpec.damage;
     game.ammo -= 1;
-    endCombo();
-    game.interactionTimer = 0;
+    interruptPlayerAction();
     game.counterTimer = 0;
     if (game.duel?.oath) game.duel.fired = true;
     game.ammoByType[rangedAmmoType(rangedWeapon)] = game.ammo;
@@ -6901,6 +6996,7 @@
       if (target) hitEnemy(target, rangedDamage, {
         mode: "fps",
         ranged: true,
+        weaponId: rangedWeapon?.id,
         postureDamage: rangedSpec.postureDamage,
       });
       mission.particles.push({
@@ -7069,9 +7165,8 @@
         id: enemy.sourceId,
         aliases: [enemy.rosterId, enemy.profileId, enemy.modularEntry?.id].filter(Boolean),
       });
-      const masteryWeaponId = normalized.ranged
-        ? (game.loadout?.ranged || game.activeWeaponId)
-        : game.activeWeaponId;
+      const masteryWeaponId = normalized.weaponId
+        || (normalized.ranged && game.loadout?.ranged) || game.activeWeaponId;
       const xp = masteryGainForKill(enemy.boss ? 45 : 6);
       if (window.KageSave?.recordEnemyDefeat) {
         window.KageSave.recordEnemyDefeat(enemy.placementId, {
@@ -7234,8 +7329,7 @@
     game.invulnerable = PLAYER_HURT_DURATION;
     game.hurtTimer = game.guardBroken ? 0 : PLAYER_HURT_DURATION;
     game.playerStagger = Math.max(game.playerStagger, 0.24);
-    endCombo();
-    game.interactionTimer = 0;
+    interruptPlayerAction();
     game.counterTimer = 0;
     game.attackTimer = 0;
     game.rangedViewTimer = 0;
@@ -7522,6 +7616,7 @@
       mission.returnSpawnId = def.returnSpawnId || mission.returnSpawnId || "campaignFpsReturn";
     }
     game.mode = "fps";
+    prepareWeaponSwap();
     game.invulnerable = Math.max(game.invulnerable, 2.2);
     game.transition = 0.85;
     game.transitionLabel = automatic ? "LE VOILE DE YOMI SE DÉCHIRE" : "REGARD DE L'OMBRE";
@@ -7707,6 +7802,11 @@
     drawCheckpointSignal(cam);
     drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
+    for (const enemy of side.enemies) {
+      if (enemy.boss && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
+        drawSideBossWindup(enemy);
+      }
+    }
     ctx.restore();
 
     if (scene) sideSceneryStrips(scene).verge?.(cam);
@@ -9952,6 +10052,102 @@
     "back-right": [0.715, 0.625, 0.681, 0.785, 0.535, 0.757],
   };
 
+  // Cellules FPS 96 × 128. Les manches de la miko et la ceinture du
+  // Fossoyeur faussent le détecteur de contour. Conserver le repère du
+  // registre pour les mains cachées ou déjà bien placées (null).
+  const FPS_POLE_HANDS = {
+    "04-onryo-miko": {
+      idle: {
+        left: [[70, 59], [69, 59], [67, 59], [76, 62], [76, 62], [76, 62]],
+        right: [[26, 59], [27, 59], [28, 59], [19, 62], [20, 62], [19, 62]],
+        "front-left": [[30, 89], [31, 87], [31, 87], [32, 87], [36, 87], [36, 87]],
+        "front-right": [[63, 85], [63, 85], [65, 85], [66, 85], [70, 85], [70, 85]],
+        "back-left": [[34, 94], [33, 94], [33, 94], [30, 94], [36, 94], [36, 94]],
+        "back-right": [[62, 92], [63, 92], [63, 92], [64, 92], [68, 92], [65, 92]],
+        front: [[62, 85], [61, 85], [62, 84], [62, 85], [66, 85], [65, 85]],
+        back: [[62, 91], [62, 91], [62, 91], [62, 91], [68, 91], [66, 91]],
+      },
+      move: {
+        left: [[85, 46], [86, 44], [85, 43], [87, 43], [87, 49], [87, 43]],
+        right: [[9, 45], [10, 44], [10, 44], [8, 43], [8, 48], [8, 43]],
+        "front-left": [[26, 76], [25, 77], [25, 77], [25, 77], [25, 76], [26, 74]],
+        "front-right": [[67, 75], [69, 76], [70, 76], [70, 75], [69, 75], [68, 76]],
+        "back-left": [[28, 75], [26, 73], [28, 74], [28, 71], [27, 72], [26, 71]],
+        "back-right": [[68, 70], [68, 71], [67, 70], [68, 70], [69, 72], [69, 68]],
+        front: [[60, 78], [59, 77], [60, 76], [58, 77], [57, 77], [59, 75]],
+        back: [[68, 72], [67, 72], [67, 72], [67, 68], [67, 72], [67, 65]],
+      },
+      attack: {
+        left: [[86, 57], [86, 55], [86, 64], [87, 55], [87, 55], [87, 55]],
+        right: [[9, 57], [9, 55], [9, 64], [9, 55], [9, 55], [9, 55]],
+        "front-left": [[23, 77], [22, 76], [18, 72], [18, 67], [16, 66], [24, 77]],
+        "front-right": [[68, 81], [71, 80], [74, 74], [77, 70], [85, 65], [68, 84]],
+        "back-left": [[23, 78], [22, 75], [21, 66], [19, 63], [19, 63], [21, 76]],
+        "back-right": [[73, 72], [74, 69], [75, 68], [77, 65], [78, 63], [73, 72]],
+        front: [[64, 79], [66, 77], null, [75, 70], [78, 69], null],
+        back: [[67, 72], [67, 69], [69, 65], [73, 63], [75, 63], [65, 72]],
+      },
+      hurt: {
+        left: [[65, 65], [70, 67], [71, 68], [70, 51], [68, 50], [67, 75]],
+        right: [[30, 65], [25, 67], [24, 68], [25, 51], [27, 50], [28, 75]],
+        "front-left": [[44, 68], [43, 70], [42, 77], [34, 96], [32, 97], [32, 101]],
+        "front-right": [[64, 89], null, [62, 89], [59, 96], [60, 98], [61, 101]],
+        "back-left": [[34, 72], [34, 72], [35, 75], [35, 79], [33, 83], [32, 87]],
+        "back-right": [[62, 71], [63, 71], [60, 72], [61, 77], [62, 80], [62, 83]],
+        front: [[60, 88], [54, 69], [51, 72], [55, 95], [56, 98], [55, 100]],
+      },
+    },
+    "r09-haka-digger": {
+      idle: {
+        left: [[33, 77], [33, 77], [33, 77], [33, 77], [33, 77], [33, 77]],
+        right: [[63, 77], [63, 77], [63, 77], [63, 77], [63, 77], [63, 77]],
+        "front-left": [[31, 98], [31, 96], [32, 93], [31, 98], [31, 98], [31, 98]],
+        "front-right": [[63, 98], [64, 95], [64, 93], [64, 98], [64, 99], [64, 99]],
+        "back-left": [[33, 100], [35, 98], [35, 96], [35, 100], [35, 100], [35, 100]],
+        "back-right": [[59, 98], [61, 96], [60, 95], [61, 98], [61, 99], [61, 98]],
+        front: [[63, 99], [63, 96], [62, 94], [63, 98], [63, 99], [63, 99]],
+        back: [[66, 100], [65, 99], [65, 97], [65, 100], [65, 101], [65, 100]],
+      },
+      move: {
+        left: [[11, 78], [10, 82], [13, 82], [12, 77], [15, 77], [12, 79]],
+        right: [[85, 78], [86, 82], [83, 82], [84, 77], [81, 77], [84, 79]],
+        "front-left": [[28, 95], [28, 96], [27, 88], [29, 102], [27, 96], [26, 93]],
+        "front-right": [[67, 101], [67, 96], [68, 87], [66, 98], [67, 96], [67, 93]],
+        "back-left": [[28, 100], [24, 98], [32, 96], [26, 100], [31, 96], [31, 96]],
+        "back-right": [[58, 100], [68, 93], [62, 94], [64, 98], [59, 100], [62, 96]],
+        front: [[64, 99], [67, 96], [66, 90], [66, 96], [67, 96], [67, 94]],
+      },
+      attack: {
+        left: [[8, 81], [8, 62], [6, 74], [7, 72], [7, 72], [7, 75]],
+        right: [[88, 81], [88, 62], [90, 74], [89, 72], [89, 72], [89, 75]],
+        "front-left": [[29, 99], [28, 90], [26, 85], [27, 83], [27, 90], [29, 101]],
+        "front-right": [[64, 97], [67, 84], [71, 85], [70, 81], [69, 86], [65, 98]],
+        "back-left": [[27, 101], [20, 80], [17, 77], [11, 77], [13, 77], [27, 100]],
+        "back-right": [[65, 100], [71, 76], [75, 80], [80, 75], [78, 76], [66, 97]],
+        front: [[64, 98], [64, 86], [69, 88], [69, 83], [66, 90], [64, 98]],
+        back: [[67, 102], [68, 77], [70, 75], [69, 74], [73, 77], [67, 102]],
+      },
+      hurt: {
+        left: [[11, 53], [11, 55], [11, 57], [22, 40], [31, 78], [32, 78]],
+        right: [[85, 53], [85, 55], [85, 57], [74, 40], [65, 78], [64, 78]],
+        "front-left": [[30, 89], [29, 76], [29, 75], [27, 84], [27, 93], [29, 101]],
+        "front-right": [[66, 87], [67, 73], [67, 73], [66, 84], null, null],
+        "back-left": [[31, 82], [27, 77], [26, 74], [31, 74], [36, 100], [40, 100]],
+        "back-right": [[66, 78], [66, 78], [68, 73], [67, 75], [63, 99], [63, 99]],
+        front: [[62, 87], [66, 76], [65, 77], [67, 84], [65, 93], [64, 99]],
+        back: [[70, 85], [72, 75], [75, 78], [72, 83], [69, 93], [67, 99]],
+      },
+    },
+  };
+
+  // La pointe accompagne le geste, sans suivre les faux poignets du tissu.
+  const FPS_POLE_PITCH = {
+    idle: [-0.32, -0.34, -0.36, -0.34, -0.32, -0.32],
+    move: [-0.24, -0.26, -0.28, -0.24, -0.26, -0.28],
+    attack: [-0.32, -0.28, -0.12, 0.06, -0.08, -0.24],
+    hurt: [-0.25, -0.37, -0.49, -0.51, -0.42, -0.34],
+  };
+
   function enemyWeaponRig(enemy, animation, frame, fps = false) {
     // Les rigs calculés sur les planches latérales restent exacts pour les
     // profils FPS gauche/droite. En face/dos, les réutiliser décale l'arme
@@ -9970,6 +10166,22 @@
     const bank = directionalFpsRig || (fps && enemy?.modularEntry?.fpsWeaponRig)
       || enemy?.modularEntry?.weaponRig;
     const rig = weaponRigFrame(bank, animation, frame);
+    if (rig && directionalFpsRig) {
+      const { id } = enemy.modularEntry;
+      const view = enemy.viewDirection;
+      const index = Math.abs(Math.floor(frame)) % 6;
+      const hand = FPS_POLE_HANDS[id]?.[animation]?.[view]?.[index];
+      if (hand) {
+        // fpsArtDirection échange uniquement les deux profils de la miko.
+        const flipped = id === "04-onryo-miko" && (view === "left" || view === "right");
+        return {
+          ...rig,
+          primaryHand: [(hand[0] + 0.5) / 96, (hand[1] + 0.5) / 128],
+          facing: view.endsWith("left") !== flipped ? -1 : 1,
+          pitch: FPS_POLE_PITCH[animation][index],
+        };
+      }
+    }
     if (!rig || animation !== "attack" || enemy.modularEntry.id !== "new-cyber-shogun-zero") {
       return rig;
     }
@@ -10013,18 +10225,24 @@
   function playerFrameWeaponRig(animation, frame, view = "side") {
     const playerEntry = playerRosterEntry();
     const action = playerEntry?.actions?.[view]?.[animation];
-    if (action) return action.frames[frame];
-    const rig = weaponRigFrame(
+    const rig = action ? action.frames[frame] : weaponRigFrame(
       view === "fps" ? playerEntry?.fpsWeaponRig : playerEntry?.weaponRig,
       animation,
       frame,
     );
+    // Garder les jambes en mouvement pendant un changement en course ou
+    // en saut. La poignée reste sur le poing de la pose effectivement lue.
+    const swap = game.weaponSwap;
+    const moving = view === "side" && ["move", "sprint", "jump"].includes(animation);
+    const pose = moving && swap?.phase && timedPlayerPose(swap.phase, swap.remaining, WEAPON_PHASE_DURATION);
+    const gesture = pose && playerEntry?.actions?.side?.[pose.animation]?.frames[pose.frame];
+    if (action) return gesture ? { ...gesture, primaryHand: rig.primaryHand } : rig;
     const grip = AKIO_GRIPS[view]?.[animation]?.[frame];
     if (!grip || !rig) return rig;
     const primaryHand = view === "fps"
       ? [grip[0] / FPS_VIEWMODEL_RECT.width, grip[1] / FPS_VIEWMODEL_RECT.height]
       : [grip[0] / 96, grip[1] / 80];
-    return { ...rig, primaryHand };
+    return { ...(gesture || rig), primaryHand };
   }
 
   function weaponLayerForFrame(entry, rig, view = "side") {
@@ -10477,7 +10695,7 @@
 
   function drawPlayerWeapon(animation, frame) {
     const firing = game.rangedViewTimer > 0;
-    const weapon = firing ? arsenalWeaponById(game.lastRangedWeaponId) : currentPlayerWeapon();
+    const weapon = firing ? arsenalWeaponById(game.lastRangedWeaponId) : heldMeleeWeapon();
     if (!weapon || (firing && !["bow", "firearm"].includes(weaponFamilyKey(weapon)))) return false;
     const rig = playerFrameWeaponRig(animation, frame, "side");
     if (rig?.layer === "hidden" || rig?.scale <= 0) return false;
@@ -10542,6 +10760,13 @@
     if (game.hurtTimer > 0) return timedPlayerPose("hurt", game.hurtTimer, PLAYER_HURT_DURATION);
     if (game.interactionTimer > 0) {
       return timedPlayerPose("interact", game.interactionTimer, PLAYER_INTERACTION_DURATION);
+    }
+    const swap = game.weaponSwap;
+    if (swap?.phase) {
+      const p = game.side.player;
+      if (game.mode === "fps" || (p.grounded && !p.landingTimer && Math.abs(p.vx) <= 8)) {
+        return timedPlayerPose(swap.phase, swap.remaining, WEAPON_PHASE_DURATION);
+      }
     }
     return null;
   }
@@ -10645,7 +10870,7 @@
   function drawFpsSelectedWeapon() {
     const requested = fpsPlayerPose();
     const pose = displayFpsPose(requested);
-    const weapon = currentPlayerWeapon();
+    const weapon = heldMeleeWeapon();
     const fpsCandidate = playerWeaponBitmap(weapon, "fps");
     const sideCandidate = playerWeaponBitmap(weapon, "side");
     const selectedFpsWeapon = bitmapReady(fpsCandidate) ? fpsCandidate : sideCandidate;
@@ -10797,6 +11022,63 @@
     ctx.fillStyle = "#151820"; ctx.fillRect(-7, 1, 14, 5); ctx.fillRect(-9, 4, 18, 3); ctx.fillRect(-3, -2, 6, 4);
     ctx.fillStyle = "#d5b67c"; ctx.fillRect(3, 7, 2, 1);
     drawProceduralHeldWeapon(game.attackTimer > 0);
+    ctx.restore();
+  }
+
+  function drawSideBossWindup(enemy) {
+    const strike = enemy.bossStrike;
+    if (!strike) return;
+    const remaining = enemy.attack - enemy.attackDuration * (1 - strike.activeAt);
+    if (remaining <= 0) return;
+    const center = Math.round(enemy.x + enemy.w / 2);
+    const feet = Math.round(enemy.y + enemy.h);
+    const width = Math.abs(Math.round(strike.end) - center);
+    const imminent = remaining <= PLAYER_PARRY_WINDOW;
+    const ink = "#180f1b";
+    const accent = imminent ? "#fff3b7" : strike.low ? "#ffae6a" : "#ff7162";
+    const label = enemy.attackKind === "kick" ? "RUADE"
+      : strike.low ? "BALAYAGE" : enemy.attackKind === "charge" ? "CHARGE"
+      : enemy.attackKind === "spirit" ? "ONDE" : "FRAPPE";
+    ctx.save();
+    ctx.translate(center, feet - 3);
+    ctx.scale(strike.direction, 1);
+    ctx.fillStyle = ink;
+    ctx.fillRect(0, -1, width + 1, 4);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, width, 2);
+    ctx.fillRect(width - 1, -7, 2, 9);
+    if (strike.low) {
+      // Les chevrons vers le haut marquent les coups à franchir en sautant.
+      for (let x = 9; x < width - 5; x += 14) {
+        for (let i = -3; i <= 3; i++) ctx.fillRect(x + i, -7 + Math.abs(i), 1, 2);
+      }
+    }
+    ctx.restore();
+
+    // Garder les pointes fixes en mouvement réduit. Le cartouche s'inverse
+    // au moment où la parade devient possible, même sans les couleurs.
+    const height = isMassiveEnemy(enemy)
+      ? H * (enemy.massiveProfile?.renderProfile?.targetHeightRatio || 0.49) : 76;
+    const y = Math.max(50, Math.round(feet - height - 12));
+    const half = label.length * 3 + 5;
+    const gap = half + (game.settings?.reducedMotion ? 4 : 2 + Math.round(remaining * 15));
+    ctx.save();
+    ctx.fillStyle = ink;
+    ctx.fillRect(center - half - 1, y - 7, half * 2 + 2, 14);
+    if (imminent) {
+      ctx.fillStyle = accent;
+      ctx.fillRect(center - half, y - 6, half * 2, 12);
+    }
+    ctx.fillStyle = imminent ? ink : accent;
+    ctx.font = "bold 9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, center, y + 3);
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = accent;
+        ctx.fillRect(center + sign * (gap + i), y - i, 1, i * 2 + 1);
+      }
+    }
     ctx.restore();
   }
 
@@ -12093,11 +12375,16 @@
     const heading = ensureFpsEnemyAi(enemy).heading;
     const towardViewer = Math.atan2(player.y - enemy.y, player.x - enemy.x);
     const relative = normalizeAngle(heading - towardViewer);
-    const octant = (
-      Math.round(relative / (Math.PI / 4)) % FPS_ENEMY_DIRECTIONS.length
-      + FPS_ENEMY_DIRECTIONS.length
-    ) % FPS_ENEMY_DIRECTIONS.length;
-    const direction = FPS_ENEMY_DIRECTIONS[octant];
+    // Garder 3° de marge au changement d'octant pour éviter le va-et-vient
+    // profil/diagonale. L'octant reste indépendant de la planche affichée
+    // pendant le chargement et des deux profils inversés de la miko.
+    const step = Math.PI / 4;
+    const count = FPS_ENEMY_DIRECTIONS.length;
+    if (enemy.viewOctant == null
+        || Math.abs(normalizeAngle(relative - enemy.viewOctant * step)) > step / 2 + Math.PI / 60) {
+      enemy.viewOctant = (Math.round(relative / step) + count) % count;
+    }
+    const direction = FPS_ENEMY_DIRECTIONS[enemy.viewOctant];
     return {
       direction,
       // Ce miroir ne sert qu'au secours historique. Les banques 8 directions
@@ -12431,14 +12718,18 @@
     const renderWidth = Math.round(renderHeight * renderAspect);
     const renderLeft = projection.screenX - renderWidth / 2;
     const renderTop = projection.groundY - renderHeight;
-    const shadowWidth = renderWidth * (massiveBoss ? 0.62 : 0.42);
-    ctx.fillStyle = "rgba(0, 0, 0, .48)";
-    ctx.fillRect(
-      Math.round(projection.screenX - shadowWidth / 2),
-      Math.round(projection.groundY - Math.max(2, renderHeight * 0.025)),
-      Math.round(shadowWidth),
-      Math.max(2, Math.round(renderHeight * 0.05)),
-    );
+    // Les marges transparentes des profils changent la taille de la planche,
+    // mais l'ombre et l'arme gardent la même échelle à profondeur égale.
+    const actorHeight = profileScale === 1 ? renderHeight : Math.round(projectedHeight * reactionScale);
+    const shadowWidth = massiveBoss ? renderWidth * 0.62 : Math.round(actorHeight * aspect) * 0.42;
+    const shadowDepth = Math.max(2, Math.round(actorHeight * 0.05));
+    // Trois bandes centrées sur les pieds dessinent un ovale sans flou.
+    ctx.fillStyle = "rgba(0, 0, 0, .2)";
+    for (let i = 0; i < 3; i++) {
+      const w = Math.round(shadowWidth * (1 - i * 0.2));
+      const h = Math.round(shadowDepth * (0.4 + i * 0.3));
+      ctx.fillRect(Math.round(projection.screenX - w / 2), Math.round(projection.groundY - h / 2), w, h);
+    }
 
     if (enemy.flash > 0) ctx.filter = "brightness(2.25) saturate(.28)";
     if (requested === "death" && animation !== "death") {
@@ -12461,7 +12752,7 @@
           enemy,
           animation,
           { width: renderWidth, height: renderHeight, croppedSet: massiveBoss ? modularEnemy : null,
-            weaponHeight: profileScale === 1 ? renderHeight : Math.round(projectedHeight * reactionScale) },
+            weaponHeight: actorHeight },
           true,
           frame,
         );
@@ -13056,6 +13347,14 @@
     dom.hudWeapon?.classList.toggle("counter-ready", counterReady);
     const weaponId = activeWeapon?.id || KATANA_IDS[0];
     if (dom.hudWeapon && dom.hudWeapon.dataset.weapon !== weaponId) dom.hudWeapon.dataset.weapon = weaponId;
+    if (dom.hudWeapon && dom.hudWeapon.dataset.slot !== game.activeWeaponSlot) {
+      dom.hudWeapon.dataset.slot = game.activeWeaponSlot;
+    }
+    if (dom.touchSwap) {
+      const next = game.loadout[game.activeWeaponSlot === "secondary" ? "primary" : "secondary"];
+      const label = `Arme active : ${activeWeapon?.name || weaponId}. Changer pour ${arsenalWeaponById(next)?.name || next}`;
+      if (dom.touchSwap.ariaLabel !== label) dom.touchSwap.ariaLabel = label;
+    }
     if (dom.hudWeaponIcon) {
       const preview = activeWeapon?.sprites?.preview || weaponSpritePath(activeWeapon, "side");
       const previewUrl = resolveAssetPath(preview);
@@ -13190,7 +13489,67 @@
     rafId = requestAnimationFrame(frame);
   }
 
+  // La sélection est immédiate. La main termine le coup déjà engagé
+  // avec sa propre arme avant de la ranger, sans retarder une autre action.
+  function heldMeleeWeapon() {
+    if (game.attackTimer > 0 && game.attackSpec?.weapon) return game.attackSpec.weapon;
+    const swap = game.weaponSwap;
+    return swap?.phase === "stow" ? swap.from : currentPlayerWeapon();
+  }
+
+  function playWeaponPhase(swap) {
+    const weapon = swap.phase === "stow" ? swap.from : currentPlayerWeapon();
+    playAudio("playWeaponSwap", swap.phase, {
+      family: weaponFamilyKey(weapon), weaponFamily: weapon.family, weaponId: weapon.id,
+    });
+  }
+
+  function beginWeaponSwap(previous) {
+    if (previous.id === game.activeWeaponId) return;
+    const pending = game.weaponSwap;
+    interruptPlayerAction();
+    if (game.health <= 0 || game.transition > 0.05 || game.hurtTimer || game.playerStagger
+        || game.dodgeTimer || isPlayerGuarding() || game.counterTimer
+        || !["playing", "paused", "loadout"].includes(game.status)) return;
+    const body = game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular;
+    requestBitmap(body.stow);
+    requestBitmap(body.draw);
+    requestBitmap(playerWeaponBitmap(currentPlayerWeapon(), game.mode));
+
+    // Deux pressions rapides inversent le geste là où se trouve la main.
+    // Si l'attaque est encore en cours, seule la dernière sélection compte.
+    const from = pending && pending.phase !== "draw" ? pending.from : previous;
+    const reverse = pending?.phase && (pending.phase === "draw" || from.id === game.activeWeaponId);
+    if (from.id === game.activeWeaponId && !reverse) return;
+    const remaining = reverse ? WEAPON_PHASE_DURATION - pending.remaining : WEAPON_PHASE_DURATION;
+    if (remaining <= 0 && from.id === game.activeWeaponId) return;
+    const wait = game.attackTimer || game.rangedViewTimer || game.status !== "playing";
+    const phase = wait ? null : from.id === game.activeWeaponId ? "draw" : "stow";
+    game.weaponSwap = { from, phase, remaining };
+    if (phase) playWeaponPhase(game.weaponSwap);
+  }
+
+  function updateWeaponSwap(dt) {
+    const swap = game.weaponSwap;
+    if (!swap.phase) {
+      if (game.attackTimer || game.rangedViewTimer) return;
+      swap.phase = "stow";
+      playWeaponPhase(swap);
+      return;
+    }
+    swap.remaining -= dt;
+    if (swap.remaining > 0) return;
+    if (swap.phase === "draw" || swap.remaining <= -WEAPON_PHASE_DURATION) {
+      game.weaponSwap = null;
+      return;
+    }
+    swap.phase = "draw";
+    swap.remaining += WEAPON_PHASE_DURATION;
+    playWeaponPhase(swap);
+  }
+
   function applyPlayerLoadout(loadout, persist = false) {
+    const previous = currentPlayerWeapon();
     const previousRangedWeapon = arsenalWeaponById(game.loadout?.ranged);
     if (game.ammoByType && previousRangedWeapon) {
       game.ammoByType[rangedAmmoType(previousRangedWeapon)] = game.ammo;
@@ -13201,6 +13560,7 @@
       game.activeWeaponSlot = "primary";
     }
     game.activeWeaponId = normalized[game.activeWeaponSlot] || normalized.primary;
+    beginWeaponSwap(previous);
     game.weaponIndex = Math.max(0, KATANA_IDS.indexOf(game.activeWeaponId));
     const nextRangedWeapon = arsenalWeaponById(normalized.ranged);
     const nextAmmoType = rangedAmmoType(nextRangedWeapon);
@@ -13219,6 +13579,7 @@
   }
 
   function equipWeapon(idOrSlot) {
+    const previous = currentPlayerWeapon();
     const value = String(idOrSlot);
     const numeric = Number(idOrSlot);
     let slot = ["primary", "secondary"].includes(value) ? value : null;
@@ -13235,6 +13596,7 @@
       const matchingSlot = ["primary", "secondary"].find((key) => game.loadout[key] === weapon.id);
       if (matchingSlot) game.activeWeaponSlot = matchingSlot;
     }
+    beginWeaponSwap(previous);
     const selected = currentPlayerWeapon();
     game.weaponIndex = Math.max(0, KATANA_IDS.indexOf(selected.id));
     announce(`ARME ACTIVE — ${String(selected.name || selected.id).toUpperCase()}`);
@@ -13621,6 +13983,8 @@
       comboQueued: game.comboQueued,
       guardBroken: game.guardBroken,
       interactionTimer: game.interactionTimer,
+      weaponPhase: game.weaponSwap?.phase || null,
+      weaponPhaseRemaining: game.weaponSwap?.remaining || 0,
       guarding: isPlayerGuarding(),
       parryTimer: game.parryTimer,
       counterTimer: game.counterTimer,

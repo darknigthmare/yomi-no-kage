@@ -612,6 +612,13 @@
       return true;
     }
 
+    // Le moteur lance chaque phase au changement de pose. Une interruption
+    // après le rangement ne doit jamais programmer le son de l'arme suivante.
+    playWeaponSwap(phase, options = {}) {
+      if (phase !== "stow" && phase !== "draw") return false;
+      return this.playCombatCue(phase, options);
+    }
+
     playSpatial(name, options = {}) {
       return this.play(name, options);
     }
@@ -836,6 +843,43 @@
           frequency: frequency * pitch, endFrequency: endFrequency * pitch, duration, gain, ...voice });
 
       switch (key) {
+        case "stow":
+        case "draw": {
+          const draw = key === "draw";
+          // La butée ferme le geste à la ceinture ou le déclenche au dégainage.
+          const latch = draw ? 0 : 0.102;
+          const tip = draw ? 0.105 : 0;
+          const low = heavy ? 142 : wooden ? 318 : 425;
+          const high = wooden ? 850 : family === "heavy" ? 530 : 2480;
+          sweep(draw ? 0.014 : 0, draw ? low : high, draw ? high : low, 0.132,
+            wooden || heavy ? 0.139 : 0.097, { attack: 0.027, hold: 0.022, pan: draw ? 0.11 : -0.11 });
+          tone(latch, low * pitch, low * 0.48, 0.085, family === "heavy" ? 0.13 : 0.112,
+            { type: "triangle", pan: -0.17 });
+          if (family === "chain") {
+            // Les maillons se déploient du plus lourd au plus léger.
+            for (let i = 0; i < 3; i++) {
+              const link = ring * (0.76 + 0.31 * (draw ? i : 2 - i));
+              tone(0.026 + i * 0.039, link, link * 0.92, 0.084, draw ? 0.056 : 0.044,
+                { pan: 0.13, resonant: true });
+            }
+          } else if (family === "fan") {
+            const ribs = options.weaponId === "tessen-ouvert" ? 2 : 1;
+            for (let i = 0; i < ribs; i++) {
+              sweep(0.044 + i * 0.024, 3200, 980, 0.058, 0.124, { pan: 0.13 });
+            }
+            if (draw) tone(tip, 846 * pitch, 566, 0.094, 0.079, { pan: 0.13, resonant: true });
+          } else if (wooden || family === "heavy") {
+            tone(tip, low * 1.65 * pitch, low * 0.92, 0.092, 0.094, { pan: 0.13 });
+            if (family === "polearm" || options.weaponFamily === "ritualStaff") {
+              tone(tip, ring * 2.71, ring * 2.66, 0.105, 0.04, { pan: 0.13, resonant: true });
+            }
+          } else {
+            const edge = ring * (family === "metalTool" ? 1.64 : options.family === "shortBlade" ? 1.28 : 1);
+            tone(0.034, draw ? edge : edge * 1.4, draw ? edge * 1.4 : edge, 0.132, 0.072, { pan: 0.13 });
+            tone(tip, edge * 1.83, edge * 1.81, 0.106, 0.054, { pan: 0.13, resonant: true });
+          }
+          break;
+        }
         case "guard":
           // La manche précède le cliquetis de la garde. Aucun choc avant le contact.
           sweep(0, 490, 1510, 0.12, 0.087, { attack: 0.018, hold: 0.011 });

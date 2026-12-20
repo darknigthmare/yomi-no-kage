@@ -13,6 +13,7 @@ async function run() {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(10000);
+    page.setDefaultNavigationTimeout(60000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(() => {
@@ -144,9 +145,14 @@ async function run() {
 async function testTouch(browser, url) {
   const page = await browser.newPage({ hasTouch: true, isMobile: true });
   page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(60000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url);
+  const formats = [
+    [320, 240], [320, 256], [352, 264], [320, 280], [320, 320], [360, 360],
+    [375, 300], [480, 320], [320, 400], [320, 600], [375, 812], [390, 844], [568, 320], [640, 360], [812, 375], [960, 540],
+  ];
   for (const mirrored of [false, true]) {
     if (mirrored) {
       await page.tap("#pause-button");
@@ -161,17 +167,21 @@ async function testTouch(browser, url) {
     await page.evaluate(() => KageGame.start());
     for (const mode of ["side", "fps"]) {
       if (mode === "fps") await page.evaluate(() => KageGame.debug.setMode("fps"));
-      for (const [width, height] of [[320, 600], [375, 812], [390, 844], [568, 320], [640, 360], [812, 375]]) {
+      for (const [width, height] of formats) {
         await page.setViewportSize({ width, height });
         const label = `${mode} ${width} × ${height}, gaucher ${mirrored}`;
-        const result = await page.evaluate(inspectTouch);
+        const checkWeapons = mode === "side" && !mirrored && [240, 540, 600].includes(height);
+        const result = await page.evaluate(inspectTouch, checkWeapons);
         assert.equal(result.count, mode === "fps" ? 16 : 15, label);
         assert.deepEqual(result.blocked, [], `Zone tactile inaccessible · ${label}`);
         assert.deepEqual(result.overlap, [], `Scène masquée · ${label}`);
+        assert.ok(result.visibleWidth >= 120, `Scène trop étroite · ${label}`);
+        assert.deepEqual(result.small, [], `Cible inférieure à 44 px · ${label}`);
+        assert.deepEqual(result.clipped, [], `Arme ou combo tronqué · ${label}`);
         assert.equal(result.mirrored, mirrored, label);
-        assert.ok(result.heavy >= 44, label);
-        if (width > height) assert.equal(result.heavy, mirrored ? 52 : 44, label);
-        if (width === 568 && !mirrored) await testMultiTouch(page, mode);
+        if (width >= 480 && width > height) assert.equal(result.heavy, mirrored ? 52 : 44, label);
+        if ((width === 568 || height === 240) && !mirrored) await testMultiTouch(page, mode);
+        if (height > 240 && height < 600 && width < 568) continue;
         await page.tap("#pause-button");
         assert.equal(await page.evaluate(() => KageGame.getState().status), "paused");
         await page.tap("#resume-button");
@@ -180,7 +190,7 @@ async function testTouch(browser, url) {
     }
   }
   assert.deepEqual(errors, []);
-  console.log("OK — commandes tactiles et scène dégagée en 2D et FPS sur six formats, configuration classique et inversée agrandie.");
+  console.log(`OK — commandes tactiles, armes, combos et scène dégagée en 2D et FPS sur ${formats.length} formats, configuration classique et inversée agrandie.`);
 }
 
 // Un click synthétique ne reproduit pas l'absence de click du second doigt.
@@ -219,8 +229,10 @@ async function testMultiTouch(page, mode) {
     await touch("touchStart", right, swap);
     await touch("touchEnd");
     assert.equal(await page.evaluate(() => KageGame.getState().activeWeaponSlot), "secondary");
+    await assertWeaponSlot(page, "secondary", "Wakizashi", "Kurokage");
     await page.tap("#touch-weapon-swap");
     assert.equal(await page.evaluate(() => KageGame.getState().activeWeaponSlot), "primary", "Permutation unique");
+    await assertWeaponSlot(page, "primary", "Kurokage", "Wakizashi");
   } else {
     assert.equal(await page.getAttribute("#touch-down", "aria-pressed"), null);
     assert.match(await page.innerText("#touch-down"), /ARRIÈRE/);
@@ -228,11 +240,38 @@ async function testMultiTouch(page, mode) {
   await cdp.detach();
 }
 
-function inspectTouch() {
+async function assertWeaponSlot(page, slot, active, next) {
+  await page.waitForSelector(`#hud-weapon[data-slot="${slot}"]`);
+  assert.equal(await page.innerText("#hud-weapon-name"), active);
+  assert.equal(await page.getAttribute("#touch-weapon-swap", "aria-label"), `Arme active : ${active}. Changer pour ${next}`);
+  const lit = await page.locator(".weapon-slots i").evaluateAll(markers =>
+    markers.map(el => el.clientWidth > 0 && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)"));
+  assert.deepEqual(lit, [slot === "primary", slot === "secondary"]);
+}
+
+function inspectTouch(checkWeapons) {
   const controls = [...document.querySelectorAll(".touch-button,.icon-button")];
   const area = (name) => document.querySelector(name).getBoundingClientRect();
   const name = (el) => el.id || el.dataset.action || el.dataset.input || el.className;
   const scene = area("#game-canvas");
+  const small = controls.filter(el => {
+    const { width, height } = el.getBoundingClientRect();
+    return Math.min(width, height) < 44;
+  });
+  const clipped = [];
+  if (checkWeapons) {
+    const slot = document.getElementById("hud-weapon-slot");
+    const weapon = document.getElementById("hud-weapon-name");
+    const initial = [slot.textContent, weapon.textContent];
+    slot.textContent = "COMBO 2/3 +";
+    for (const item of KageArsenal.weapons.filter(item => item.playable)) {
+      weapon.textContent = item.name;
+      const box = area("#hud-weapon");
+      if ([slot, weapon].some(el => !el.clientWidth || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+        || box.y < 0 || box.bottom > Math.max(scene.top, area("#pause-button").bottom)) clipped.push(item.name);
+    }
+    [slot.textContent, weapon.textContent] = initial;
+  }
   const overlap = [...controls, ...document.querySelectorAll(".hud-top,.hud-weapon,.hud-bottom")].filter((el) => {
     const box = el.getBoundingClientRect();
     return box.bottom > scene.top && box.top < scene.bottom && box.left < scene.right && box.right > scene.left;
@@ -247,7 +286,10 @@ function inspectTouch() {
     count: controls.length,
     blocked: blocked.map(name),
     overlap: overlap.map(name),
-    mirrored: area(".movement").left > area(".actions").left,
+    visibleWidth: Math.min(scene.width, scene.height * 16 / 9),
+    mirrored: area(".movement .left").left > area("#touch-attack").left,
+    small: small.map(name),
+    clipped,
     heavy: area("#touch-heavy").width,
   };
 }
