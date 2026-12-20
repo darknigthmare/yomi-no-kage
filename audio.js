@@ -208,6 +208,7 @@
     spear: "polearm",
     naginata: "polearm",
     polearm: "polearm",
+    capture: "polearm",
     hammer: "heavy",
     heavy: "heavy",
     ritualstaff: "staff",
@@ -221,6 +222,16 @@
     warfan: "fan",
     fan: "fan",
   });
+
+  function weaponVoice(family) {
+    const key = String(family || "katana").toLowerCase().replace(/[\s_-]/g, "");
+    return Object.hasOwn(WEAPON_AUDIO_FAMILIES, key) ? WEAPON_AUDIO_FAMILIES[key] : "blade";
+  }
+
+  function footfallProfile(surface) {
+    const key = String(surface || "earth").toLowerCase();
+    return Object.hasOwn(FOOTFALLS, key) ? FOOTFALLS[key] : FOOTFALLS.earth;
+  }
 
   /** Limite une valeur numérique à une plage sûre. */
   function clamp(value, min, max) {
@@ -268,6 +279,7 @@
       this.musicIntensity = clamp(options.musicIntensity ?? 0.5, 0, 1);
       this._spatialNodes = new Set();
       this._weatherReadyAt = new Map();
+      this._guardReadyAt = 0;
       this._background = false;
       this._onVisibility = event => {
         this._background = event.type === "pagehide" || Boolean(global.document?.hidden);
@@ -473,7 +485,11 @@
         pickup: () => this.playPickup(),
         collect: () => this.playPickup(),
         parry: () => this.playCombatCue("parry", options),
+        perfectparry: () => this.playCombatCue("perfect-parry", options),
         guard: () => this.playCombatCue("guard", options),
+        block: () => this.playCombatCue("block", options),
+        guardbreak: () => this.playCombatCue("guard-break", options),
+        riposte: () => this.playCombatCue("riposte", options),
         dodge: () => this.playCombatCue("dodge", options),
         checkpoint: () => this.playCombatCue("checkpoint", options),
         door: () => this.playCombatCue("door", options),
@@ -501,24 +517,37 @@
 
     /**
      * Route une arme modulaire vers une signature sonore de famille.
-     * phase accepte swing, release et impact. Les anciens appels katana/shot
-     * restent supportés.
+     * Pour Akio, comboStep et heavy règlent le rythme. Une riposte remplace
+     * le son du coup normal pour ne pas empiler deux attaques.
      */
     playWeapon(family = "katana", phase = "swing", options = {}) {
       if (!this._canPlay()) return false;
-      const normalized = String(family || "katana").toLowerCase().replace(/[\s_-]/g, "");
-      const audioFamily = WEAPON_AUDIO_FAMILIES[normalized] || "blade";
+      const audioFamily = weaponVoice(family);
       const action = String(phase || "swing").toLowerCase();
       if (action === "impact") return this.playImpact(options.material || "flesh", options);
+      if (options.riposte || action === "riposte") return this.playCombatCue("riposte", { ...options, family });
       if (audioFamily === "firearm") return this.playShot(options);
-      if (audioFamily === "blade") return this.playKatana(options);
 
       const now = this.context.currentTime;
       const destination = this._createSfxDestination(options);
-      const tone = (definition) => this._tone({ destination, start: now, ...definition });
-      const noise = (definition) => this._noiseBurst({ destination, start: now, ...definition });
+      // Le retour de lame est court et aigu, le troisième coup appuie plus bas.
+      const heavy = action === "heavy" || options.heavy;
+      const timeScale = heavy ? 1.48 : options.comboStep === 3 ? 1.16 : options.comboStep === 2 ? 0.88 : 1;
+      const pitch = (0.96 + 0.08 * Math.random()) * (family === "shortBlade" ? 1.18 : 1) / Math.sqrt(timeScale);
+      const tone = ({ frequency, endFrequency = frequency, duration, delay = 0, ...voice }) =>
+        this._tone({ destination, start: now + delay * timeScale, ...voice, duration: duration * timeScale,
+          frequency: frequency * pitch, endFrequency: endFrequency * pitch });
+      const noise = ({ frequency, duration, ...voice }) =>
+        this._noiseBurst({ destination, start: now, ...voice, frequency: frequency * pitch, duration: duration * timeScale });
 
-      if (audioFamily === "bow") {
+      if (audioFamily === "blade") {
+        noise({ duration: 0.15, gain: 0.16, type: "highpass", frequency: 1250, q: 1.15 });
+        noise({ duration: 0.19, gain: 0.14, type: "bandpass", frequency: 940, endFrequency: 370,
+          attack: 0.019, hold: 0.008, q: 0.8 });
+        tone({ frequency: 1680, endFrequency: 560, duration: 0.13, gain: 0.14, type: "triangle" });
+        tone({ delay: 0.015, frequency: 2380, endFrequency: 1100, duration: 0.09, gain: 0.055, type: "sine" });
+        if (heavy) tone({ delay: 0.032, frequency: 220, endFrequency: 79, duration: 0.17, gain: 0.14, type: "sine" });
+      } else if (audioFamily === "bow") {
         tone({ frequency: 185, endFrequency: 112, duration: 0.18, gain: 0.16, type: "triangle" });
         tone({ frequency: 760, endFrequency: 310, duration: 0.11, gain: 0.08, type: "square" });
         noise({ duration: 0.2, gain: 0.07, type: "highpass", frequency: 1450, q: 1.1 });
@@ -527,9 +556,8 @@
         noise({ duration: 0.14, gain: 0.09, type: "highpass", frequency: 1100, q: 1.6 });
       } else if (audioFamily === "chain") {
         [0, 0.035, 0.072].forEach((delay, index) => {
-          this._tone({
-            destination,
-            start: now + delay,
+          tone({
+            delay,
             frequency: 980 + index * 420,
             endFrequency: 620 + index * 190,
             duration: 0.1,
@@ -539,7 +567,7 @@
         });
         noise({ duration: 0.24, gain: 0.12, type: "bandpass", frequency: 1250, q: 2.4 });
       } else if (audioFamily === "heavy" || audioFamily === "heavyBlade") {
-        tone({ frequency: 125, endFrequency: 44, duration: 0.34, gain: 0.28, type: "triangle" });
+        tone({ frequency: 125, endFrequency: 44, duration: 0.34, gain: 0.23, type: "triangle" });
         noise({ duration: 0.3, gain: 0.25, type: "lowpass", frequency: 620, q: 0.7 });
         if (audioFamily === "heavyBlade") {
           tone({ frequency: 980, endFrequency: 310, duration: 0.21, gain: 0.1, type: "sawtooth" });
@@ -574,7 +602,7 @@
       const now = this.context.currentTime;
       const destination = this._createSfxDestination(options);
       const material = String(surface || "earth").toLowerCase();
-      const profile = Object.hasOwn(FOOTFALLS, material) ? FOOTFALLS[material] : FOOTFALLS.earth;
+      const profile = footfallProfile(material);
       const pitch = 0.94 + Math.random() * 0.12;
       const wet = material === "water";
       // Attaque de la semelle, suivie du poids du corps. Une réception forte
@@ -586,9 +614,19 @@
       });
       this._tone({
         start: now + 0.008, destination, type: "sine", attack: 0.004,
-        frequency: profile.pitch * pitch, endFrequency: profile.pitch * (landing ? 0.41 : 0.64),
-        duration: landing ? 0.24 : 0.107, gain: strength * (landing ? 0.15 : 0.045),
+        frequency: profile.pitch * pitch, endFrequency: profile.pitch * (landing ? 0.64 - strength * 0.23 : 0.64),
+        duration: landing ? 0.125 + strength * 0.115 : 0.107, gain: strength * (landing ? 0.15 : 0.045),
       });
+      // Au-delà d'un petit ressaut, le second appui déplace le sol ou l'eau.
+      if (landing && strength > 0.5) {
+        const recoil = (strength - 0.5) * 2;
+        const start = now + (0.048 + 0.035 * recoil) * pitch;
+        this._noiseBurst({ start, destination, type: "bandpass", frequency: profile.frequency * (wet ? 2 : 1.35),
+          endFrequency: profile.frequency * 0.69, attack: 0.012, duration: wet ? 0.26 : 0.14,
+          gain: profile.gain * recoil * (wet ? 1.7 : 1.2) });
+        this._tone({ start, destination, type: "sine", frequency: profile.pitch * pitch * 1.16,
+          endFrequency: profile.pitch * 0.73, duration: 0.14, gain: 0.058 * recoil });
+      }
       if (wet) {
         this._tone({ start: now + 0.038, destination, type: "sine", frequency: 370 * pitch,
           endFrequency: 860 * pitch, duration: 0.09, gain: strength * (landing ? 0.047 : 0.023) });
@@ -695,19 +733,13 @@
     playCombatCue(cue = "parry", options = {}) {
       if (!this._canPlay()) return false;
       const now = this.context.currentTime;
-      const destination = this._createSfxDestination(options);
       const key = String(cue || "parry").toLowerCase();
-      if (key === "dodge") {
-        this._noiseBurst({
-          start: now,
-          duration: 0.2,
-          gain: 0.16,
-          type: "highpass",
-          frequency: 780,
-          q: 0.7,
-          destination,
-        });
-      } else if (key === "checkpoint") {
+      if (key === "guard") {
+        if (now < this._guardReadyAt) return false;
+        this._guardReadyAt = now + 0.1;
+      }
+      const destination = this._createSfxDestination(options);
+      if (key === "checkpoint") {
         [57, 64, 69, 72].forEach((note, index) => {
           this._tone({
             frequency: midiToHz(note),
@@ -758,64 +790,79 @@
             destination,
           });
         });
-      } else {
-        const perfect = key.includes("parry");
-        this._tone({
-          frequency: perfect ? 2350 : 1380,
-          endFrequency: perfect ? 1120 : 690,
-          start: now,
-          duration: perfect ? 0.2 : 0.14,
-          gain: perfect ? 0.22 : 0.15,
-          type: "triangle",
-          destination,
-        });
-        this._noiseBurst({
-          start: now,
-          duration: 0.08,
-          gain: perfect ? 0.16 : 0.1,
-          type: "highpass",
-          frequency: perfect ? 1550 : 980,
-          q: 1.5,
-          destination,
-        });
+      } else return this._playStance(key, now, destination, options);
+      return true;
+    }
+
+    _playStance(key, now, destination, options) {
+      const family = weaponVoice(options.family);
+      const wooden = family === "wood" || family === "staff" || family === "polearm";
+      const heavy = family === "heavy" || family === "heavyBlade";
+      const pitch = 0.96 + 0.08 * Math.random();
+      const ring = (wooden ? 480 : heavy ? 695 : family === "chain" ? 1440 : 1060) * pitch;
+      const spirit = options.material === "spirit";
+      const tone = (delay, frequency, endFrequency, duration, gain, voice) =>
+        this._tone({ start: now + delay, destination, type: "sine", attack: 0.002,
+          frequency, endFrequency, duration, gain, ...voice });
+      const sweep = (delay, frequency, endFrequency, duration, gain, voice) =>
+        this._noiseBurst({ start: now + delay, destination, type: "bandpass", q: 0.85,
+          frequency: frequency * pitch, endFrequency: endFrequency * pitch, duration, gain, ...voice });
+
+      switch (key) {
+        case "guard":
+          // La manche précède le cliquetis de la garde. Aucun choc avant le contact.
+          sweep(0, 490, 1510, 0.12, 0.087, { attack: 0.018, hold: 0.011 });
+          tone(0.034, ring, ring * 0.88, 0.09, 0.065, { type: "triangle", resonant: true });
+          tone(0.052, ring * 1.74, ring * 1.62, 0.085, 0.026);
+          break;
+        case "dodge": {
+          const ground = footfallProfile(options.surface);
+          // Poussée au sol, déplacement d'air, freinage à la fin de l'esquive.
+          tone(0, ground.pitch * pitch * 1.35, ground.pitch * 0.69, 0.123, 0.092);
+          sweep(0.006, 690, 2210, 0.165, 0.13, { attack: 0.024, hold: 0.013, pan: -0.14 });
+          sweep(0.079, 1550, 320, 0.185, 0.14, { attack: 0.021, hold: 0.02, pan: 0.14 });
+          sweep(0.226, ground.frequency * 1.4, ground.frequency, 0.115, ground.gain, { type: ground.type });
+          break;
+        }
+        case "block":
+          sweep(0, spirit ? 1600 : 940, 530, 0.085, 0.17);
+          tone(0, 212 * pitch, 91, 0.139, 0.14, { type: "triangle" });
+          tone(0.006, ring * 0.88, ring * (spirit ? 1.6 : 0.82), spirit ? 0.23 : 0.15, 0.106,
+            { resonant: !wooden });
+          tone(0.012, ring * 1.55, ring * 1.53, 0.119, 0.067);
+          break;
+        case "guard-break":
+          // Le joueur entend aussi sa blessure sur ce même temps.
+          sweep(0, 2180, 350, 0.165, 0.16);
+          tone(0.018, ring, ring * 0.31, 0.17, 0.104, { type: "triangle" });
+          tone(0.082, ring * 0.57, 134, 0.194, 0.094);
+          tone(0.151, 188 * pitch, 63, 0.247, 0.15, { type: "triangle" });
+          break;
+        case "parry":
+        case "perfect-parry":
+          // Deux partiels inharmoniques identifient la parade, même en mono.
+          sweep(0, 2760, 1310, 0.075, 0.19);
+          tone(0, 348 * pitch, 142, 0.118, 0.13);
+          tone(0.004, ring, ring * 0.99, 0.36, 0.13, { resonant: true });
+          tone(0.008, ring * 1.82, ring * (spirit ? 2.45 : 1.8), 0.28, 0.083);
+          tone(0.048, 1479, 1480, 0.32, 0.067, { attack: 0.008, resonant: true });
+          if (this.indoors) tone(0.096, ring, ring * 0.98, 0.31, 0.028, { pan: -0.21 });
+          break;
+        case "riposte":
+          // La riposte reprend le dernier partiel de la parade et le tranche.
+          tone(0, 1480, 1976, 0.108, 0.109);
+          sweep(0.009, 2320, 420, 0.163, 0.195, { attack: 0.019, hold: 0.009 });
+          tone(0.039, ring * 1.37, ring * 0.4, 0.179, 0.138, { type: "triangle" });
+          tone(0.048, heavy ? 148 : 223, 73, 0.215, 0.127);
+          break;
+        default: return false;
       }
       return true;
     }
 
     /** Sifflement métallique bref d'un katana. */
     playKatana(options = {}) {
-      if (!this._canPlay()) return false;
-      const now = this.context.currentTime;
-      const destination = this._createSfxDestination(options);
-
-      this._noiseBurst({
-        start: now,
-        duration: 0.16,
-        gain: 0.34,
-        type: "highpass",
-        frequency: 1250,
-        q: 1.8,
-        destination,
-      });
-      this._tone({
-        frequency: 1680,
-        endFrequency: 560,
-        start: now,
-        duration: 0.13,
-        gain: 0.16,
-        type: "triangle",
-        destination,
-      });
-      this._tone({
-        frequency: 2380,
-        endFrequency: 1100,
-        start: now + 0.015,
-        duration: 0.09,
-        gain: 0.055,
-        type: "sine",
-        destination,
-      });
-      return true;
+      return this.playWeapon("katana", "swing", options);
     }
 
     /** Détonation sèche, pensée comme un teppō à mèche plutôt qu'une arme moderne. */
@@ -1179,6 +1226,7 @@
       });
       this._spatialNodes.clear();
       this._weatherReadyAt.clear();
+      this._guardReadyAt = 0;
       if (this.context && this.context.state !== "closed") {
         await this.context.close();
       }
@@ -1351,6 +1399,7 @@
       destination,
       pan,
       attack = 0.008,
+      resonant = false,
     }) {
       const oscillator = this.context.createOscillator();
       const envelope = this.context.createGain();
@@ -1369,6 +1418,8 @@
         Math.max(EPSILON, gain),
         safeStart + Math.min(attack, duration * 0.35)
       );
+      // L'acier vibre après le choc. Le dernier demi-temps étouffe la note.
+      if (resonant) envelope.gain.exponentialRampToValueAtTime(gain * 0.12, safeStart + duration * 0.5);
       envelope.gain.exponentialRampToValueAtTime(EPSILON, end);
 
       oscillator.connect(envelope);

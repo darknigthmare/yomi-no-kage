@@ -30,8 +30,8 @@ la place laissée au jeu en portrait et en paysage.
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | Props placés | 552 |
-| Plateformes | 246 |
-| Parcours facultatifs en hauteur | 7 vers des fragments, 5 vers des sauvetages |
+| Plateformes | 264 |
+| Parcours facultatifs en hauteur | 14 vers des fragments, 5 vers des sauvetages |
 | Fragments du Yomi | 21, trois par acte |
 | Placements ennemis | 152 |
 | Missions FPS de campagne | 7, une par acte |
@@ -97,15 +97,17 @@ peut alors faire perdre des progrès.
 
 ## Exploration
 
-Dans chaque acte, un chemin en hauteur mène à l’un des trois fragments et rejoint
-la rue. Les sauts se font sans sprint. Le plan en bas de l’écran montre les appuis
+Dans chaque acte, deux chemins en hauteur mènent chacun à un fragment et
+rejoignent la rue. [Voir les sept nouveaux parcours](docs/parcours-hauts.jpg).
+Les sauts se font sans sprint. Le plan en bas de l’écran montre les appuis
 et la prochaine cible. Les chevrons des portes distinguent l’aller du retour.
 La caméra anticipe les changements de direction. Vingt zones combinent six
 plans de parallaxe et les huit zones panoramiques en ont cinq. Branches,
 cordes et câbles défilent au-dessus du chemin. Les herbes et les garde-corps
 restent sous les pieds d’Akio. Les orages des rizières, de Tokyo et du marché
 aux néons s’accompagnent de rafales et de tonnerre retardé. Les gouttes
-rebondissent sur les plateformes. Dans le métro, l’eau tombe du plafond.
+rebondissent sur les plateformes. Les touffes d’herbe plient sous le vent
+en restant fixées au sol. Dans le métro, l’eau tombe du plafond.
 La réduction des mouvements fige les fonds et coupe les particules
 atmosphériques et les éclairs.
 
@@ -243,18 +245,18 @@ Les manifests sources déclarent :
 - 22 boss ;
 - 10 boss massifs ;
 - 6 personnages historiques conservés ;
-- 5 planches 2D par personnage (`idle`, `move`, `attack`, `hurt`, `death`) ;
+- 5 planches 2D de base par personnage (`idle`, `move`, `attack`, `hurt`, `death`) ;
 - 6 frames par planche ;
 - 61 sprites d’équipement au catalogue et 53 entrées dans l’arsenal jouable.
 - 7 identités environnementales ;
 - des bâtiments, murs, tours, foyers, plateformes et objets de premier plan
   indépendants.
 
-Akio possède cinq planches 2D et cinq planches FPS de base, chacune en six
-frames. Ce socle est cohérent pour l’alpha, mais le jeu final demande encore
-des animations dédiées à la course, au saut, à la réception, aux combos, à la
-parade, au changement d’arme, aux interactions et aux grandes familles
-d’armes.
+Akio dispose de 72 poses en 2D et de 60 en FPS. La garde, la parade,
+la riposte, l’esquive et la frappe lourde ont chacune six poses dans les
+deux modes. Le sprint et le saut ont aussi leurs propres planches en 2D.
+[Voir les 72 nouvelles poses](docs/akio-actions.jpg) ou les examiner
+image par image dans l’artbook.
 
 Les assets originaux générés avec OpenAI ImageGen conservent leurs sources et
 leur provenance dans les manifests. Les exports runtime se trouvent dans
@@ -264,7 +266,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/14171c092ef1eef351b204d73748b83ea1246578).
+charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/b951051d2f7c0a2158c1b1ced2339eb7f691b822).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -287,6 +289,12 @@ L’artbook interactif est disponible sur
 `http://127.0.0.1:8765/assets.html`.
 
 ## Commandes
+
+**Riposter en 2D et en FPS.** Appuyer sur `U` dans les 0,18 s qui précèdent
+l’impact. Quand « RIPOSTE » apparaît, appuyer sur `J` dans les 0,72 s.
+La frappe coûte le Ki d’une attaque légère. Elle inflige un point de dégâts
+supplémentaire et 50 % de dégâts de posture en plus. Garder `U` enfoncé
+pour reprendre la garde après la frappe.
 
 - `A` / `D` : déplacement latéral ;
 - `W` / `S` : avancer / reculer en FPS ;

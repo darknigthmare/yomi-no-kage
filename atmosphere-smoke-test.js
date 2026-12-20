@@ -9,10 +9,11 @@ const climates = new Set(route.map(area => area.scenery.weather));
 assert.equal(route.length, 28);
 assert.equal(climates.size, 12);
 
-function sample(weather, layer, cam = 0) {
+function sample(weather, layer, cam = 0, ...args) {
   const marks = [];
   let depth = 0;
   weather[layer]({
+    globalAlpha: 1,
     save() { depth++; },
     restore() { depth--; },
     fillRect(x, y, w, h) {
@@ -21,7 +22,7 @@ function sample(weather, layer, cam = 0) {
       assert.match(this.fillStyle, /^#[a-f0-9]{6}$/i);
       marks.push([x, y, w, h, this.fillStyle, this.globalAlpha]);
     },
-  }, cam);
+  }, cam, ...args);
   assert.equal(depth, 0);
   return marks;
 }
@@ -52,6 +53,30 @@ for (const area of route) {
   if (bolt) storms++;
   assert.equal(sounds.filter(c => c === "thunder").length, Number(bolt));
   if (scene.wet) assert.ok(impact, area.id + " sans rebond sur une plateforme");
+  const outside = !area.scenery.panorama || area.scenery.panorama === "clinic";
+  assert.equal(scene.sway !== 0, outside, area.id + " vent extérieur");
+  const expectedSign = Math.sign(scene.mistShift);
+  const surfaces = new Array(area.width).fill(300);
+  for (const { x, y, w } of area.platforms) {
+    for (let col = x; col < x + w; col++) surfaces[col] = Math.min(surfaces[col], y);
+  }
+  for (let i = 0; i < 260; i++) {
+    const before = scene.mistShift;
+    scene.advance(0.1, () => {});
+    const shift = scene.mistShift - before;
+    assert.ok(shift * expectedSign > 0 && Math.abs(shift) < 3, area.id + " raccord de brume");
+    if (outside) assert.equal(Math.sign(scene.sway), expectedSign, area.id + " sens du vent");
+    else assert.equal(scene.sway, 0);
+    if (i % 5 === 0 && /rain|storm|leak|leaves|ash|dust|snow/.test(weather)) {
+      const cam = Math.round((area.width - 640) * i / 260);
+      for (const [x, y, w, h] of sample(scene, "front", cam)) {
+        if (y >= 300) continue; // Reflets sur la chaussée.
+        for (let col = Math.max(0, x + cam); col < Math.min(area.width, x + cam + w); col++) {
+          assert.ok(y + h - 1 <= surfaces[col], area.id + " dépassement sous abri à " + col);
+        }
+      }
+    }
+  }
   assert.notDeepEqual(front, sample(scene, "front"));
   for (const layer of ["rear", "front"]) {
     const start = sample(scene, layer);
@@ -77,4 +102,49 @@ const eave = KageAtmosphere.create({
 eave.advance(0.67 * (138 / 228) / (0.78 * 1.25), () => {});
 const edgeDrop = sample(eave, "front").find(([, y, w, h]) => y + h === 210 && w === 1 && h === 5);
 assert.ok(edgeDrop && edgeDrop[0] < 9, "trajectoire de la goutte devant le débord de toit");
-console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, impacts au sol et signaux de collecte.");
+const terrace = {
+  width: 640, props: [], platforms: [{ x: 30, w: 100, y: 170 }, { x: 80, w: 140, y: 240 }],
+};
+const roof = x => x >= 30 && x < 130 ? 170 : x >= 130 && x < 220 ? 240 : 300;
+const weatherAt = weather => KageAtmosphere.create({ ...terrace, scenery: { weather } }, 300, 640);
+const rain = weatherAt("rain");
+let overflow = false;
+for (let i = 0; i < 150; i++) {
+  rain.advance(0.02, () => {});
+  for (const [x, y, w, h] of sample(rain, "front")) {
+    for (let col = x; col < x + w; col++) {
+      if (col >= 0 && col < 640) assert.ok(y + h - 1 <= roof(col), "goutte sous le toit à " + col);
+    }
+    if (x === 130 && y > 172 && y < 235 && w === 2) overflow = true;
+  }
+}
+assert.ok(overflow, "ruissellement du toit sur la plateforme inférieure");
+for (const climate of ["ash", "dust", "leaves", "snow"]) {
+  const scene = weatherAt(climate);
+  const deposits = cam => sample(scene, "front", cam).filter(([x, y, , h]) =>
+    h === 2 && y === roof(x + cam) - 1);
+  const marks = deposits(0);
+  for (const [x, y, w] of marks) {
+    for (let col = x; col < x + w; col++) assert.equal(y + 1, roof(col), climate);
+  }
+  assert.deepEqual([...new Set(marks.map(([, y]) => y))].sort(), [169, 239, 299]);
+  scene.advance(5.1, () => {});
+  assert.deepEqual(deposits(0), marks, climate + " amas immobiles");
+  const shifted = deposits(73);
+  for (const [x, y, w] of marks.filter(([x]) => x >= 75)) {
+    assert.ok(shifted.some(([u, v, size]) => u === x - 73 && v === y && size === w), climate + " ancrage caméra");
+  }
+}
+for (const [climate, file] of [["embers", "brasero-fer"], ["data", "vending-terminal"],
+  ["motes", "moss-stone-lantern"], ["spores", "infected-root-cluster"], ["sparks", "damaged-power-relay"]]) {
+  const scene = weatherAt(climate);
+  const sprite = { width: 78, height: 106 };
+  const at = (base, name = file) => sample(scene, "propEffect", name, 292, base, sprite);
+  assert.deepEqual(at(300, "décor-inerte"), []);
+  const marks = at(300);
+  assert.ok(marks.length && marks.every(([x, y]) => Math.abs(x - 292) < 78 && y < 300));
+  assert.deepEqual(at(257), marks.map(([x, y, ...rest]) => [x, y - 43, ...rest]));
+  scene.advance(0.2, () => {});
+  assert.notDeepEqual(at(300), marks);
+}
+console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, vent, 5 émissions locales, dépôts et ruissellements.");

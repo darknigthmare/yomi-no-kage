@@ -34,8 +34,9 @@ class GameHandler(SimpleHTTPRequestHandler):
 INSPECT = """() => {
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
-        if (this.canvas.id === 'game-canvas' && image.src?.includes('/transit-access-gate.png')) {
-            if (args.length === 8 && args[2] < image.naturalWidth * .9)
+        const source = image.kageScenerySource || image;
+        if (this.canvas.id === 'game-canvas' && source.src?.includes('/transit-access-gate.png')) {
+            if (args.length === 8 && args[2] < source.naturalWidth * .9)
                 throw Error('Portique de transit incomplet');
             window.transitDrawn = true;
         }
@@ -44,9 +45,9 @@ INSPECT = """() => {
 }"""
 
 
-# Place the camera via the very same spawn clamp as a normal area change.
-# The transient spawn only exists for the duration of setSideArea() in this
-# disposable page. Pausing freezes the AI without suppressing the Canvas draw.
+# Frame the beginning, middle and end with the usual camera clamp. Restore
+# Akio to an authored spawn while paused so the synthetic camera placement
+# cannot put him inside a guard and hide both silhouettes in the capture.
 POSITION = """([id, section]) => {
     const area = KageLevels.areas[id];
     const canvas = document.querySelector('#game-canvas');
@@ -62,6 +63,11 @@ POSITION = """([id, section]) => {
         if (state.sideAreaId !== id || state.mode !== 'side'
             || state.status !== 'paused' || state.player2d.x !== x)
             throw Error("Échec du placement dans " + id);
+        const entry = ['campaignWest', 'checkpoint', 'campaignEast'][section];
+        const actor = area.spawns[entry];
+        if (!actor || actor.x < cam || actor.x + state.player2d.w > cam + width)
+            throw Error("Apparition hors champ dans " + id + " / " + entry);
+        KageGame.debug.setPlayer2d(actor);
     } finally {
         delete area.spawns[spawn];
     }
@@ -178,7 +184,8 @@ CHECK_JUMPS = """async ([areas, dt]) => {
             && land(x, from.y, to));
     }
     let count = 0;
-    const acts = new Set(), rescues = new Set();
+    const detours = new Map(), rescues = new Set();
+    let fragments = 0;
     for (const id of areas) {
         debug.setSideArea(id);
         debug.clearSide();
@@ -191,7 +198,8 @@ CHECK_JUMPS = """async ([areas, dt]) => {
                 pending.delete(surface);
                 count++;
             }
-            (area.rescueRoute ? rescues : acts).add(area.actId);
+            if (area.rescueRoute) rescues.add(area.actId);
+            else detours.set(area.actId, (detours.get(area.actId) || 0) + 1);
         }
         while (pending.size) {
             const previousSize = pending.size;
@@ -204,9 +212,24 @@ CHECK_JUMPS = """async ([areas, dt]) => {
             if (previousSize === pending.size)
                 throw Error(id + ' sauts non vérifiés : ' + [...pending].map(p => p.id));
         }
+        // The long routes already collected their reward via keyboard input.
+        // For the other fragments, check pickup from the accessible deck.
+        for (const item of area.pickups.filter(p => p.kind === 'fragment')) {
+            const deck = reached.find(p => p.id === item.platformId);
+            if (!deck || Math.abs(item.x - deck.x - deck.w / 2) > .5 || item.y !== deck.y - 20)
+                throw Error('Fragment décalé dans ' + id);
+            if (debug.areaSnapshot().remainingPickupIds.includes(item.id)) {
+                const {w, h} = KageGame.getState().player2d;
+                debug.setPlayer2d({x: item.x - w / 2, y: deck.y - h, vx: 0, vy: 0, grounded: true});
+                if (!landed(debug.step(dt).player2d, deck)
+                    || debug.areaSnapshot().remainingPickupIds.includes(item.id))
+                    throw Error('Fragment inaccessible sur ' + deck.id);
+            }
+            fragments++;
+        }
     }
     KageGame.pause();
-    return [count, acts.size, rescues.size];
+    return [count, [...detours.values()], rescues.size, fragments];
 }"""
 
 
@@ -301,12 +324,13 @@ h2{font:inherit;margin:0;padding:5px}img{width:33.333%;vertical-align:top}</styl
     (directory / "index.html").write_text(gallery + "\n".join(rows) + "</html>", encoding="utf8")
     print(f"{len(rows) * 3} captures Chromium {browser.version} : {directory / 'index.html'}")
     for dt in (0.033, 1 / 60):
-        count, acts, rescues = page.evaluate(CHECK_JUMPS, [areas, dt])
+        count, detours, rescues, fragments = page.evaluate(CHECK_JUMPS, [areas, dt])
         if not selection and rescues != 5:
             raise RuntimeError(f"Accès aux sauvetages vérifiés dans {rescues} actes sur 5")
-        if not selection and acts != 7:
-            raise RuntimeError(f"Détours hauts vérifiés dans {acts} actes sur 7")
-        print(f"{count} plateformes atteintes hors combat, détours avec fragment dans {acts} actes,"
+        if not selection and (len(detours) != 7 or min(detours) < 2 or fragments != 21):
+            raise RuntimeError(f"Détours hauts par acte {detours}, {fragments} fragments sur 21")
+        print(f"{count} plateformes atteintes hors combat, {sum(detours)} détours hauts"
+              f" dans {len(detours)} actes, {fragments} fragments,"
               f" {rescues} sauvetages, pas de {dt * 1000:.2f} ms")
     if failures:
         raise RuntimeError(failures)

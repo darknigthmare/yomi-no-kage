@@ -57,6 +57,7 @@ const totals = areas => ({
   placements2D: areas.flatMap(a => a.enemies).length,
   platforms: areas.flatMap(a => a.platforms).length,
   highRoutes: areas.filter(a => a.upperRoute?.length).length,
+  highRouteJumps: areas.reduce((n, a) => n + (a.upperRoute?.length || 0), 0),
   rescueRoutes: areas.filter(a => a.rescueRoute?.length).length,
   landscapes: areas.filter(a => a.scenery).length,
   props: areas.flatMap(a => a.props).length,
@@ -67,7 +68,7 @@ const acts = Object.values(levels.campaignActs).sort((a, b) => a.order - b.order
   const fps = missions.filter(m => m.actId === act.id);
   const counts = totals(areas);
   if (fps.length !== 1 || counts.fragments !== 3 || counts.zones !== act.areaIds.length
-      || counts.highRoutes < 1 || counts.landscapes !== counts.zones || !fps[0].detour?.id) {
+      || counts.highRoutes < 2 || counts.landscapes !== counts.zones || !fps[0].detour?.id) {
     errors.push("Contenu incomplet " + act.id);
   }
   return {
@@ -82,10 +83,19 @@ const checkFile = file => {
   errors.push("Fichier absent " + file);
   return false;
 };
-const sideSheets = registry.characters.flatMap(c =>
+const baseSideSheets = registry.characters.flatMap(c =>
   registry.fps.animations.map(animation => c.animations[animation])).filter(checkFile).length;
 const playerSheets = registry.characters.filter(c => c.category === "player").flatMap(c =>
   registry.fps.animations.map(animation => c.fpsAnimations[animation])).filter(checkFile).length;
+const actions = registry.characters.find(c => c.id === "akio").actions;
+const playerActions = Object.fromEntries(["side", "fps"].map(view => [view,
+  Object.keys(actions[view]).filter(name => checkFile(actions[view][name].sheet))
+]));
+const sideSheets = baseSideSheets + playerActions.side.length;
+const playerPoses = {
+  side: (registry.fps.animations.length + playerActions.side.length) * registry.fps.framesPerAnimation,
+  fps: (playerSheets + playerActions.fps.length) * registry.fps.framesPerAnimation,
+};
 const equipment = registry.weapons.filter(w => checkFile(w.file)).length;
 const scenery = registry.environments.filter(e => checkFile(e.file)).length;
 const panoramas = JSON.parse(readFileSync(resolve(root, "assets/scenery/manifest.json"), "utf8")).images;
@@ -143,7 +153,7 @@ const report = {
   huntViews: views(hunts),
   duelViews: views(duelists), bossRushViews: views(procession),
   playableViews: views(playable), playableEnemies: [...playable],
-  sideSheets, playerSheets, scenery, equipment,
+  sideSheets, baseSideSheets, playerSheets, playerActions, playerPoses, scenery, equipment,
   panoramas: panoramas.length, caches: missions.filter(m => m.detour).length,
   playableWeapons: arsenal.weapons.filter(w => w.playable).length,
   startingWeapons: arsenal.defaultUnlockedWeapons.length,
@@ -216,7 +226,8 @@ if (process.argv.includes("--json")) {
   console.log(`Chasse aux géants — ${report.hunts.length} arènes réutilisées, ${hunts.size} géants, ${format(report.huntViews)} vues dessinées.`);
   console.log(`Missions et épreuves du refuge — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
-  console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches FPS.`);
+  console.log(`Akio — ${playerPoses.side} poses en 2D et ${playerPoses.fps} en FPS, dont ${playerActions.side.length} et ${playerActions.fps.length} actions spécialisées respectivement.`);
+  console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments (${report.route.highRouteJumps} sauts) et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches FPS.`);
   console.log(`Dōjō — ${report.playableWeapons} entrées jouables, dont ${report.startingWeapons} au départ. Le catalogue graphique recense ${equipment} sprites d’équipement.`);
   console.log(`\nBestiaire entier — ${sheets} planches FPS présentes, ${format(report.rosterViews)} vues non latérales dessinées et ${report.rosterViews.missing} manquantes.`);
   const families = { legacy: "Historiques", regular: "Ordinaires", special: "Spéciaux", miniboss: "Sous-boss", boss: "Boss", giant: "Géants" };

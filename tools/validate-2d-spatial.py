@@ -867,8 +867,8 @@ def validate_backdrop(zone: str, area: dict[str, Any]) -> list[Issue]:
     return []
 
 
-def validate_enemy_door_clearance(zone: str, area: dict[str, Any]) -> list[Issue]:
-    """Keep authored spawns and full patrol bands outside solid door planes."""
+def validate_actor_clearance(zone: str, area: dict[str, Any]) -> list[Issue]:
+    """Keep actors on their floor, outside doors, and patrols off respawn points."""
 
     doors: list[tuple[str, float, float]] = []
     for portal in area.get("portals", []):
@@ -885,9 +885,6 @@ def validate_enemy_door_clearance(zone: str, area: dict[str, Any]) -> list[Issue
             continue
         doors.append((str(portal.get("id") or "<solidDoor>"), left, left + width))
 
-    if not doors:
-        return []
-
     minimum = float(area.get("minX") or 0)
     maximum = float(area.get("maxX") or area.get("width") or minimum)
     platforms = {
@@ -896,16 +893,53 @@ def validate_enemy_door_clearance(zone: str, area: dict[str, Any]) -> list[Issue
         if platform.get("id")
     }
     issues: list[Issue] = []
+    ground = area.get("groundSegments", [])
+    spawns = area.get("spawns", {})
+    # makeSideState() uses a 15 × 27 player collider, independent of the sprite.
+    player_w, player_h = 15, 27
+
+    def check_floor(subject: str, actor: dict[str, Any], width: float, height: float) -> None:
+        x, y = actor.get("x"), actor.get("y")
+        if not finite_number(x) or not finite_number(y):
+            issues.append(Issue(zone, "spawn.invalid", subject, "missing or invalid coordinates"))
+            return
+        feet = y + height
+        platform_id = actor.get("platformId")
+        floors = [platforms.get(platform_id)] if platform_id else ground
+        if not any(f and f["x"] <= x and x + width <= f["x"] + f["w"] and f["y"] == feet for f in floors):
+            issues.append(Issue(zone, "spawn.floor", subject, f"feet at {feet} outside {platform_id or 'ground'}"))
+        for deck in platforms.values():
+            if (x < deck["x"] + deck["w"] and x + width > deck["x"]
+                    and y < deck["y"] + deck["h"] and feet > deck["y"]):
+                issues.append(Issue(zone, "spawn.platform", subject, f"body overlaps {deck['id']}"))
+
+    for name, spawn in spawns.items():
+        check_floor(name, spawn, player_w, player_h)
+        if finite_number(x := spawn.get("x")):
+            for door_id, left, right in doors:
+                if x < right and x + player_w > left:
+                    issues.append(Issue(zone, "spawn.door", name, f"body overlaps {door_id}"))
+
+    checkpoints = []
+    for checkpoint in area.get("checkpoints", []):
+        spawn = spawns.get(checkpoint.get("spawnId"))
+        if not spawn:
+            issues.append(Issue(zone, "checkpoint.missing", checkpoint["id"], "unknown spawn"))
+        elif finite_number(spawn.get("x")) and finite_number(spawn.get("y")):
+            checkpoints.append((checkpoint["id"], spawn))
+
     for enemy in area.get("enemies", []):
-        enemy_x = enemy.get("x")
-        if not finite_number(enemy_x):
-            continue
         massive = (
             enemy.get("presentationClass") == "massive"
             or bool(enemy.get("profileId"))
         )
         width = float(enemy.get("w") or (128 if massive else 16))
-        spawn_left = float(enemy_x)
+        height = float(enemy.get("h") or (82 if massive else 24))
+        subject = str(enemy.get("id") or "<enemy>")
+        check_floor(subject, enemy, width, height)
+        if not finite_number(enemy.get("x")) or not finite_number(enemy.get("y")):
+            continue
+        spawn_left = float(enemy["x"])
         spawn_right = spawn_left + width
 
         patrol = enemy.get("ai", {}).get("patrol", {})
@@ -943,7 +977,11 @@ def validate_enemy_door_clearance(zone: str, area: dict[str, Any]) -> list[Issue
         )
         patrol_left = max(navigation_minimum, patrol_left)
         patrol_right = min(navigation_maximum, patrol_right_x) + width
-        subject = str(enemy.get("id") or "<enemy>")
+        for checkpoint_id, spawn in checkpoints:
+            if (patrol_left < spawn["x"] + player_w and patrol_right > spawn["x"]
+                    and enemy["y"] < spawn["y"] + player_h and enemy["y"] + height > spawn["y"]):
+                issues.append(Issue(zone, "enemy.checkpoint.patrol", subject,
+                                    f"patrol overlaps {checkpoint_id}"))
 
         for door_id, door_left, door_right in doors:
             spawn_overlaps = spawn_left < door_right and spawn_right > door_left
@@ -1007,6 +1045,7 @@ def validate(
         "walls": 0,
         "fallbacks": 0,
         "enemies": 0,
+        "spawns": 0,
         "solid_doors": 0,
     }
     fallback_issues, stats["fallbacks"] = validate_runtime_wall_fallbacks(root)
@@ -1015,8 +1054,9 @@ def validate(
     for zone, area in areas.items():
         issues.extend(validate_backdrop(zone, area))
         issues.extend(validate_wall_coverage(zone, area))
-        issues.extend(validate_enemy_door_clearance(zone, area))
+        issues.extend(validate_actor_clearance(zone, area))
         stats["enemies"] += len(area.get("enemies", []))
+        stats["spawns"] += len(area.get("spawns", {}))
         stats["solid_doors"] += sum(
             portal.get("collision") == "solidDoor"
             for portal in area.get("portals", [])
@@ -1067,7 +1107,7 @@ def print_report(issues: list[Issue], stats: dict[str, int]) -> None:
         f"Analyse: {stats['zones']} zones, {stats['props']} placements, "
         f"{stats['sprites']} sprites uniques, {stats['walls']} modules de mur, "
         f"{stats['fallbacks']} recadrages file://, {stats['enemies']} ennemis, "
-        f"{stats['solid_doors']} portes solides."
+        f"{stats['spawns']} apparitions d'Akio, {stats['solid_doors']} portes solides."
     )
 
     by_zone: dict[str, list[Issue]] = defaultdict(list)

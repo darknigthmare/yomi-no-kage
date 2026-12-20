@@ -16,6 +16,19 @@ async function test() {
     await page.waitForFunction(() => KageGame.debug.assetStatus().roster.ready);
     const result = await page.evaluate(async () => {
       const { debug } = KageGame;
+      const create = KageAtmosphere.create;
+      let climate, weatherPasses = 0, swaying = 0;
+      KageAtmosphere.create = (...args) => {
+        climate = create(...args);
+        for (const layer of ["rear", "front", "propEffect", "lightning"]) {
+          const draw = climate[layer];
+          climate[layer] = (...params) => {
+            weatherPasses++;
+            return draw(...params);
+          };
+        }
+        return climate;
+      };
       await KageGame.start();
       KageGame.pause();
       const frame = () => new Promise(requestAnimationFrame);
@@ -26,11 +39,12 @@ async function test() {
       let layers = {};
       const strips = new Map();
       context.drawImage = function(image, ...args) {
-        const match = image.src?.match(/\/(?:layers|scenery)\/([\w-]+)\.png/);
+        const source = image.kageScenerySource || image;
+        const match = source.src?.match(/\/(?:layers|scenery)\/([\w-]+)\.png/);
         if (match && args.length === 4) {
           const [x, y, w, h] = args;
           check(x <= 0 && w + x >= 640, match[1] + " bord non couvert");
-          check(Math.abs(h - w * image.naturalHeight / image.naturalWidth) < 1, "rapport de forme");
+          check(Math.abs(h - w * source.naturalHeight / source.naturalWidth) < 1, "rapport de forme");
           check(!layers[match[1]], match[1] + " répété");
           layers[match[1]] = { x, y, w, h };
         } else if (image instanceof HTMLCanvasElement && image.width > 640 && args.length === 2) {
@@ -47,7 +61,13 @@ async function test() {
             strips.set(key, image);
           }
           check(strips.get(key) === image, key + " repeint à chaque déplacement");
-          layers[key] = { x, y, w, h };
+          const { a, c, e } = this.getTransform();
+          const shift = at => (c * at + e) / a;
+          const anchor = key === "verge" ? y + h : y;
+          const tip = key === "verge" ? y : y + h;
+          check(Math.abs(shift(anchor)) < 0.001, key + " point d'attache déplacé");
+          check(x + shift(tip) <= 0 && x + w + shift(tip) >= 640, key + " bord sous rafale");
+          layers[key] = { x, y, w, h, wind: shift(tip) };
         }
         return drawImage.call(this, image, ...args);
       };
@@ -96,9 +116,22 @@ async function test() {
           previous = delta;
         }
         check(JSON.stringify(start) === JSON.stringify(await capture(area, 0)), id + " retour caméra");
+        climate.advance(5 + (area.campaignRouteIndex % 4) * 1.15, () => {});
+        const gust = await capture(area, 0);
+        const vegetation = [1, 5, 6].includes(area.environmentIndex);
+        if (vegetation) swaying++;
+        for (const key of ["canopy", "verge"]) {
+          const wind = gust[key].wind;
+          if (vegetation) {
+            check(Math.abs(wind) > 3 && Math.sign(wind) === Math.sign(climate.mistShift), id + " rafale " + key);
+          } else check(!wind, id + " structure rigide déformée");
+        }
+        check(JSON.stringify(gust) === JSON.stringify(await capture(area, 0)), id + " rafale en pause");
         setMotion(true);
+        const passes = weatherPasses;
         const still = await capture(area, 0);
         check(JSON.stringify(still) === JSON.stringify(await capture(area, 1)), id + " mouvement réduit");
+        check(!still.verge.wind && !still.canopy.wind && weatherPasses === passes, id + " météo active en mode réduit");
       }
       setMotion(false);
       strips.clear();
@@ -115,11 +148,11 @@ async function test() {
         if (key === "ArrowLeft") check(playerOffset() > 380, "Le retour manque de visibilité");
         else check(Math.abs(playerOffset() - start) < 1, "Retour au cadrage initial");
       }
-      return route.length;
+      return { zones: route.length, swaying };
     });
-    assert.equal(result, 28);
+    assert.deepEqual(result, { zones: 28, swaying: 10 });
     assert.deepEqual(errors, []);
-    console.log("OK — 28 zones, 5 ou 6 plans, cache, cadrages, proportions, mouvement réduit et demi-tour au clavier.");
+    console.log("OK — 28 zones, 5 ou 6 plans, 10 zones de végétation ancrée sous les rafales, cache, cadrages, mouvement réduit et demi-tour au clavier.");
   } finally {
     await browser.close();
   }

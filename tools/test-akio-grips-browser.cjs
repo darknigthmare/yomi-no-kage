@@ -76,14 +76,18 @@ async function audit() {
   for (const view of ["side", "fps"]) {
     const fps = view === "fps";
     const rect = fps ? FPS_VIEWMODEL_RECT : { x: 272, y: 100, width: 96, height: 80 };
-    for (const animation of ["idle", "move", "attack", "hurt"]) {
+    const actions = ["guard", "parry", "counter", "dodge", "heavy"];
+    if (!fps) actions.push("jump", "sprint");
+    for (const animation of ["idle", "move", "attack", "hurt", ...actions]) {
       const body = (fps ? bitmapAssets.akioFpsBody : bitmapAssets.akioModular)[animation];
+      check(body?.naturalWidth === (fps ? 5760 : 1152) && body.naturalHeight === (fps ? 640 : 160),
+        view + " · planche invalide " + animation);
       for (let frame = 0; frame < 6; frame++) {
         const [u, v] = playerFrameWeaponRig(animation, frame, view).primaryHand;
         const label = [view, animation, frame].join(" ");
         check(opaque(body, [(frame + u) / 6, v]), label + " main dans le vide");
         poses++;
-        state.attackTimer = animation === "attack" ? 1 - (frame + 0.5) / 6 : 0;
+        state.attackTimer = ["attack", "counter", "heavy"].includes(animation) ? 1 - (frame + 0.5) / 6 : 0;
         for (const facing of fps ? [1] : [1, -1]) {
           ctx.setTransform(facing, 0, 0, 1, fps ? 0 : 320, fps ? 0 : 180);
           const hand = { x: rect.x + rect.width * (facing > 0 ? u : 1 - u), y: rect.y + rect.height * v };
@@ -162,8 +166,8 @@ async function run() {
     await page.waitForFunction(() => window.KageGame?.debug.assetStatus().roster.ready);
     const result = await page.evaluate(audit);
     assert.deepEqual(errors, []);
-    assert.equal(result.poses, 48);
-    assert.ok(result.contacts >= 53 * 72 && result.chains >= 6 * 72 && result.shots >= 10 * 18);
+    assert.equal(result.poses, 120);
+    assert.ok(result.contacts >= 53 * 186 && result.chains >= 6 * 186 && result.shots >= 10 * 18);
     console.log(JSON.stringify(result));
   } finally {
     await browser.close();

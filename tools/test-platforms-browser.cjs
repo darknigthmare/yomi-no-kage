@@ -47,14 +47,25 @@ async function checkPlatforms() {
       }
       if (!p.ownerPropId && !area.rescueRoute?.includes(p.id)) {
         const floors = [...area.platforms, ...area.groundSegments];
-        const grounded = floors.some(floor => {
-          const start = Math.max(left, floor.x);
-          const end = Math.min(left + width, floor.x + floor.w);
-          if (floor.y <= p.y || end <= start) return false;
-          const base = row(start, floor.y - 1, end - start);
-          return base.some((_, i) => i % 4 === 0 && solid(base, i));
-        });
-        if (!grounded) issues.push(p.id + " sans appui au sol ou sur le plan inférieur");
+        // Vérifier chaque pilotis séparément. Un seul appui au sol ne
+        // garantit pas le raccord des autres au premier étage inférieur.
+        if (p.accessTo && p.tile === "step") {
+          const ground = area.groundSegments.find(f => f.x <= left && left + width <= f.x + f.w);
+          if (!ground || p.y + p.visualHeight !== ground.y ||
+              !row(left, ground.y - 1, width).some((_, i, base) => i % 4 === 0 && solid(base, i))) {
+            issues.push(p.id + " marche flottante");
+          }
+        } else {
+          const spans = Math.max(1, Math.ceil((p.w - 32) / 96));
+          const posts = p.supportXs || Array.from({ length: spans + 1 },
+            (_, i) => p.x + 16 + Math.round((p.w - 32) * i / spans));
+          for (const x of posts) {
+            const y = Math.min(...floors.filter(f => f.y > p.y && f.x <= x && x < f.x + f.w).map(f => f.y));
+            if (x < p.x || x >= p.x + p.w || !Number.isFinite(y) || !solid(row(x, y - 1, 1), 0)) {
+              issues.push(p.id + " pilotis sans appui à x=" + x);
+            }
+          }
+        }
       }
       count++;
     }
@@ -81,7 +92,7 @@ async function checkPlatforms() {
     await page.goto(process.argv[2] || "http://127.0.0.1:8769/", { timeout: 90000 });
     await page.waitForFunction(() => window.KageGame?.debug.assetStatus().roster.ready);
     const count = await page.evaluate(checkPlatforms);
-    assert.equal(count, 246);
+    assert.equal(count, 264);
     assert.deepEqual(errors, []);
     console.log(count + " plateformes — largeur, proportions et appuis autonomes vérifiés.");
   } finally {

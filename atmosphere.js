@@ -22,25 +22,57 @@
   const fract = x => x - Math.floor(x);
   const wrap = (x, span) => fract(x / span) * span;
   const pulse = x => Math.max(0, 1 - x * x) ** 2;
+  const sources = {
+    embers: /foyer-incendie|burning-crop-pile|brasero-fer/,
+    spores: /infected-root|racines|shrine-tech-altar/,
+    motes: /lantern|lanterne|spring-basin|water-wheel/,
+    sparks: /damaged-power-relay|drone-charging-dock/,
+    data: /vending-terminal|shrine-tech-altar/,
+  };
 
-  // Préparer des impacts dans le monde, en tenant compte des toits et
-  // passerelles réellement accessibles. Aucun tirage dans le RNG du jeu.
-  function drainage(area, ground, leak) {
-    const drops = [];
-    const step = leak ? 183 : 12;
-    for (let i = 0; i * step < area.width; i++) {
-      const x = Math.floor((i + 0.1 + 0.8 * fract(i * 0.75488)) * step);
-      let y = ground;
-      for (const p of area.platforms) {
-        if (p.y < y && x >= p.x && x < p.x + p.w) y = p.y;
+  // Première surface exposée dans chaque colonne du monde. Le même profil
+  // arrête les traits de pluie, porte les dépôts et borne les éclaboussures.
+  function skyline(area, ground) {
+    const top = new Uint16Array(area.width).fill(ground);
+    for (const p of area.platforms) {
+      if (p.visual === false) continue;
+      for (let x = Math.max(0, Math.ceil(p.x)); x < p.x + p.w && x < top.length; x++) {
+        top[x] = Math.min(top[x], p.y);
       }
+    }
+    return top;
+  }
+
+  function contactSites(area, top, step, rain) {
+    const drops = [];
+    function add(x, phase, speed, origin) {
+      const y = top[x];
+      let left = 0, right = 0;
+      while (left < 8 && top[x - left - 1] === y) left++;
+      while (right < 8 && top[x + right + 1] === y) right++;
       // Une rafale ne doit pas faire passer une goutte à travers le bord
       // d'un toit plus haut avant son point d'impact.
-      let maxSlope = leak ? 0 : 0.2;
-      for (const p of area.platforms) {
-        if (p.y < y && p.x > x) maxSlope = Math.min(maxSlope, (p.x - x - 1) / (y - p.y));
+      let maxSlope = rain && origin == null ? 0.2 : 0;
+      if (maxSlope) {
+        for (const p of area.platforms) {
+          if (p.visual !== false && p.y < y && p.x > x) {
+            maxSlope = Math.min(maxSlope, (Math.ceil(p.x) - x - 1) / (y - p.y));
+          }
+        }
       }
-      drops.push({ x, y, maxSlope, phase: fract(i * 0.618), speed: 0.78 + fract(i * 0.399) * 0.48 });
+      drops.push({ x, y, left, right, maxSlope, phase, speed, origin });
+    }
+    for (let i = 0; i * step < area.width; i++) {
+      const x = Math.floor((i + 0.1 + 0.8 * fract(i * 0.75488)) * step);
+      if (x < top.length) add(x, fract(i * 0.618), 0.78 + fract(i * 0.399) * 0.48);
+    }
+    // Au bord inférieur de chaque décrochement, l'eau ruisselle à la
+    // verticale jusqu'à la plateforme suivante ou jusqu'au sol.
+    if (rain) {
+      for (let x = 1; x < top.length - 1; x++) {
+        const origin = Math.min(top[x - 1], top[x + 1]);
+        if (top[x] - origin >= 18) add(x, fract(x * 0.41), 1.5, origin);
+      }
     }
     return drops;
   }
@@ -54,14 +86,19 @@
     const seed = area?.campaignRouteIndex || 0;
     const storm = kind === "storm";
     const exterior = (!area?.scenery?.panorama || area.scenery.panorama === "clinic") && !roomCue;
-    const drops = wet || leak ? drainage(area, ground, leak) : [];
+    const settling = kind === "leaves" || kind === "snow" || kind === "ash" || kind === "dust";
+    const top = wet || leak || settling ? skyline(area, ground) : null;
+    const spacing = leak ? 183 : wet ? 12 : kind === "snow" ? 9 : 23;
+    const sites = top ? contactSites(area, top, spacing, wet) : [];
+    const pools = wet || leak
+      ? area.props.filter(p => /lantern|lanterne|vending|torii|generator|neon|foyer-incendie/.test(p.file))
+      : [];
     const period = 16 + (seed % 5) * 2.3;
     const strike = 5 + (seed % 4) * 1.15;
     const echo = strike + 0.85 + (seed % 3) * 0.32;
-    const breeze = exterior && !wet ? 1 : 0;
-    const pools = wet ? area.props.filter(p => /lantern|lanterne|vending|torii|generator|neon/.test(p.file)) : [];
+    const direction = wet || seed % 3 === 1 ? -1 : 1;
     const signals = [];
-    let time = 0, cycle = 0, gust = 0, intensity = 0, wind = 0;
+    let time = 0, cycle = 0, gust = 0, intensity = 0, wind = 0, sway = 0;
     let nextCue = wet ? 0.3 : 1.4 + (seed % 5) * 0.27;
     let beat = 0;
 
@@ -69,10 +106,14 @@
       const previous = cycle;
       time += dt;
       cycle = time % period;
-      gust = pulse((cycle - strike) / 3.8);
+      gust = exterior ? pulse((cycle - strike) / 3.8) : 0;
       intensity = 0.46 + 0.22 * Math.sin(time * 0.87 + seed) + 0.32 * gust;
-      // Déplacement continu même au raccord de la période.
-      wind = 7 * time + 8 * Math.sin(time * 0.63) + 57 * pulse((cycle - strike - 1.7) / 3.8);
+      // Intégrale de la rafale. Les feuilles ne rebroussent pas chemin
+      // lorsque le vent retombe, même au changement de période.
+      const u = Math.max(-1, Math.min(1, (cycle - strike) / 3.8));
+      const travel = (time - cycle) / period * 16 / 15 + u - 2 * u ** 3 / 3 + u ** 5 / 5 + 8 / 15;
+      wind = exterior ? direction * (7 * time + 5 * Math.sin(time) + 110 * travel) : 0;
+      sway = exterior ? direction * (0.16 + 0.1 * Math.cos(time) + 0.72 * gust) : 0;
       if (storm && previous < echo && cycle >= echo) play("thunder", 0.78);
       if (exterior && previous < strike - 2 && cycle >= strike - 2) {
         play("gust", wet ? 0.45 : 0.65);
@@ -84,6 +125,13 @@
         nextCue = time + (wet ? 1.8 : 4.8 + 4.6 * fract(++beat * 0.618 + seed * 0.31));
       }
       while (signals.length && time - signals[0].start > 0.9) signals.shift();
+    }
+
+    // Vérifier toute la largeur du motif, même le bout d'une feuille
+    // tournée sur elle-même qui dépasse de deux pixels à gauche.
+    function aboveSurface(x, last, bottom) {
+      for (let col = x; col <= last; col++) if (bottom > top[col]) return false;
+      return true;
     }
 
     // Décalage de caméra propre à chaque profondeur. Les rafales couchent
@@ -98,10 +146,14 @@
       for (let i = offset; i < offset + count; i++) {
         const z = (near ? 1.02 : 0.46) + fract(i * 0.4521) * 0.37;
         const wave = Math.sin(i + time * (0.75 + z));
-        const dx = rain ? -52 * time - wind : breeze * wind * 1.8 + wave * 6;
+        const dx = rain ? -35 * time + wind : wind * 1.6 + wave * 6;
         const x = Math.floor(wrap(211 * i - cam * z + (kind === "data" ? 0 : dx * z), width + 24)) - 12;
         const f = fract(i * 0.4409 + velocity * z * time / (ground + 24));
         const y = Math.floor((lift ? 1 - f : f) * (ground + 24) - 12);
+        if (near && top) {
+          const end = y + (rain ? (gust > 0.2 ? 15 : 10) : 3);
+          if (!aboveSurface(x + cam - 2, x + cam + (rain ? 0 : 3), end)) continue;
+        }
         const fade = Math.min(1, f * 13, (1 - f) * 13);
         const size = near ? 2 : 1;
         ctx.globalAlpha = fade * (near ? 0.72 : 0.5) * (0.73 + wave * 0.24);
@@ -179,44 +231,100 @@
       ctx.restore();
     }
 
+    // Dans le même repère et le même ordre de profondeur que le sprite.
+    function propEffect(ctx, file, cx, base, sprite) {
+      if (!sources[kind]?.test(file)) return;
+      const x = Math.round(cx);
+      const { width: w, height: h } = sprite;
+      const alpha = ctx.globalAlpha;
+      ctx.save();
+      const spark = kind === "sparks";
+      const data = kind === "data";
+      for (let i = 0; i < 9; i++) {
+        const t = fract(i * 0.618 + time * (spark ? 1.7 : data ? 0.64 : 0.39) + x * 0.03);
+        const lateral = (fract(i * 0.423 + x * 0.13) - 0.5) * Math.min(87, w) * 0.78;
+        const dx = spark ? lateral * t : lateral + (data ? 0 : t * (sway * 29 + Math.sin(i + t * 7) * 8));
+        const y = data ? -h * (0.9 - t * 0.8)
+          : spark ? -h * 0.67 * (1 - t) - 90 * t * (1 - t)
+            : -h * 0.54 - (27 + i * 5) * t;
+        const px = x + Math.round(dx), py = base + Math.round(y);
+        ctx.globalAlpha = alpha * 3.6 * t * (1 - t);
+        ctx.fillStyle = light;
+        ctx.fillRect(px, py, 2, spark ? 1 : 2);
+        ctx.fillStyle = tint;
+        ctx.globalAlpha *= 0.36;
+        if (data) ctx.fillRect(px, py - 7, 1, 7);
+        else ctx.fillRect(px - 1, py - 1, 4, 4);
+      }
+      ctx.restore();
+    }
+
+    // Petits amas accrochés à la surface, hors de portée des toits.
+    // Le vent en soulève quelques fragments avant de les redéposer.
+    function deposits(ctx, cam) {
+      const snow = kind === "snow";
+      for (const site of sites) {
+        const x = site.x - cam;
+        if (x < -32 || x > width + 32) continue;
+        const { y, speed, phase, left, right } = site;
+        const size = 1 + Math.round((snow ? 4 : 2) * phase);
+        const start = Math.min(left, size), end = Math.min(right, size);
+        ctx.fillStyle = tint;
+        ctx.globalAlpha = snow ? 0.62 : 0.44;
+        ctx.fillRect(x - start, y - 1, 1 + start + end, 2);
+        ctx.fillStyle = light;
+        ctx.fillRect(x - start, y - 1 - Number(snow), start + 1, 1);
+        const t = fract(time * speed * 0.72 + phase);
+        const shift = Math.round(sway * t * 24);
+        const height = Math.round((snow ? 28 : 44) * gust * t * (1 - t));
+        if (height && top[site.x + shift] === y && aboveSurface(site.x + shift, site.x + shift + 2, y)) {
+          ctx.globalAlpha = 0.74 * (1 - t);
+          ctx.fillRect(x + shift, y - height, snow ? 2 : 3, 1);
+        }
+      }
+    }
+
     function splashes(ctx, cam) {
-      // Reflets fragmentés sur le bord supérieur de la route, sous la
-      // source lumineuse. Ils restent ancrés lors des demi-tours.
-      for (const prop of pools) {
-        const center = Math.round(prop.x + prop.width * 0.5 - cam);
+      // Le tablier se dessine après les décors lointains. Son reflet doit
+      // rester visible même si la source est au fond de la rue.
+      for (const { file, x, width: w, bottomY = ground } of pools) {
+        const center = Math.round(x + w * 0.5) - cam;
         if (center < -45 || center > width + 45) continue;
-        ctx.fillStyle = prop.file.includes("torii") ? "#ec73bd"
-          : prop.file.includes("vending") ? "#75e9ff" : "#ffd498";
-        for (let n = 0; n < 8; n++) {
-          const flicker = Math.sin(n + time * 5 + prop.x);
-          const x = center + Math.floor(n * 8 - 30 + 2 * flicker);
-          ctx.globalAlpha = 0.25 + 0.18 * flicker;
-          ctx.fillRect(x, ground + (n % 3), 5 + (n % 4), 1);
+        ctx.fillStyle = file.includes("torii") ? "#ec73bd"
+          : file.includes("vending") ? "#75e9ff" : "#ffd498";
+        for (let n = 0; n < 11; n++) {
+          const wave = Math.sin(n * 2 + time * 4 + x);
+          const radius = Math.round(Math.min(w, 84) * (0.32 - n * 0.018));
+          ctx.globalAlpha = (0.29 + 0.13 * wave) * (1 - n / 12);
+          ctx.fillRect(center - radius + Math.round(4 * wave), bottomY + n, radius * 2, 1);
         }
       }
       // Le point d'impact devient le centre du cercle à la surface de l'eau.
-      for (const drop of drops) {
+      for (const drop of sites) {
         const x = drop.x - cam;
-        if (x < -38 || x > width + 16) continue;
+        if (x < -ground * drop.maxSlope - 8 || x > width + 8) continue;
         const { y, speed, phase } = drop;
-        const t = fract(time * speed * (leak ? 0.48 : 1.25) + phase);
+        const drip = leak || drop.origin != null;
+        const t = fract(time * speed * (drip ? 0.48 : 1.25) + phase);
         ctx.fillStyle = light;
         ctx.globalAlpha = leak ? 0.62 : 0.18 + intensity * 0.42;
         if (t < 0.67) {
           const progress = t / 0.67;
-          const h = Math.round((y - (leak ? 26 : 72)) * (1 - (leak ? progress ** 2 : progress)));
+          const origin = drop.origin ?? (leak ? 26 : 72);
+          const h = Math.round((y - origin) * (1 - (drip ? progress ** 2 : progress)));
           const u = x + Math.round(h * Math.min(drop.maxSlope, 0.12 + gust * 0.08));
-          const len = leak ? 1 + Math.round(progress * 6) : 5;
+          const len = drip ? 1 + Math.round(progress * 6) : 5;
           ctx.fillRect(u, y - h - len, 1, len);
-          if (leak) ctx.fillRect(u - 1, y - h - 2, 2, 2);
+          if (drip) ctx.fillRect(u - Number(drop.left > 0), y - h - 2, 2, 2);
         } else {
           const age = (t - 0.67) / 0.33;
           const radius = 1 + Math.round(age * 7);
           const height = Math.round(14 * age * (1 - age));
           ctx.globalAlpha *= (1 - age);
-          ctx.fillRect(x - radius, y - height, 1, 1);
-          ctx.fillRect(x + radius, y - height, 1, 1);
-          ctx.fillRect(x - radius, y, radius * 2, 1);
+          const left = Math.min(radius, drop.left), right = Math.min(radius, drop.right);
+          ctx.fillRect(x - left, y - height, 1, 1);
+          ctx.fillRect(x + right, y - height, 1, 1);
+          ctx.fillRect(x - left, y, left + right + 1, 1);
         }
       }
     }
@@ -243,14 +351,16 @@
         const t = (time - event.start) / (contact ? 0.32 : 0.86);
         if (t >= 1) continue;
         if (contact) {
-          const color = wet ? light : "#d5bba0";
-          if (wet || kind === "landing") ripple(ctx, x, y, t, 5 + power * 19, color);
+          const exposed = !leak && top?.[event.x] === y;
+          const splash = wet && exposed;
+          const color = exposed ? light : "#d5bba0";
+          if (splash || kind === "landing") ripple(ctx, x, y, t, 5 + power * 19, color);
           ctx.fillStyle = color;
-          ctx.globalAlpha = (wet ? 0.78 : 0.47) * (1 - t);
+          ctx.globalAlpha = (exposed ? 0.78 : 0.47) * (1 - t);
           for (let i = 0; i < power * 8; i++) {
-            const u = Math.round((i % 2 ? 1 : -1) * (2 + (5 + i * 2) * t));
-            const h = Math.round((wet ? t * (1 - t) * 4 : t) * (4 + (i * 3) % 8) * power);
-            ctx.fillRect(x + u, y - h - 1, wet ? 1 : 3, 1 + Number(wet));
+            const u = Math.round((i % 2 ? 1 : -1) * (2 + (5 + i * 2) * t) + (exposed ? t * t * sway * 13 : 0));
+            const h = Math.round((exposed ? t * (1 - t) * 4 : t) * (4 + (i * 3) % 8) * power);
+            ctx.fillRect(x + u, y - h - 1, splash ? 1 : 3, 1 + Number(splash));
           }
         } else {
           const color = kind === "fragment" ? "#ffd78b" : "#91ffdc";
@@ -269,13 +379,18 @@
 
     function front(ctx, cam) {
       ctx.save();
-      if (drops.length) splashes(ctx, cam);
+      if (settling) deposits(ctx, cam);
+      if (wet || leak) splashes(ctx, cam);
       if (!leak) drift(ctx, cam, true);
       effects(ctx, cam);
       ctx.restore();
     }
 
-    return { advance, lightning, rear, front, signal, wet };
+    return {
+      advance, lightning, rear, front, signal, propEffect, wet,
+      get sway() { return sway; },
+      get mistShift() { return exterior ? wind * 0.65 : time * 1.8; },
+    };
   }
 
   host.KageAtmosphere = { create };

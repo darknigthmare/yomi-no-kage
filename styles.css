@@ -1377,6 +1377,12 @@ body.leftHanded .touch-controls { flex-direction: row-reverse; }
 .movement .down { grid-area: down; }
 .fps-mode .movement .jump, body:not(.fps-mode) .movement .forward { display: none; }
 .actions .attack { grid-area: attack; border-color: rgba(255, 106, 94, 0.85); background: rgba(141, 27, 34, 0.84); font-size: 0.68rem; }
+.actions .attack.counter-ready, .hud-weapon.counter-ready {
+  border-color: #ffde8b;
+  box-shadow: inset 0 0 10px #d9922a75, 0 0 8px #f4ba4e6b;
+}
+.actions .attack.counter-ready { color: #28170b; background: #ffda84; font-size: .55rem; }
+.hud-weapon.counter-ready small { color: #ffde8b; }
 .actions .heavy { grid-area: heavy; border-color: rgba(255, 172, 92, 0.82); background: rgba(112, 54, 25, 0.88); }
 .actions .guard { grid-area: guard; border-color: rgba(112, 214, 196, 0.82); background: rgba(24, 77, 76, 0.88); }
 .actions .dodge { grid-area: dodge; border-color: rgba(174, 161, 255, 0.82); background: rgba(53, 42, 100, 0.88); }

@@ -59,6 +59,7 @@
   function glyph(id) {
     if (device === "touch" && id === "e") return "E";
     if (device === "touch" && id === "v") return "VUE";
+    if (device === "touch" && id === "j") return "COUP";
     if (device === "pad") {
       if (["a", "d", "w", "s"].includes(id)) return "L" + ({ a: "←", d: "→", w: "↑", s: "↓" })[id];
       return buttons[bindings.pad[id]];
@@ -421,7 +422,7 @@
       return Object.hasOwn(defaults.keyboard, value) ? null : value;
     },
     prompt(text) {
-      return String(text || "").replace(/(^| )(E(?= |$)|V(?= (?:pour|POUR)\b))/g,
+      return String(text || "").replace(/(^| )(E(?= |$)|J(?= · RIPOSTE)|V(?= (?:pour|POUR)\b))/g,
         (_, space, id) => space + glyph(id.toLowerCase()));
     },
     hint(mode, nearby) {

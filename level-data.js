@@ -982,7 +982,7 @@
           { id: "main-regular-01", roster: "regular", x: 296, y: 276, facing: -1 },
           { id: "main-regular-02", roster: "regular", x: 430, y: 276, facing: -1 },
           { id: "main-special-01", roster: "special", x: 735, y: 276, facing: -1 },
-          { id: "main-regular-03", roster: "regular", x: 1260, y: 276, facing: -1 },
+          { id: "main-regular-03", roster: "regular", x: 1350, y: 276, facing: -1 },
           { id: "main-regular-04", roster: "regular", x: 1680, y: 276, facing: -1 },
           {
             id: "main-special-02",
@@ -1024,7 +1024,7 @@
         },
         spawns: {
           mainStreetReturn: { x: 150, y: PLAYER_GROUND_Y, facing: 1 },
-          marketReturn: { x: 2290, y: PLAYER_GROUND_Y, facing: -1 },
+          marketReturn: { x: 2320, y: PLAYER_GROUND_Y, facing: -1 },
           sickHouseReturn: { x: 1120, y: PLAYER_GROUND_Y, facing: 1 },
         },
         groundSegments: [
@@ -1275,7 +1275,7 @@
           mainStreetReturn: { x: 150, y: PLAYER_GROUND_Y, facing: 1 },
           backStreetReturn: { x: 720, y: PLAYER_GROUND_Y, facing: 1 },
           shrineReturn: { x: 820, y: PLAYER_GROUND_Y, facing: 1 },
-          castleReturn: { x: 2330, y: PLAYER_GROUND_Y, facing: -1 },
+          castleReturn: { x: 2310, y: PLAYER_GROUND_Y, facing: -1 },
           bossCheckpoint: { x: 1080, y: PLAYER_GROUND_Y, facing: 1 },
         },
         groundSegments: [
@@ -1512,8 +1512,9 @@
         spawns: {
           villageReturn: { x: 970, y: PLAYER_GROUND_Y, facing: 1 },
           legacyFpsReturn: { x: 1045, y: PLAYER_GROUND_Y, facing: 1 },
-          residenceReturn: { x: 1710, y: PLAYER_GROUND_Y, facing: -1 },
-          donjonFpsApproach: { x: 2138, y: PLAYER_GROUND_Y, facing: 1 },
+          residenceReturn: { x: 1702, y: PLAYER_GROUND_Y, facing: -1 },
+          donjonFpsApproach: { x: 2104, y: PLAYER_GROUND_Y, facing: 1 },
+          checkpoint: { x: 1702, y: PLAYER_GROUND_Y, facing: 1 },
         },
         groundSegments: [
           {
@@ -1747,10 +1748,10 @@
           {
             id: "court-guard-03",
             roster: "special",
-            x: 1650,
+            x: 1582,
             y: 276,
             facing: -1,
-            ai: { patrol: { minX: 1582, maxX: 1698 } },
+            ai: { patrol: { minX: 1530, maxX: 1648 } },
           },
           { id: "court-guard-04", roster: "special", x: 1870, y: 276, facing: -1 },
           {
@@ -1809,8 +1810,9 @@
           storeys: 2,
         },
         spawns: {
-          lowerCourtReturn: { x: 120, y: PLAYER_GROUND_Y, facing: 1 },
+          lowerCourtReturn: { x: 140, y: PLAYER_GROUND_Y, facing: 1 },
           donjonReturn: { x: 2200, y: PLAYER_GROUND_Y, facing: -1 },
+          campaignEast: { x: 2180, y: PLAYER_GROUND_Y, facing: -1 },
           archiveReturn: { x: 1480, y: PLAYER_GROUND_Y, facing: 1 },
         },
         groundSegments: [
@@ -1981,7 +1983,7 @@
         enemies: [
           { id: "residence-guard-01", roster: "special", x: 360, y: 276, facing: -1 },
           { id: "residence-guard-02", roster: "special", x: 880, y: 206, facing: -1, platformId: "residence-upper-floor-west" },
-          { id: "residence-guard-03", roster: "miniboss", x: 1230, y: 276, facing: -1 },
+          { id: "residence-guard-03", roster: "miniboss", x: 1320, y: 276, facing: -1 },
           { id: "residence-guard-04", roster: "special", x: 1430, y: 206, facing: -1, platformId: "residence-upper-floor-east" },
           { id: "residence-guard-05", roster: "special", x: 1980, y: 276, facing: -1 },
         ],
@@ -2032,10 +2034,11 @@
           storeys: 3,
         },
         spawns: {
-          residenceReturn: { x: 140, y: PLAYER_GROUND_Y, facing: 1 },
+          residenceReturn: { x: 154, y: PLAYER_GROUND_Y, facing: 1 },
+          campaignWest: { x: 154, y: PLAYER_GROUND_Y, facing: 1 },
           fpsReturn: { x: 1045, y: PLAYER_GROUND_Y, facing: 1 },
-          lowerCourtReturn: { x: 2138, y: PLAYER_GROUND_Y, facing: -1 },
-          finalCheckpoint: { x: 1860, y: PLAYER_GROUND_Y, facing: 1 },
+          lowerCourtReturn: { x: 2124, y: PLAYER_GROUND_Y, facing: -1 },
+          finalCheckpoint: { x: 1760, y: PLAYER_GROUND_Y, facing: 1 },
         },
         groundSegments: [
           {
@@ -2217,7 +2220,7 @@
         checkpoints: [
           {
             id: "donjon-final-checkpoint",
-            x: 1860,
+            x: 1760,
             spawnId: "finalCheckpoint",
             persistent: true,
           },
@@ -2348,6 +2351,7 @@
         "fields-burning-granary-surface-01": 218,
         "cyber-catwalk": 1560,
         "castle-armory-surface-03": 1198,
+        "castle-yomi-rift-surface-01": 492,
         "city-castle-approach-surface-01": 194,
       })[platform.id] ?? (right ? platform.x + platform.w - 26 : platform.x + 8);
       const y = platform.y <= 216 ? 257 : Math.floor((300 + platform.y) / 2);
@@ -2399,6 +2403,13 @@
       span("forest-cedar-gallery", 1344, 190, 166, "ledge", "wood", 24),
       "forest-shelter-roof",
     ],
+    // Du tronc au toit de la charbonnière par les racines de la grotte.
+    "forest-root-sanctuary": [
+      "forest-root-sanctuary-surface-02",
+      span("forest-cave-stump", 1298, 222, 90, "short", "wood", 22),
+      span("forest-cave-crown", 1422, 184, 100, "beam", "root", 26),
+      "forest-root-sanctuary-surface-03",
+    ],
     // Le petit torii sert de relais entre les deux passerelles.
     "shigure-bamboo-grove": [
       "bamboo-cut-stack",
@@ -2406,6 +2417,13 @@
       span("bamboo-shrine-lintel", 1206, 194, 112, "beam", "wood", 14),
       span("bamboo-prayer-gallery", 1354, 166, 120, "ledge", "bamboo"),
       "bamboo-shrine-roof",
+    ],
+    // À rebours, enjamber le bassin depuis les racines à l'est.
+    "bamboo-moon-clearing": [
+      "bamboo-moon-clearing-surface-05",
+      span("bamboo-moon-gallery", 1432, 224, 94, "ledge", "bamboo"),
+      span("bamboo-moon-lintel", 1308, 188, 94, "beam", "wood", 14),
+      "bamboo-moon-clearing-surface-04",
     ],
     // Franchir le feu des récoltes par les séchoirs, puis le toit du grenier.
     "tsuru-rice-fields": [
@@ -2415,12 +2433,38 @@
       span("fields-loft", 2744, 170, 84, "roof", "thatch", 22),
       "fields-granary-roof",
     ],
+    // Les deux pilotis encadrent la meule en feu. Un saut en descente
+    // mène de la dernière grange au grenier, par-dessus la digue noyée.
+    "fields-drowned-paddies": [
+      "fields-drowned-paddies-surface-04",
+      { ...span("fields-fire-gallery", 2018, 224, 166, "ledge", "wood", 16),
+        supportXs: [2034, 2172] },
+      span("fields-sluice-ledge", 2222, 194, 94, "scaffold", "stone", 20),
+      span("fields-dike-loft", 2350, 160, 146, "roof", "thatch", 23),
+      "fields-drowned-paddies-surface-05",
+    ],
     // La charrette et le puits mènent sous les avant-toits de la ruelle.
     "kurokawa-back-street": [
       "back-cart",
       span("back-well-gallery", 548, 232, 112, "short", "wood", 24),
       span("back-tile-gallery", 694, 196, 98, "roof", "roofTile", 24),
       "back-minka-roof",
+    ],
+    // L'auvent enjambe la chapelle, le premier appui entre les deux seuils.
+    "kurokawa-market-east": [
+      "market-cart-shortcut",
+      span("market-stall", 494, 234, 84, "short", "wood", 21),
+      "market-house-secret",
+      { ...span("market-shrine-awning", 790, 190, 112, "thatch", "thatch", 22),
+        supportXs: [798, 888] },
+      span("market-lookout", 938, 154, 110, "roof", "roofTile", 24),
+    ],
+    // La galerie de la caserne redescend avant la porte de la résidence.
+    "castle-lower-court": [
+      "court-stone-gallery",
+      { ...span("court-barracks-beam", 1418, 226, 92, "beam", "cedar", 14),
+        supportXs: [1424, 1504] },
+      span("court-barracks-gallery", 1544, 190, 78, "short", "cedar"),
     ],
     // Franchir le pont par les combles sans condamner l'étage des gardes.
     "castle-residence": [
@@ -2439,6 +2483,14 @@
       span("modern-worksite-canopy", 1554, 126, 118, "roof", "metal", 22),
       "modern-scaffold-mid",
     ],
+    // Les passerelles de service ramènent sur le toit du poste de garde.
+    "modern-quarantine-hospital": [
+      "modern-quarantine-hospital-surface-02",
+      span("hospital-generator-deck", 604, 224, 86, "beam", "metal", 20),
+      span("hospital-service-deck", 728, 188, 128, "scaffold", "metal", 22),
+      span("hospital-isolation-canopy", 892, 152, 188, "roof", "metal", 22),
+      "modern-quarantine-hospital-surface-04",
+    ],
     // À contre-sens, remonter depuis le relais par le maglev et le fanal.
     "neo-edo-cyber-rift": [
       "cyber-relay-step",
@@ -2446,6 +2498,15 @@
       span("cyber-cooling-fin", 2570, 192, 76, "scaffold", "techMetal"),
       span("cyber-lantern-crown", 2428, 156, 112, "roof", "techMetal", 22),
       "cyber-shrine-roof",
+    ],
+    // Des caisses au tuyau de refroidissement par le dessus du portique.
+    "cyber-neon-market": [
+      "cyber-neon-market-surface-01",
+      span("cyber-market-step", 552, 222, 78, "short", "techMetal"),
+      "cyber-neon-market-surface-02",
+      span("cyber-market-skyway", 910, 180, 96, "beam", "techMetal", 22),
+      span("cyber-market-crown", 1042, 146, 86, "scaffold", "techMetal", 22),
+      "cyber-neon-market-surface-03",
     ],
   };
 
@@ -2892,7 +2953,7 @@
         { id: "fields-enemy-03", rosterId: "s19-wana-trapper", x: 1190, y: 276, facing: -1 },
         { id: "fields-enemy-04", rosterId: "r19-kago-bearer", x: 1600, y: 276, facing: -1 },
         { id: "fields-enemy-05", rosterId: "s13-kegare-sumotori", x: 2100, y: 276, facing: -1 },
-        { id: "fields-enemy-06", rosterId: "mb-17-sumotori-namazu", roster: "miniboss", x: 2580, y: 276, facing: -1 },
+        { id: "fields-enemy-06", rosterId: "mb-17-sumotori-namazu", roster: "miniboss", x: 2680, y: 276, facing: -1 },
         { id: "fields-enemy-07", rosterId: "r05-kome-porter", x: 3090, y: 276, facing: -1 },
       ],
     }),
@@ -2950,7 +3011,7 @@
         { id: "modern-enemy-01", rosterId: "new-modern-commuter", x: 460, y: 276, facing: -1 },
         { id: "modern-enemy-02", rosterId: "new-modern-riot-host", roster: "special", x: 820, y: 276, facing: -1 },
         { id: "modern-enemy-03", rosterId: "new-modern-response-officer", roster: "special", x: 1210, y: 276, facing: -1 },
-        { id: "modern-enemy-04", rosterId: "new-modern-commuter", x: 1620, y: 276, facing: -1 },
+        { id: "modern-enemy-04", rosterId: "new-modern-commuter", x: 1774, y: 276, facing: -1 },
         { id: "modern-enemy-05", rosterId: "new-modern-riot-host", roster: "special", x: 2060, y: 276, facing: -1 },
         { id: "modern-enemy-06", rosterId: "new-modern-response-officer", roster: "special", x: 2520, y: 276, facing: -1 },
         { id: "modern-enemy-07", rosterId: "new-modern-commuter", x: 3000, y: 276, facing: -1 },
@@ -3014,7 +3075,7 @@
         { id: "cyber-enemy-01", rosterId: "new-cyber-neon-shinobi", x: 430, y: 276, facing: -1 },
         { id: "cyber-enemy-02", rosterId: "new-cyber-drone-corpse", roster: "special", x: 820, y: 276, facing: -1 },
         { id: "cyber-enemy-03", rosterId: "new-cyber-oni-frame", roster: "special", x: 1260, y: 276, facing: -1 },
-        { id: "cyber-enemy-04", rosterId: "new-cyber-neon-shinobi", x: 1730, y: 276, facing: -1 },
+        { id: "cyber-enemy-04", rosterId: "new-cyber-neon-shinobi", x: 1860, y: 276, facing: -1 },
         { id: "cyber-enemy-05", rosterId: "new-cyber-drone-corpse", roster: "special", x: 2200, y: 276, facing: -1 },
         { id: "cyber-enemy-06", rosterId: "new-cyber-oni-frame", roster: "special", x: 2700, y: 276, facing: -1 },
         { id: "cyber-enemy-07", rosterId: "new-cyber-neon-shinobi", x: 3200, y: 276, facing: -1 },
@@ -3386,13 +3447,21 @@
     const left = 420;
     const right = definition.boss ? definition.width - 1050 : definition.width - 430;
     const step = count > 1 ? (right - left) / (count - 1) : 0;
+    // Un groupe impair postait son garde central sur le foyer de reprise.
+    // Laisser la place à Akio et au rayon de patrouille de ce garde.
+    const checkpoint = Math.round(definition.width * 0.5);
+    function guardX(index) {
+      const x = Math.round(left + index * step);
+      if (Math.abs(x - checkpoint) < 120) return checkpoint + (x < checkpoint ? -120 : 120);
+      return definition.enemyX?.[index] ?? x;
+    }
     const enemies = definition.enemyIds.map((rosterId, index) => ({
       id: `${definition.id}-enemy-${String(index + 1).padStart(2, "0")}`,
       rosterId,
       roster: /^mb-/.test(rosterId)
         ? "miniboss"
         : (/^(s|new-.*(?:host|officer|corpse|frame))/.test(rosterId) ? "special" : "regular"),
-      x: Math.round(left + index * step),
+      x: guardX(index),
       y: 276,
       facing: index % 2 ? 1 : -1,
     }));
@@ -3461,6 +3530,7 @@
     },
     {
       id: "fields-drowned-paddies",
+      enemyX: { 3: 2250 }, // Le sumotori attend au-delà de la meule en feu.
       kit: "fields",
       label: "Rizières noyées",
       width: 3100,
@@ -6506,30 +6576,30 @@
   const fragments = [
     ["kai-forest-pass", "forest-cedar-gallery", "La troisième veille", "Nous étions neuf au départ d’Edo. Ce matin, j’ai trouvé dix bols autour du feu."],
     ["forest-abandoned-camp", "forest-abandoned-camp-surface-03", "Le charbonnier", "Les cendres de mon four sont froides. Pourtant, le bois que j’en retire a de la fièvre."],
-    ["forest-root-sanctuary", "forest-root-sanctuary-surface-03", "Le dixième bol", "Une racine passait par la fente du plancher. Elle avait pris la forme de deux mains jointes."],
+    ["forest-root-sanctuary", "forest-cave-crown", "Le dixième bol", "Une racine passait par la fente du plancher. Elle avait pris la forme de deux mains jointes."],
 
     ["shigure-bamboo-grove", "bamboo-prayer-gallery", "La règle du guetteur", "Sur le sentier, frappe deux coups. Si une troisième note répond, garde le silence."],
     ["bamboo-hollow-path", "bamboo-hollow-path-surface-05", "La flûte fendue", "J’ai bouché la tige avec de la cire. J’entends encore quelqu’un y reprendre son souffle."],
-    ["bamboo-moon-clearing", "bamboo-moon-clearing-surface-04", "Le mot de passe", "Deux coups brefs. Puis la voix de ma sœur appelle depuis le puits. Elle est à Edo depuis trois ans."],
+    ["bamboo-moon-clearing", "bamboo-moon-lintel", "Le mot de passe", "Deux coups brefs. Puis la voix de ma sœur appelle depuis le puits. Elle est à Edo depuis trois ans."],
 
     ["tsuru-rice-fields", "fields-loft", "Le registre des eaux", "À l’aube, la vanne du haut s’est ouverte seule. Le courant charriait des bouts de papier de prière."],
-    ["fields-drowned-paddies", "fields-drowned-paddies-surface-05", "Les épouvantails", "Nous avons lié des clochettes à leurs manches. Aucun vent cette nuit. Nous n’avons pas dormi."],
+    ["fields-drowned-paddies", "fields-dike-loft", "Les épouvantails", "Nous avons lié des clochettes à leurs manches. Aucun vent cette nuit. Nous n’avons pas dormi."],
     ["fields-mill-road", "fields-mill-road-surface-03", "La part du seigneur", "Six sacs pour le château, un pour le moulin. Enterrez le reste et marquez la terre d’une pierre blanche."],
 
     ["kurokawa-main-street", "rice-storehouse-roof", "Le registre du grenier", "Six sacs reçus. Sur les six, un seul portait le poids promis. Les cinq autres respiraient."],
     ["kurokawa-back-street", "back-tile-gallery", "Les seaux", "Chiyo fait peindre les anses en rouge. L’eau des puits servira au feu, plus jamais au thé."],
-    ["kurokawa-market-east", "market-house-secret", "Le dernier guet", "Si la cloche se tait, regardez les lampes aux fenêtres. Chaque flamme désigne une maison où l’on vit."],
+    ["kurokawa-market-east", "market-lookout", "Le dernier guet", "Si la cloche se tait, regardez les lampes aux fenêtres. Chaque flamme désigne une maison où l’on vit."],
 
-    ["castle-lower-court", "court-gate-roof", "La consigne du jōban", "Les porteurs entreront par la petite porte. Leurs noms seront rayés avant la fin du service."],
+    ["castle-lower-court", "court-barracks-gallery", "La consigne du jōban", "Les porteurs entreront par la petite porte. Leurs noms seront rayés avant la fin du service."],
     ["castle-residence", "residence-attic-gallery", "Le sceau brisé", "J’ai vu la main du daimyō apposer son sceau. Son ombre a fini le geste bien après lui."],
     ["castle-donjon", "donjon-upper-gallery", "La seconde signature", "Deux noms au bas du décret. La même main a écrit les deux. Le second se lit Kanrei."],
 
     ["tokyo-contemporary-rift", "modern-worksite-canopy", "Objet trouvé", "Le commissariat conserve sous scellés un bol en bois humide. Datation provisoire, printemps 1638."],
     ["modern-subway-station", "modern-subway-station-surface-05", "Le quai vide", "Le dernier train est parti à 23 h 08. Les capteurs comptent encore neuf voyageurs et une place occupée sans poids."],
-    ["modern-quarantine-hospital", "modern-quarantine-hospital-surface-04", "Observation de garde", "La fièvre tombe sous traitement. L’ombre du patient, elle, se lève encore pour aller boire."],
+    ["modern-quarantine-hospital", "hospital-isolation-canopy", "Observation de garde", "La fièvre tombe sous traitement. L’ombre du patient, elle, se lève encore pour aller boire."],
 
     ["neo-edo-cyber-rift", "cyber-lantern-crown", "Erreur de copie", "Neuf mémoires enregistrées. À chaque restauration, le réseau alloue une dixième chambre."],
-    ["cyber-neon-market", "cyber-neon-market-surface-02", "Le prix du silence", "On me paie pour retirer un bruit de cloche des souvenirs. Dans les pistes nettoyées, je le retrouve une seconde plus tôt."],
+    ["cyber-neon-market", "cyber-market-crown", "Le prix du silence", "On me paie pour retirer un bruit de cloche des souvenirs. Dans les pistes nettoyées, je le retrouve une seconde plus tôt."],
     ["cyber-maglev-ruins", "cyber-maglev-ruins-surface-04", "La chambre vide", "Rei a ouvert le dernier fichier. On y voit un feu de camp, neuf hommes et un bol posé à nos pieds."],
   ];
   for (const [areaId, platformId, title, text] of fragments) {

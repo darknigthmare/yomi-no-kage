@@ -11,9 +11,13 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 | Échelle | Une largeur par défaut de 112 px s’appliquait aussi bien au tonneau qu’à une maison. Sur l’avenue du château, leur largeur passe respectivement à 36 et 175 px. Dans les quatre rizières, la hauteur des gerbes passe de 140 à 62 px. | 552 placements, 104 sprites, 28 zones |
 | Raccord au sol | Le moteur arrondit la hauteur avant de soustraire celle-ci à la ligne du sol. Le validateur conserve les deux montants des portiques de transit. | Vérification du point d’ancrage, des proportions et de la présence de pixels opaques dans les trois dernières lignes du rendu interne |
 | Façades | Les fins de séquence rétrécissaient, parfois jusqu’à 40 px de haut pour un shōji de 146 px. Le recouvrement est réparti entre les modules. Dans la ruelle, les panneaux passent derrière les chaînes de pluie. | 187 panneaux, 178 raccords sur neuf façades. Les deux autres shōji sont des supports indépendants. |
-| Plateformes | 104 surfaces présentaient un vide d’au moins 5 px sous les pieds. Les rebords suivent les collisions, les pilotis s’arrêtent sur le premier support et les longues traverses conservent leurs extrémités. | 246/246 largeurs continues. Sauts hors combat à 33 et 16,67 ms, sept détours à fragments et cinq accès de sauvetage |
+| Plateformes | 104 surfaces présentaient un vide d’au moins 5 px sous les pieds. Les rebords suivent les collisions, les pilotis s’arrêtent sur le premier support et les longues traverses conservent leurs extrémités. | 264/264 largeurs continues. Sauts hors combat à 33 et 16,67 ms, quatorze détours à fragments et cinq accès de sauvetage |
 | Interactions | Dans le métro, le poteau masquait le générateur. Les premiers plans s’estompent près des acteurs. Le jeu trace les objets à ramasser après leur support et les projectiles après le décor. | 25 cibles contrôlées contre les autres décors, 19 éléments de premier plan |
 | Accès | Les vides de porte suivent les ouvertures. Les barrières touchent les montants et les marqueurs évitent les rebords. | 62 accès de campagne, cinq annexes et cinq sauvetages, dont 29 barres et 54 chevrons contrôlés |
+
+Les [sept nouveaux parcours](parcours-hauts.jpg) totalisent 32 sauts. Le contrôle spatial couvre les 125 positions de départ et de retour d’Akio et les 152 ennemis. Appliqué aux niveaux de `5206ccc0`, il relève 32 conflits. Huit apparitions d’Akio empiétaient sur des portes, trois sur des plateformes et 21 patrouilles traversaient un foyer. Les niveaux corrigés passent le même contrôle sans conflit.
+
+Dans la forêt, les rizières, Tokyo et Neo-Edo, le moteur atténue les franges violettes ou vertes près des pixels transparents. Sur 48 images de décor corrigées, le test relève 51 596 pixels au moins à demi opaques dont la dominante colorée a diminué de 16 niveaux ou plus. La transparence reste identique pour chaque pixel de ces images. Le test du contact au sol utilise la surface effectivement dessinée.
 
 ## Armes et perspective FPS
 
@@ -25,7 +29,7 @@ Les contrôles à 33 et 16,67 ms vérifient que le premier tir de Murasaki touch
 
 Les corrections portent sur **216 poses et 432 points de prise**. Les 96 premières couvrent le Maître Nō quand il est touché et le Brigadier pendant l’attaque, avec six images sous huit angles pour chacun. Les 120 suivantes couvrent les dix boss des alliances vus de face, au repos et en marche. La reconstruction vérifie que les deux points de chaque pose se trouvent sur des pixels du personnage. Les points cachés derrière le corps sont estimés à partir du poignet ou de la sortie de manche. Le contrôle dans Chromium à 128 px a vérifié les pivots et le dégagement au sol. Le moteur applique la correction de taille du profil au point d’attache et conserve la taille projetée de l’arme.
 
-- **Akio.** Les points de prise suivent chaque pose et le miroir gauche/droite. En vue subjective, les doigts passent devant le manche et les manches rejoignent le bas du cadre. Sur 53 armes, le test mesure 3 816 contacts, 432 montages de chaînes et 180 cas de tir.
+- **Akio.** Les points de prise suivent chaque pose et le miroir gauche/droite. En vue subjective, les doigts passent devant le manche et les manches rejoignent le bas du cadre. Sur 53 armes et 120 poses équipées, le test mesure 9 858 contacts, 1 116 montages de chaînes, 2 892 superpositions des mains en FPS et 180 cas de tir. L’écart maximal entre le point de prise et le manche est de 0,67 pixel à la résolution interne. [Voir les 72 nouvelles poses en jeu](akio-actions.jpg).
 - **Ennemis.** La prise touche un pixel opaque sur 44 armes à main sur 44, contre 30 au départ. Le joug de l’Aka-Ushi possède son propre point d’attache. Le test parcourt 22 680 poses actives et 5 670 poses de mort pour 105 ennemis.
 - **Alliances et géants.** Les piliers du Jardin des poisons ont été écartés pour que Kumo et Midori soient visibles dès l’entrée. Le contrôle compare les pixels modifiés pendant le dessin de chaque boss à sa silhouette sans obstacle. Les dix boss atteignent le seuil de 90 % de pixels visibles à l’entrée. Le contrôle mesure aussi le raccord au sol des géants dans les 21 phases des chasses. [Voir les captures en jeu](alliances-et-geants.jpg).
 - **Profondeur.** Les acteurs, autels, lanternes et coffres sont triés selon leur profondeur dans l’axe de la caméra. Chaque colonne de mur découpe les silhouettes. Sur les 1 008 poses de repos étudiées pour les 21 rôles de boss, les dépassements calculés du plafond passent de 596 à zéro. Les tests du rendu dans Chromium couvrent les 17 missions FPS et les 45 adversaires des 21 arènes.
@@ -42,6 +46,7 @@ Les captures montrent la même sortie du camp abandonné. En paysage, les touche
 
 | Situation | Correction | Vérification |
 |---|---|---|
+| Parade et riposte | L’éclair de parade part de la prise d’arme. La parade et l’esquive restent visibles pendant l’invulnérabilité. | Six poses par geste en 2D et en FPS. La pause fige le délai de riposte, l’esquive l’annule et le maintien de la garde ne renouvelle pas la parade. |
 | Combat au contact | La portée tient compte du flanc des géants. À Kurokawa, le dernier garde patrouille entre la marche et la grille. | Coups à droite et à gauche, puis parcours des 28 zones au clavier avec les ennemis actifs. |
 | Tir | En 2D, le projectile parcourt le segment depuis l’arme et atteint la première cible rencontrée. Les portes fermées arrêtent les tirs. | Cibles rapprochées, ordre inversé, obstacles et angles de murs en FPS. |
 | Chargement | Akio et les ennemis conservent une pose disponible avec les prises correspondantes. Un demi-tour en FPS conserve la direction chargée jusqu’à l’arrivée de la nouvelle planche. | Contrôle des images envoyées au canvas à la première demande, puis après décodage. |
@@ -61,7 +66,7 @@ python3 tools/validate-2d-spatial.py
 node campaign-objective-runtime-smoke-test.js
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
-for test in props platforms doors akio-grips enemy-grips fps-depth bitmap-loading input controls; do
+for test in props platforms doors parallax akio-actions akio-grips enemy-grips fps-depth bitmap-loading input controls; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

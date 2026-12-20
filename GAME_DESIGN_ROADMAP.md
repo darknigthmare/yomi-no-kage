@@ -18,8 +18,8 @@ route complète de la forêt de Kai au Shogun Zero :
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | Props placés | 552 |
-| Plateformes | 246 |
-| Parcours en hauteur | 7 pour les fragments et 5 pour les sauvetages |
+| Plateformes | 264 |
+| Parcours en hauteur | 14 pour les fragments et 5 pour les sauvetages |
 | Caches FPS | 7 |
 | Fragments narratifs | 21 |
 | Placements ennemis | 152 |
@@ -154,7 +154,7 @@ Critères de sortie :
 ### P0.4 — cohérence spatiale des 28 zones
 
 Les captures couvrent les 28 zones au début, au milieu et à la fin.
-Les 246 plateformes sont accessibles hors combat à deux pas de simulation.
+Les 264 plateformes sont accessibles hors combat à deux pas de simulation.
 En FPS, les captures montrent l’entrée, une rencontre et l’autel de chacun
 des 17 intérieurs, ainsi qu’une lanterne pour chacun des cinq sauvetages.
 Les tests vérifient les sept coffres et les dix lanternes, la reprise après
@@ -238,7 +238,7 @@ observée et non la durée souhaitée.
 
 ### P1.2 — donner de la profondeur à chaque acte
 
-Les sept actes proposent chacun un chemin en hauteur, trois fragments,
+Les sept actes proposent chacun deux chemins en hauteur, trois fragments,
 un détour vers un coffre FPS et un raccourci persistant entre les foyers
 sécurisés. Les interactions modifient des éléments du décor au retour.
 Il reste à mesurer la découverte spontanée de ces chemins et à vérifier
@@ -298,22 +298,20 @@ Critères de sortie :
 
 ### P1.4 — compléter les animations d’Akio
 
-Akio possède actuellement cinq états génériques en 2D et cinq en FPS :
-`idle`, `move`, `attack`, `hurt`, `death`.
+Akio dispose de 12 animations en 2D et de 10 en FPS, soit 132 poses.
+Aux cinq états de base s’ajoutent la garde, la parade, la riposte,
+l’esquive et la frappe lourde dans les deux modes, ainsi que le sprint
+et le saut en 2D. [Voir les nouvelles planches](docs/akio-actions.jpg).
 
-Planches encore nécessaires pour une animation complète :
+Prochaines animations à travailler
 
-- départ, marche, course, sprint et freinage ;
-- saut, apex, chute et réception ;
-- garde, parade, contre et posture brisée ;
-- esquive et récupération ;
-- combo léger 1, 2 et 3 ;
-- attaque lourde chargée et relâchée ;
-- interaction, ouverture, escalade et exécution ;
-- dégainer, rengainer et changer d’arme ;
-- poses propres aux lames courtes, armes d’hast, lourdes, flexibles, arcs et
-  armes à feu ;
-- transitions FPS entrée, sortie, garde, parade et impact.
+1. Distinguer les trois frappes du combo léger et la rupture de garde.
+2. Affiner les départs, les freinages et les réceptions, puis la charge
+   et le relâchement des attaques lourdes.
+3. Dessiner les gestes d’interaction, d’ouverture, d’escalade et d’exécution.
+4. Animer le dégainage, le rangement et le changement d’arme. Décliner les
+   prises par famille, de la lame courte à l’arme à feu.
+5. Soigner les transitions d’entrée, de sortie et d’impact en FPS.
 
 Critères de sortie :
 

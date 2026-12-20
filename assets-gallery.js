@@ -13,6 +13,7 @@
   const assetUrl = (path) => window.KageAssets?.resolve?.(path) || path;
 
   const directionLabels = {
+    fps: "Vue subjective",
     side: "2D", front: "Face", "front-left": "Avant G", left: "Gauche",
     "back-left": "Dos G", back: "Dos", "back-right": "Dos D", right: "Droite", "front-right": "Avant D",
   };
@@ -44,6 +45,13 @@
     attack: "ATTAQUE",
     hurt: "DÉGÂTS",
     death: "MORT",
+    guard: "GARDE",
+    parry: "PARADE",
+    counter: "RIPOSTE",
+    dodge: "ESQUIVE",
+    heavy: "FRAPPE LOURDE",
+    jump: "SAUT",
+    sprint: "SPRINT",
   };
 
   function escapeHtml(value) {
@@ -287,8 +295,9 @@
     fileLabel.textContent = previewFile(asset);
     let direction = asset.fpsDirections?.[initialDirection] ? initialDirection : "side";
     let animation = Object.keys(asset.animations || {})[0];
-    let frame = null;
-    const choices = ["side", ...Object.keys(directionLabels).filter(id => asset.fpsDirections?.[id])];
+    let frame = asset.actions ? 0 : null;
+    const choices = asset.actions ? ["side", "fps"]
+      : ["side", ...Object.keys(directionLabels).filter(id => asset.fpsDirections?.[id])];
     directions.hidden = choices.length === 1;
     sourceLabel.hidden = directions.hidden;
     directions.innerHTML = directions.hidden ? "" : choices.map(id =>
@@ -296,7 +305,8 @@
       + (choices.length === 9 ? '<button type="button" data-compare aria-controls="dialog-comparison">Comparer les 8 vues</button>' : "");
     animationPicker.hidden = !animation;
     framePicker.hidden = !animation;
-    animationPicker.innerHTML = Object.keys(asset.animations || {}).map(name =>
+    const names = [...Object.keys(asset.animations || {}), ...Object.keys(asset.actions?.side || {})];
+    animationPicker.innerHTML = names.map(name =>
       `<button type="button" data-animation="${escapeHtml(name)}">${escapeHtml(animationLabels[name] || name)}</button>`).join("");
 
     const bankForView = id => asset.fpsDirections?.[window.KageLevels.fpsArtDirection(asset.id, id)];
@@ -324,9 +334,13 @@
 
     function renderSheet() {
       const bank = bankForView(direction);
-      const sheet = (bank?.animations || asset.animations)[animation];
+      const base = direction === "fps" ? asset.fpsAnimations : bank?.animations || asset.animations;
+      const actions = asset.actions?.[direction];
+      if (!base[animation] && !actions?.[animation]) animation = "idle";
+      const sheet = actions?.[animation]?.sheet || base[animation];
       const description = `${asset.name} — ${directionLabels[direction]} · ${animationLabels[animation] || animation}`;
-      sourceLabel.textContent = direction === "side" ? "Planche de profil 2D"
+      sourceLabel.textContent = actions ? `${directionLabels[direction]} · ${Object.keys(base).length + Object.keys(actions).length} animations · Arme séparée`
+        : direction === "side" ? "Planche de profil 2D"
         : ["left", "right"].includes(direction) ? "Profil latéral FPS"
         : bank.authoredDirection ? "Vue FPS dessinée" : "Projection FPS du profil";
       fileLabel.textContent = sheet;
@@ -334,8 +348,10 @@
         button.setAttribute("aria-pressed", String(compare ? button.hasAttribute("data-compare") : button.dataset.view === direction));
       }
       for (const button of animationPicker.querySelectorAll("button")) {
+        button.hidden = !base[button.dataset.animation] && !actions?.[button.dataset.animation];
         button.setAttribute("aria-pressed", String(button.dataset.animation === animation));
       }
+      framePicker.style.setProperty("--pose-ratio", actions ? direction === "fps" ? "3/2" : "6/5" : "3/4");
       framePicker.innerHTML = Array.from({ length: 6 }, (_, i) => `
         <button type="button" data-frame-index="${i}" aria-label="Pose ${i + 1}" aria-pressed="${frame === i}">
           <i class="frame-slice" aria-hidden="true" style="background-position:${i * 20}% center"></i>
@@ -402,7 +418,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=alliances-v1"))
+  fetch(assetUrl("assets/modular/catalog.json?v=akio-v3"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

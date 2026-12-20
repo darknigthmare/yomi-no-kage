@@ -49,21 +49,23 @@ Les colonnes d’ennemis comptent les apparitions sur la route principale. Les v
 
 ## Exploration par acte
 
-Les parcours en hauteur utilisent 20 appuis supplémentaires. Chacun rejoint
-la rue après la collecte d’un fragment. Les 37 sauts ont été enchaînés sans
-sprint ni ennemis. Dans les intérieurs, la colonne « Détour » mesure le
-supplément de cases du plus court trajet de l’entrée à l’autel en passant
-par le coffre. Elle ignore les combats.
+Chacun des sept actes propose deux chemins en hauteur. Les [sept nouveaux
+parcours](parcours-hauts.jpg) ajoutent 18 plateformes et 32 sauts. Les 14
+chemins comptent 69 sauts en tout, réalisables sans sprint ni ennemis. Ils
+mènent à 14 des 21 fragments et rejoignent la rue. Les cinq accès aux
+sauvetages ajoutent 15 sauts. Dans les intérieurs, la colonne « Détour »
+mesure le supplément de cases du plus court trajet de l’entrée à l’autel
+en passant par le coffre, hors combat.
 
-| Acte | Départ du parcours en hauteur | Cases FPS praticables | Détour |
-|---|---|---:|---:|
-| I | Forêt noyée de Kai | 155 | +12 |
-| II | Bambouseraie de Shigure | 238 | +20 |
-| III | Rizières de Tsuru | 262 | +28 |
-| IV | Ruelle des puits | 240 | +38 |
-| V | Résidence du daimyō | 282 | +18 |
-| VI | Tokyo contemporain — quarantaine Yomi | 304 | +12 |
-| VII | Neo-Edo — secteur du Shōgun Zéro | 367 | +20 |
+| Acte | Premier parcours | Nouveau parcours | Cases FPS praticables | Détour |
+|---|---|---|---:|---:|
+| I | Forêt noyée de Kai | Sanctuaire des racines | 155 | +12 |
+| II | Bambouseraie de Shigure | Clairière de la lune fendue | 238 | +20 |
+| III | Rizières de Tsuru | Rizières noyées | 262 | +28 |
+| IV | Ruelle des puits | Marché oriental | 240 | +38 |
+| V | Résidence du daimyō | Cour basse du château | 282 | +18 |
+| VI | Tokyo contemporain — quarantaine Yomi | Hôpital de quarantaine | 304 | +12 |
+| VII | Neo-Edo — secteur du Shōgun Zéro | Marché aux néons | 367 | +20 |
 
 Le **Chemin des foyers**, dans le refuge avec `C`, relie les zones sécurisées
 dont le foyer a été activé et le sceau éventuel purifié. Le journal donne un
@@ -165,21 +167,22 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Rencontres | 152 placements 2D, 57 FPS obligatoires, 43 historiques, 31 en sauvetage | 209 éliminations sur les deux parcours principaux, 252 avec les missions historiques. Neuf boss liés à un objectif et 25 cibles d’interaction. |
 | Combat 2D au clavier | 28/28 zones, 152 adversaires | Départ indépendant à l’ouest de chaque zone, équipement initial et IA active. Avec `--damage`, Akio doit survivre en attaquant et en parant. Le test ne mesure pas la difficulté d’une campagne continue. |
 | Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | Le chrono persiste à la pause et après défaite sans écraser les PV du foyer. Contrôle de la migration, de la récupération de la copie de secours, du quota et des doubles récompenses. Le secours en mémoire reste temporaire. |
-| Exploration 2D | 246/246 plateformes, 7/7 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 552 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
+| Exploration 2D | 264/264 plateformes, 14/14 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 552 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
 | Décors | 28 ambiances, 218 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent six plans, les huit zones panoramiques en ont cinq. |
-| Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis et des effets aux réceptions et collectes. |
+| Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis, des effets aux réceptions et collectes et de la végétation sous le vent dans dix zones. |
 | Lumière FPS | 7 variantes dans 17 intérieurs et 21 arènes | Projection, occultation, arrêt des particules en pause et option de réduction des mouvements dans les 38 salles. |
 | Journal et refuge | 21/21 fragments, 7/7 caches, 4/4 contrats, 3/3 intérieurs secrets | Collecte, rechargement et remise unique vérifiés. Les 28 foyers deviennent accessibles. Le test de voyage couvre la pause et une reprise entre les actes I et VII. |
 | Dōjō | 53/53 entrées accessibles avant la dernière arène | Trois au départ. En ouvrant le dōjō avec `I`, les paliers de campagne donnent 9, 15, 22, 30, 39, 45 puis 53 entrées disponibles. Tests avec progression simulée. |
-| Animation 2D | 106 personnages, 530 planches, 3 180 poses | Cinq animations de base par personnage. Akio dispose aussi de cinq planches FPS de base. Les mouvements spécialisés restent à dessiner. |
+| Animation 2D | 106 personnages, 537 planches, 3 222 poses | Cinq animations de base par personnage et sept animations supplémentaires pour Akio. |
+| [Gestes d’Akio](akio-actions.jpg) | 72 poses en 2D, 60 en FPS | Les 72 nouvelles poses ont été observées en jeu. Les douze planches sont consultables dans l’artbook. La garde, la parade, la riposte, l’esquive et la frappe lourde existent dans les deux modes. Le sprint et le saut complètent la vue latérale. |
 | Bestiaire FPS | 105/105 ennemis, 840 banques, 4 200 planches, 25 200 poses | Le moteur peut charger huit angles pour chaque ennemi. Deux profils de référence et six autres angles indépendants par personnage. |
-| Pack modulaire | 34 524 PNG et 503 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
+| Pack modulaire | 34 548 PNG et 506 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | 27 rendus stéréo sans écrêtage couvrent 8 effets météo, les pas et réceptions sur 8 matières et 3 signaux de duel. Le mixage complet demande encore une écoute humaine. |
+| Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | 46 rendus stéréo sans écrêtage couvrent 8 effets météo, les pas et réceptions sur 8 matières, 3 signaux de duel, 6 gestes de combat, 11 familles d’armes et 2 superpositions. Le mixage demande encore une écoute en partie réelle. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](commandes-tactiles.jpg) sur six formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 24 configurations Chromium. |
-| Chargement | 35,96 Mo puis 6,72 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 892 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
-| Distribution | 5 068/5 068 URL locales accessibles | Le registre compressé, le catalogue et les vingt nouvelles planches de face au repos du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/14171c092ef1eef351b204d73748b83ea1246578) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+| Chargement | 35,96 Mo puis 6,74 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 894 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Distribution | 5 080/5 080 URL locales accessibles | Le registre compressé, le catalogue et les douze nouvelles planches d’Akio du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/b951051d2f7c0a2158c1b1ced2339eb7f691b822) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -221,6 +224,8 @@ node tools/validate-modular-pack.mjs
 node tools/verify-modular-registry.mjs
 node tools/build-directional-authoring-prompts.mjs --check
 python3 tools/validate-2d-spatial.py
+python3 tools/build-akio-actions.py --check
+python3 tools/build-akio-fps-defense.py --check
 python3 tools/validate-fps-player.py
 python3 tools/test-fps-silhouettes.py
 python3 tools/validate-fps-enemies.py
@@ -239,11 +244,11 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS et seize scénarios Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS et dix-sept scénarios Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 
-- Dessiner les animations spécialisées d’Akio, puis vérifier en mouvement la continuité des prises et le passage des diagonales aux profils historiques.
+- Distinguer les trois coups légers, la rupture de garde, les interactions et le changement d’arme d’Akio. Vérifier en mouvement les transitions entre les diagonales et les profils historiques des adversaires.
 - Éprouver les neuf combats de boss sans assistance, la variété des comportements, les choix d’équipement et l’économie du refuge en partie réelle.
 - Chronométrer au moins cinq personnes qui découvrent la campagne. L’objectif de huit à dix heures reste à démontrer.
 - Contrôler le son, la lisibilité et la fluidité sur téléphone et manette physiques, y compris pendant les foules et les grands combats.

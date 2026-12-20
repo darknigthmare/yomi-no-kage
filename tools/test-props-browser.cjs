@@ -35,6 +35,31 @@ async function test() {
         "armure-vide": [63, 74], "brasero-fer": [46, 58], "puits-pierre": [50, 60],
       };
       const files = new Set();
+      const contours = new Set();
+      const packs = new Set();
+      let correctedPixels = 0;
+      function checkContours(image, label) {
+        const source = image.kageScenerySource;
+        if (!source || contours.has(source.src)) return;
+        contours.add(source.src);
+        const pack = source.src.split("/environments/")[1].split("/")[0];
+        packs.add(pack);
+        const green = ["contemporary-japan", "cyberpunk-japan"].includes(pack);
+        const w = canvas.width = source.naturalWidth;
+        const h = canvas.height = source.naturalHeight;
+        check(image.width === w && image.height === h, label + " taille du détourage");
+        sample.drawImage(source, 0, 0);
+        const before = sample.getImageData(0, 0, w, h).data;
+        const after = image.getContext("2d").getImageData(0, 0, w, h).data;
+        const excess = (a, i) => green
+          ? a[i + 1] - Math.max(a[i], a[i + 2])
+          : Math.min(a[i], a[i + 2]) - a[i + 1];
+        for (let i = 0; i < before.length; i += 4) {
+          if (before[i + 3] !== after[i + 3]) throw Error(label + " silhouette modifiée");
+          if (before[i + 3] < 128 || excess(before, i) < 28) continue;
+          if (excess(before, i) - excess(after, i) >= 16) correctedPixels++;
+        }
+      }
       let joins = 0, wallsChecked = 0;
       let count = 0, near = 0, targets = 0;
       for (const id of KageLevels.campaignRuntime.linearRoute) {
@@ -60,14 +85,19 @@ async function test() {
           side.player.x = x - side.player.w / 2;
           side.player.y = 300 - side.player.h;
           const original = ctx.drawImage;
-          let rect, opacity;
+          let rect, opacity, surface;
           ctx.drawImage = function(image, ...args) {
-            if (image === prop.image) { rect = args; opacity = this.globalAlpha; }
+            if ((image.kageScenerySource || image) === prop.image) {
+              rect = args;
+              opacity = this.globalAlpha;
+              surface = image;
+            }
             return original.call(this, image, ...args);
           };
           drawModularWorldProp(prop);
           ctx.drawImage = original;
           check(rect?.length === 8, label + " image absente");
+          checkContours(surface, label);
           const [sx, sy, sw, sh, dx, dy, w, h] = rect;
           check(dy + h === prop.bottomY && Math.abs(dx + w / 2 - x) <= 0.75, label + " ancrage");
           check(Math.abs(w - prop.width * prop.perspectiveScale) <= 0.5
@@ -82,7 +112,7 @@ async function test() {
           canvas.width = w * 2;
           canvas.height = h * 2;
           sample.imageSmoothingEnabled = false;
-          sample.drawImage(prop.image, sx, sy, sw, sh, 0, 0, w * 2, h * 2);
+          sample.drawImage(surface, sx, sy, sw, sh, 0, 0, w * 2, h * 2);
           const base = sample.getImageData(0, h * 2 - 3, w * 2, 3).data;
           check(base.some((v, i) => i % 4 === 3 && v >= 128), label + " flotte");
           if (prop.objectiveTargetId) {
@@ -99,8 +129,9 @@ async function test() {
             sample.globalCompositeOperation = "destination-out";
             let found = false;
             ctx.drawImage = function(image, ...args) {
-              if (!images.has(image)) return;
-              if (image === prop.image && args[4] === dx) found = true;
+              const source = image.kageScenerySource || image;
+              if (!images.has(source)) return;
+              if (source === prop.image && args[4] === dx) found = true;
               else if (found) sample.drawImage(image, ...args);
             };
             window.probe.drawSideDepthScene(side);
@@ -127,13 +158,16 @@ async function test() {
           check(solid, id + " façade ouverte en " + x);
         }
       }
-      return { count, sources: files.size, near, targets, joins, wallsChecked };
+      return { count, sources: files.size, near, targets, joins, wallsChecked,
+        contours: contours.size, packs: [...packs].sort(), correctedPixels };
     });
     assert.deepEqual(errors, []);
     assert.ok(result.count >= 552 && result.sources >= 104 && result.targets >= 25);
     // 187 panneaux sur neuf façades. Les deux autres shōji sont autonomes.
     assert.ok(result.near >= 19 && result.wallsChecked >= 9);
     assert.ok(result.joins + result.wallsChecked >= 187);
+    assert.deepEqual(result.packs, ["contemporary-japan", "cyberpunk-japan", "kai-forest", "tsuru-fields"]);
+    assert.ok(result.correctedPixels > 0);
     console.log("OK — ancrages, échelles, premiers plans, objectifs et murs", result);
   } finally {
     await browser.close();

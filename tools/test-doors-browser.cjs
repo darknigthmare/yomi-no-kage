@@ -47,7 +47,7 @@ async function test() {
           const image = p.rescue ? null : worldPropImageByFile(p.visual);
           let sprite, bar, arrow, beam, panel;
           ctx.drawImage = function (src, ...args) {
-            if (src === image && Math.abs(args[4] + args[6] / 2 - p.x) <= 0.5) sprite = args;
+            if ((src.kageScenerySource || src) === image && Math.abs(args[4] + args[6] / 2 - p.x) <= 0.5) sprite = args;
             return drawImage.call(this, src, ...args);
           };
           ctx.fillRect = function (x, y, w, h) {

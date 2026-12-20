@@ -7,14 +7,18 @@ const surfaces = ["earth", "wood", "water", "stone", "metal", "tech", "asphalt",
 const effects = {
   playWeather: ["gust", "rain", "thunder", "fire", "spirit", "data", "drip", "spark"],
   playLanding: surfaces, playFootstep: surfaces, playDuel: ["start", "won", "lost"],
+  playCombatCue: ["guard", "block", "guard-break", "dodge", "perfect-parry", "riposte"],
+  playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 
 const audio = new FeudalHorrorAudio({ autoUnlock: false, music: false });
 const events = [];
 audio._tone = audio._noiseBurst = event => events.push(event);
 const silent = () => {
-  for (const [method, [cue]] of Object.entries(effects)) assert.equal(audio[method](cue), false);
-  for (const method of ["playImpact", "playKatana", "playShot", "playCombatCue", "playWeapon", "playTransition"]) {
+  for (const [method, cues] of Object.entries(effects)) {
+    for (const cue of cues) assert.equal(audio[method](cue), false, cue);
+  }
+  for (const method of ["playImpact", "playKatana", "playShot", "playTransition"]) {
     assert.equal(audio[method](), false, method);
   }
   assert.equal(events.length, 0);
@@ -59,9 +63,9 @@ assert.equal(audio.playLanding("earth", -0.5), false);
 assert.equal(audio.playDuel("left"), false);
 assert.equal(events.length, 0);
 
-function capture(method, cue, strength) {
+function capture(method, cue, ...args) {
   events.length = 0;
-  assert.equal(audio[method](cue, strength), true, cue);
+  assert.equal(audio[method](cue, ...args), true, cue);
   assert.ok(events.length >= 2 && events.length <= 9);
   const weather = method === "playWeather";
   for (const e of events) {
@@ -87,12 +91,37 @@ for (const surface of surfaces) {
   const step = capture("playFootstep", surface);
   const landing = capture("playLanding", surface);
   assert.ok(landing[0].gain > step[0].gain && landing[0].duration > step[0].duration);
+  const light = capture("playLanding", surface, 0.32);
+  assert.ok(landing[1].duration > light[1].duration && landing[1].endFrequency < light[1].endFrequency);
+  assert.equal(landing.length, light.length + 2, "second appui des réceptions fortes sur " + surface);
   contacts.add(step[1].endFrequency);
 }
 assert.equal(contacts.size, surfaces.length, "une résonance par matériau");
 const duels = effects.playDuel.map(cue => capture("playDuel", cue).map(e => e.frequency).join(","));
 assert.equal(new Set(duels).size, 3);
-console.log("Effets audio OK — 8 ambiances, 8 surfaces, 3 sons de duel, volumes et limite de répétition.");
+const rhythm = voices => voices.map(e => [e.type, e.start, e.duration]);
+const rhythms = effects.playCombatCue.map(cue => JSON.stringify(rhythm(capture("playCombatCue", cue))));
+assert.equal(new Set(rhythms).size, effects.playCombatCue.length, "rythmes distincts indépendants du timbre et de la stéréo");
+assert.equal(audio.playCombatCue("guard"), false, "une touche maintenue ne cumule pas les levées de garde");
+audio.context.currentTime += 0.15;
+capture("playCombatCue", "guard");
+assert.equal(capture("playCombatCue", "dodge", { surface: "wood" }).at(-1).type, "bandpass");
+assert.equal(capture("playCombatCue", "dodge", { surface: "earth" }).at(-1).type, "lowpass");
+const parry = capture("playCombatCue", "perfect-parry", { family: "katana" });
+assert.ok(capture("playCombatCue", "perfect-parry", { family: "staff" })[2].frequency < parry[2].frequency);
+audio.indoors = true;
+assert.equal(capture("playCombatCue", "perfect-parry").length, parry.length + 1);
+audio.indoors = false;
+const riposte = rhythm(capture("playCombatCue", "riposte"));
+for (const family of effects.playWeapon) {
+  capture("playWeapon", family);
+  if (["firearm", "bow", "throwing"].includes(family)) continue;
+  assert.deepEqual(rhythm(capture("playWeapon", family, "light", { riposte: true })), riposte);
+  const duration = [1, 2, 3].map(comboStep => capture("playWeapon", family, "light", { comboStep })[0].duration);
+  assert.ok(duration[1] < duration[0] && duration[0] < duration[2]);
+  assert.ok(duration[2] < capture("playWeapon", family, "heavy")[0].duration);
+}
+console.log("Effets audio OK — 8 ambiances, 8 surfaces, 3 sons de duel, 6 gestes, 11 familles, volumes et répétitions.");
 
 // Avec --render, contrôler aussi le signal en sortie du compresseur sans
 // carte son. Le rendu hors ligne démarre après programmation des voix.
@@ -112,30 +141,43 @@ async function renderEffects() {
       const renders = [];
       for (const [method, cues] of Object.entries(groups)) {
         for (const cue of cues) {
-          const sound = new FeudalHorrorAudio({ autoUnlock: false, music: false });
+          const sound = new FeudalHorrorAudio({ autoUnlock: false, music: false,
+            ...(method === "overlap" && { masterVolume: 1, sfxVolume: 1 }) });
           sound._ensureContext();
           sound._canPlay = () => true;
-          sound[method](cue);
+          if (method === "overlap") {
+            sound.indoors = true;
+            sound.playLanding("metal");
+            sound.playWeapon("heavy", "swing");
+            sound.playCombatCue(cue);
+            if (cue === "guard-break") sound.playPlayerHurt();
+          } else sound[method](cue);
           const buffer = await sound.context.startRendering();
           const left = buffer.getChannelData(0);
           const right = buffer.getChannelData(1);
-          let peak = 0, stereo = 0, end = 0;
+          let peak = 0, mono = 0, stereo = 0, end = 0;
           for (let i = 0; i < buffer.length; i++) {
             const level = Math.max(Math.abs(left[i]), Math.abs(right[i]));
             peak = Math.max(peak, level);
+            mono = Math.max(mono, Math.abs((left[i] + right[i]) / 2));
             stereo += Math.abs(left[i] - right[i]);
             if (level > 0.00001) end = i / buffer.sampleRate;
           }
-          renders.push({ method, cue, peak, stereo, end });
+          renders.push({ method, cue, peak, mono, stereo, end });
         }
       }
       return renders;
-    }, effects);
-    for (const { method, cue, peak, stereo, end } of results) {
+    }, { ...effects, overlap: ["guard-break", "perfect-parry"] });
+    for (const { method, cue, peak, mono, stereo, end } of results) {
       assert.ok(peak > 0.0001 && peak < 1 && end < 3.1, method + " " + cue);
+      if (method === "playCombatCue") assert.ok(mono > 0.01 && end < 0.5, cue);
+      if (cue === "dodge") assert.ok(stereo > 0);
       if (cue === "rain") assert.ok(stereo > 0 && end > 2);
       if (cue === "thunder") assert.ok(end > 2.6, "le grondement dépasse la durée du tampon");
     }
+    const combat = results.filter(r => r.method === "playCombatCue" || r.method === "overlap");
+    console.log("Crêtes après compression en dBFS", combat.map(({ method, cue, peak }) =>
+      (method === "overlap" ? "cumul " : "") + cue + " " + (20 * Math.log10(peak)).toFixed(1)).join(", "));
     console.log(results.length + " rendus stéréo vérifiés dans Chromium " + browser.version());
   } finally {
     await browser.close();
