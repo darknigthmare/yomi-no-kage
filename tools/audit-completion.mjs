@@ -29,7 +29,9 @@ const encounters = new Set([...mandatory, ...annexEnemies, ...rescueEnemies]);
 const duelists = new Set(levels.duelists.map(d => d.id));
 const procession = new Set(levels.bossRush.map(boss => boss.id));
 const oaths = new Set(levels.oaths.map(boss => boss.id));
-const playable = new Set([...encounters, ...duelists, ...procession, ...oaths]);
+const pairs = new Set(levels.alliances.flatMap(a => a.fighters.map(f => f.id)));
+const hunts = new Set(levels.hunts.map(h => h.id));
+const playable = new Set([...encounters, ...duelists, ...procession, ...oaths, ...pairs, ...hunts]);
 const route = levels.campaignRuntime.linearRoute.map(id => levels.areas[id]);
 const errors = [];
 const percentage = (ready, total) => total ? Math.round(10000 * ready / total) / 100 : 0;
@@ -130,6 +132,15 @@ const report = {
     label: court.label, goal, ids: [id], views: views(new Set([id])),
   })),
   oathViews: views(oaths),
+  alliances: levels.alliances.map(({ court, fighters }) => {
+    const ids = fighters.map(f => f.id);
+    return { label: court.label, ids, views: views(new Set(ids)) };
+  }),
+  allianceViews: views(pairs),
+  hunts: levels.hunts.map(({ court, id }) => ({
+    label: court.label, ids: [id], views: views(new Set([id])),
+  })),
+  huntViews: views(hunts),
   duelViews: views(duelists), bossRushViews: views(procession),
   playableViews: views(playable), playableEnemies: [...playable],
   sideSheets, playerSheets, scenery, equipment,
@@ -201,6 +212,8 @@ if (process.argv.includes("--json")) {
   console.log(`Défi des treize — ${report.duels.length} arènes, ${duelists.size} adversaires, ${format(report.duelViews)} vues dessinées.`);
   console.log(`La procession des six — ${report.bossRush.length} arènes, ${procession.size} boss, ${format(report.bossRushViews)} vues dessinées.`);
   console.log(`Serments de minuit — ${report.oaths.length} arènes, ${oaths.size} boss, ${format(report.oathViews)} vues dessinées.`);
+  console.log(`Les cinq alliances — ${report.alliances.length} arènes, ${pairs.size} boss, ${format(report.allianceViews)} vues dessinées.`);
+  console.log(`Chasse aux géants — ${report.hunts.length} arènes réutilisées, ${hunts.size} géants, ${format(report.huntViews)} vues dessinées.`);
   console.log(`Missions et épreuves du refuge — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
   console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches FPS.`);

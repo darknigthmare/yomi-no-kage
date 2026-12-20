@@ -32,6 +32,7 @@ async function audit() {
     const matrix = ctx.getTransform();
     if (weapons.has(image)) {
       grip = matrix;
+      grip.weaponSize = Math.max(dw, dh);
       if (!tested.has(image) && !image.src.includes("joug-tranchant")) {
         const x = Math.floor(sx - dx * sw / dw);
         const y = Math.floor(sy - dy * sh / dh);
@@ -60,6 +61,13 @@ async function audit() {
           check(Boolean(grip) === (action !== "death"), tag + " visibilité");
           if (!grip) continue;
           check(Number.isFinite(grip.e + grip.f), tag + " position");
+          const scale = c.fpsWeaponRig.lateralRenderScales?.[action]?.[frame];
+          if (["left", "right"].includes(view) && scale < 1 && ["boss-09-maitre-noh-utsuro", "boss-11-brigadier-engeki"].includes(c.id)) {
+            const original = grip;
+            drawEnemyWeapon(enemy, action, { width: 96 * scale, height: 128 * scale, weaponHeight: 128 }, true, frame);
+            check(Math.abs(grip.weaponSize - original.weaponSize) < 0.01, tag + " arme raccourcie de profil");
+            check(Math.hypot(grip.e - original.e * scale, grip.f - original.f * scale) < 0.01, tag + " main décalée");
+          }
           if (c.weaponId === "yumi-daikyu") check(grip.d > 0.95, tag + " arc couché");
           if (["side", "left", "right"].includes(view)) {
             const facing = view === "right" ? 1 : -1;

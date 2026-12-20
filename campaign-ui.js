@@ -33,6 +33,9 @@
     actLabel: document.getElementById("campaign-act-label"),
     zoneLabel: document.getElementById("campaign-zone-label"),
     completion: document.getElementById("campaign-completion"),
+    trialCount: document.getElementById("trial-count"),
+    trialProgress: document.getElementById("trial-progress"),
+    trialNext: document.getElementById("trial-next"),
     duelHall: document.getElementById("duel-hall"),
     duelCount: document.getElementById("duel-count"),
     duelHelp: document.getElementById("duel-help"),
@@ -43,6 +46,16 @@
     oathHelp: document.getElementById("oath-help"),
     oathResult: document.getElementById("oath-result"),
     oathList: document.getElementById("oath-list"),
+    allianceHall: document.getElementById("alliance-hall"),
+    allianceCount: document.getElementById("alliance-count"),
+    allianceHelp: document.getElementById("alliance-help"),
+    allianceResult: document.getElementById("alliance-result"),
+    allianceList: document.getElementById("alliance-list"),
+    huntHall: document.getElementById("hunt-hall"),
+    huntCount: document.getElementById("hunt-count"),
+    huntHelp: document.getElementById("hunt-help"),
+    huntResult: document.getElementById("hunt-result"),
+    huntList: document.getElementById("hunt-list"),
     processionHall: document.getElementById("procession-hall"),
     processionCount: document.getElementById("procession-count"),
     processionFaces: document.getElementById("procession-faces"),
@@ -236,16 +249,36 @@
     }).join("");
   }
 
+  function focusTrial(id) {
+    const button = screen.querySelector(`.duel-hall [data-campaign-id="${id}"]`);
+    const hall = button?.closest(".duel-hall");
+    if (!hall) return;
+    hall.open = true;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "nearest" });
+    return hall;
+  }
+  dom.trialNext?.addEventListener("click", () => focusTrial(dom.trialNext.dataset.target));
+
   function renderDuels(duels) {
     if (!duels || !dom.duelHall) return;
-    const { entries, done, available, last, rush, oaths, kept } = duels;
+    const { entries, done, available, last, rush, oaths, kept, alliances, defeatedPairs, hunts, hunted } = duels;
     const format = ms => (ms / 1000).toFixed(3).replace(".", ",") + " s";
-    const percent = entries.length ? Math.floor(100 * done / entries.length) : 0;
-    dom.duelCount.textContent = `${done}/${entries.length} · ${percent} %`;
+    const counter = (n, total) => `${n}/${total} · ${total ? Math.floor(100 * n / total) : 0} %`;
+    const { cleared, total, next } = duels.progress;
+    dom.trialCount.textContent = counter(cleared, total);
+    dom.trialProgress.max = total || 1;
+    dom.trialProgress.value = cleared;
+    dom.trialNext.hidden = !available || !next?.name;
+    if (next?.name) {
+      dom.trialNext.dataset.target = next.id;
+      dom.trialNext.textContent = "Prochain défi · " + next.name;
+    }
+    dom.duelCount.textContent = counter(done, entries.length);
     dom.duelHelp.textContent = available
       ? "Choisis un adversaire. Tes ressources et ta position seront restaurées. Seul ton meilleur temps compte."
       : "Retourne en 2D avant de choisir un adversaire.";
-    const opponent = last && (last.rush ? rush.entries : last.oath ? oaths : entries).find(d => d.id === last.id);
+    const opponent = last && [...entries, ...rush.entries, ...oaths, ...alliances, ...hunts].find(d => d.id === last.id);
     let result = "";
     if (opponent) {
       const outcome = last.outcome === "won"
@@ -254,10 +287,10 @@
         : last.outcome === "lost" ? "Défaite" : "Duel interrompu";
       result = opponent.name + " · " + outcome;
     }
-    dom.duelResult.textContent = last?.rush || last?.oath ? "" : result;
+    dom.duelResult.textContent = last?.rush || last?.oath || last?.pair || last?.hunt ? "" : result;
     if (dom.processionHall && rush?.entries.length) {
       const total = rush.entries.length;
-      dom.processionCount.textContent = `${rush.cleared}/${total} · ${Math.floor(rush.cleared * 100 / total)} %`;
+      dom.processionCount.textContent = counter(rush.cleared, total);
       dom.processionBest.textContent = rush.bestMs ? "Record · " + format(rush.bestMs)
         : "Départ à 100 PV. Retour au refuge avec tes ressources de campagne.";
       dom.processionResult.textContent = last?.rush ? result + " · " + last.cleared + "/" + total : "";
@@ -273,12 +306,14 @@
     }
     const row = (entry, index) => {
       const label = entry.bestMs ? format(entry.bestMs) : "Défier";
-      const portrait = entry.portrait && (global.KageAssets?.resolve?.(entry.portrait) || entry.portrait);
+      const portraits = [entry.portrait, entry.partner].filter(Boolean).map(path => {
+        const url = global.KageAssets?.resolve?.(path) || path;
+        return `<img loading="lazy" src="${escapeHtml(url)}" width="216" height="48" alt="">`;
+      }).join("");
       return `<button type="button" class="duel-row${entry.bestMs ? " won" : ""}"
         data-campaign-action="duel" data-campaign-id="${escapeHtml(entry.id)}"
         ${available && entry.ready ? "" : "disabled"}>
-        <span class="duel-portrait" aria-hidden="true">${portrait
-          ? `<img loading="lazy" src="${escapeHtml(portrait)}" width="216" height="48" alt="">` : ""}</span>
+        <span class="duel-portrait" aria-hidden="true">${portraits}</span>
         <span><b>${escapeHtml(entry.name || "Chargement…")}</b><small>${String(index + 1).padStart(2, "0")} · ${escapeHtml(entry.court)}</small>
         ${entry.goal ? `<small class="oath-goal">${escapeHtml(entry.goal)}</small>` : ""}
         <em>${entry.bestMs ? "✓ " : ""}${label}</em></span>
@@ -286,12 +321,28 @@
     };
     dom.duelList.innerHTML = entries.map(row).join("");
     if (dom.oathHall && oaths?.length) {
-      dom.oathCount.textContent = `${kept}/${oaths.length} · ${Math.floor(100 * kept / oaths.length)} %`;
+      dom.oathCount.textContent = counter(kept, oaths.length);
       dom.oathHelp.textContent = available
         ? "Vaincs chaque boss en respectant son serment pour inscrire ton temps. Tes ressources sont rendues au retour."
         : "Retourne en 2D avant de choisir un serment.";
       dom.oathResult.textContent = last?.oath ? result : "";
       dom.oathList.innerHTML = oaths.map(row).join("");
+    }
+    if (dom.allianceHall && alliances?.length) {
+      dom.allianceCount.textContent = counter(defeatedPairs, alliances.length);
+      dom.allianceHelp.textContent = available
+        ? "Affronte les deux boss en même temps. Sépare-les derrière un pilier et bats-les tous les deux pour inscrire ton temps."
+        : "Retourne en 2D avant de choisir une alliance.";
+      dom.allianceResult.textContent = last?.pair ? result : "";
+      dom.allianceList.innerHTML = alliances.map(row).join("");
+    }
+    if (dom.huntHall && hunts?.length) {
+      dom.huntCount.textContent = counter(hunted, hunts.length);
+      dom.huntHelp.textContent = available
+        ? "Choisis un géant. Surveille ses changements de phase et profite du moment où il change d’arme pour attaquer."
+        : "Retourne en 2D avant de choisir un géant.";
+      dom.huntResult.textContent = last?.hunt ? result : "";
+      dom.huntList.innerHTML = hunts.map(row).join("");
     }
   }
 
@@ -545,13 +596,10 @@
   global.addEventListener("yomi:campaign-updated", (event) => {
     render(event.detail?.snapshot);
     if (event.detail?.action === "duel-result") {
-      const { id, rush, oath } = event.detail.result;
-      const hall = rush ? dom.processionHall : oath ? dom.oathHall : dom.duelHall;
-      hall.open = true;
-      const button = hall.querySelector(`[data-campaign-id="${rush ? "procession" : id}"]`);
-      button?.focus({ preventScroll: true });
-      button?.scrollIntoView({ block: "nearest" });
-      const label = rush ? dom.processionResult : oath ? dom.oathResult : dom.duelResult;
+      const { id, rush } = event.detail.result;
+      const hall = focusTrial(rush ? "procession" : id);
+      if (!hall) return;
+      const label = hall.querySelector('[role="status"]');
       setStatus(label.textContent, event.detail.result.outcome === "won" ? "success" : "neutral");
     }
   });

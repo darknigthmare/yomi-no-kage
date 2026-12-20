@@ -76,23 +76,27 @@ def silhouette_metrics(image, include_components=True):
     alpha_bytes = alpha.tobytes()
     body_height = bounds[3] - bounds[1]
     head_bottom = min(bounds[3], bounds[1] + max(3, round(body_height * 0.3)))
-    active_columns = []
-    for x in range(bounds[0], bounds[2]):
-        if any(
-            alpha_bytes[y * width + x] > 24
-            for y in range(bounds[1], head_bottom)
-        ):
-            active_columns.append(x)
+    head = alpha.crop((0, bounds[1], width, head_bottom)).point(lambda a: 255 if a > 24 else 0)
     column_groups = []
-    for x in active_columns:
+    for x, active_column in enumerate(head.getprojection()[0]):
+        if not active_column:
+            continue
         if not column_groups or x - column_groups[-1][-1] > 2:
             column_groups.append([x])
         else:
             column_groups[-1].append(x)
-    minimum_head_width = max(3, round((bounds[2] - bounds[0]) * 0.12))
-    head_lobes = sum(
-        1 for group in column_groups if len(group) >= minimum_head_width
-    )
+    # A raised hand can just enter the bottom of the head band. Require
+    # head-sized features on both axes, including for a displaced second
+    # head. Still check disconnected bodies on every ambiguous frame.
+    minimum_head_size = max(3, round((bounds[2] - bounds[0]) * 0.12))
+    lobes = [group for group in column_groups if len(group) >= minimum_head_size]
+    head_lobes = len(lobes)
+    if head_lobes > 1:
+        include_components = True
+        for group in lobes:
+            _, top, _, bottom = head.crop((group[0], 0, group[-1] + 1, head.height)).getbbox()
+            if bottom - top < minimum_head_size:
+                head_lobes -= 1
     center_x = width // 2
     center_radius = max(2, round((bounds[2] - bounds[0]) * 0.1))
     head_center_pixels = sum(

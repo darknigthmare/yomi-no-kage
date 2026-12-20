@@ -46,7 +46,9 @@ async function main() {
       return { player2d, score, ammo, health, kills, sideAreaId };
     });
     const before = await hero();
-    await page.click("#duel-hall > summary");
+    assert.equal(await page.innerText("#trial-count"), "0/40 · 0 %");
+    await page.click("#trial-next");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.campaignId), entries[0].id);
     assert.equal(await page.innerText("#duel-count"), "0/13 · 0 %");
     const rows = page.locator("#duel-list button");
     for (const [width, height] of [[390, 844], [568, 320], [1366, 768]]) {
@@ -185,6 +187,7 @@ async function main() {
       assert.deepEqual(await hero(), before);
     }
     assert.equal(await page.innerText("#oath-count"), "2/6 · 33 %");
+    assert.equal(await page.innerText("#trial-count"), "21/40 · 52 %");
     assert.equal(await page.innerText("[data-total]"), "0 %");
     await page.reload();
     await page.evaluate(async () => { await KageGame.continue(); KageGame.openCampaign(); });

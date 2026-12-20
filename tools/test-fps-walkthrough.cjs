@@ -50,15 +50,30 @@ function checkRetreat(id) {
   game.interact();
 }
 
-function fight(id, goal) {
+// Aller au contact pendant le parcours masquerait une charge bloquée
+// contre les piliers. Chaque géant doit atteindre Akio resté à l'entrée.
+function checkCharge(id) {
+  assert.ok(game.campaignAction("duel", id).ok, id);
+  let state = game.getState();
+  for (let elapsed = 0; elapsed < 16 && state.health === 100; elapsed += dt) {
+    state = debug.step(dt);
+  }
+  assert.ok(state.health < 100, id + " ne peut pas toucher Akio à l'entrée");
+  game.interact();
+}
+
+function fight(id, goal, fighters) {
   assert.ok(game.campaignAction("duel", id).ok, id);
   const seen = new Set();
   let state = game.getState();
   for (let elapsed = 0; elapsed < 180 && state.mode === "fps"; elapsed += dt) {
     const p = state.playerFps;
-    const enemy = debug.combatSnapshot().fpsEnemies[0];
+    const enemies = debug.combatSnapshot().fpsEnemies;
+    const active = enemies.filter(e => e.hp > 0);
+    const range = e => Math.hypot(e.x - p.x, e.y - p.y);
+    const enemy = active.sort((a, b) => range(a) - range(b))[0] || enemies[0];
     assert.ok(state.health > 0, "Akio vaincu par " + enemy.rosterId);
-    seen.add(enemy.rosterId);
+    for (const e of enemies) seen.add(e.rosterId);
     const dx = enemy.x - p.x;
     const dy = enemy.y - p.y;
     const distance = Math.hypot(dx, dy);
@@ -67,8 +82,8 @@ function fight(id, goal) {
     walk(distance > 0.85 && enemy.hp > 0 ? "w" : null);
     if (enemy.hp > 0) {
       const parry = goal === "parry" && !state.perfectParries;
-      const defend = goal === "break" || goal === "untouched" || id === "procession";
-      const danger = enemy.ai.state === "attack";
+      const defend = goal === "break" || goal === "untouched" || id === "procession" || fighters || goal === "hunt";
+      const danger = active.some(e => e.ai.state === "attack");
       const shoot = (goal === "shot" && enemy.hp <= 7) || (goal === "untouched" && enemy.hp <= 10);
       if (parry || (defend && danger)) {
         // Renouveler la garde avant expiration, même entre deux pas de simulation.
@@ -83,7 +98,7 @@ function fight(id, goal) {
   const { last } = game.campaignSnapshot().duels;
   assert.equal(last.outcome, "won", id);
   assert.ok(last.ms > 0);
-  assert.deepEqual([...seen], id === "procession" ? levels.bossRush.map(boss => boss.id) : [id]);
+  assert.deepEqual([...seen], fighters?.map(f => f.id) || (id === "procession" ? levels.bossRush.map(boss => boss.id) : [id]));
 }
 
 (async () => {
@@ -98,9 +113,21 @@ function fight(id, goal) {
     if (family === "ranged" || family === "spirit") checkRetreat(id);
   }
   for (const { id, oath } of levels.oaths) fight(id, oath);
+  for (const { id, fighters } of levels.alliances) fight(id, null, fighters);
+  for (const { id } of levels.hunts) {
+    checkCharge(id);
+    fight(id, "hunt");
+  }
   for (const { id } of levels.duelists) fight(id);
   fight("procession");
-  const { kept, done, rush } = game.campaignSnapshot().duels;
+  const { kept, done, rush, defeatedPairs, hunted } = game.campaignSnapshot().duels;
+  assert.equal(hunted, levels.hunts.length);
+  const { progress } = game.campaignSnapshot().duels;
+  assert.equal(progress.total, 40);
+  assert.equal(progress.cleared, progress.total);
+  assert.equal(progress.percent, 100);
+  assert.equal(progress.next, undefined);
+  assert.equal(defeatedPairs, levels.alliances.length);
   assert.equal(kept, levels.oaths.length);
   assert.equal(done, levels.duelists.length);
   assert.equal(rush.cleared, levels.bossRush.length);
@@ -108,5 +135,5 @@ function fight(id, goal) {
   for (const key of ["health", "ammo", "score", "kills", "player2d"]) {
     assert.deepEqual(after[key], before[key], key);
   }
-  console.log(`Épreuves FPS réussies, ${done} duels, ${kept} serments et ${rush.cleared} salles consécutives à ${(dt * 1000).toFixed(2)} ms.`);
+  console.log(`Épreuves FPS réussies, ${done} duels, ${kept} serments, ${defeatedPairs} alliances, ${hunted} géants et ${rush.cleared} salles consécutives à ${(dt * 1000).toFixed(2)} ms.`);
 })();

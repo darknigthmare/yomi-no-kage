@@ -5408,7 +5408,8 @@
     };
     return {
       ...arena, start: [...position("S"), -Math.PI / 2], boss: position("B"),
-      map: plan.map(row => row.replaceAll("#", "1").replace(/[.SB]/g, "0")),
+      partner: plan.some(row => row.includes("P")) ? position("P") : null,
+      map: plan.map(row => row.replaceAll("#", "1").replace(/[.SBP]/g, "0")),
     };
   }
 
@@ -5537,7 +5538,7 @@
         "#.##.......##.#",
         "#..##.....##..#",
         "#.............#",
-        "###...#.#...###",
+        "###..#...#..###",
         "#.............#",
         "#..##..S..##..#",
         "#.............#",
@@ -5590,9 +5591,9 @@
         "#..#..B..#..#",
         "#..#.....#..#",
         "#...........#",
-        "#....#......#",
+        "#...#.......#",
         "###.......###",
-        "#......#....#",
+        "#.......#...#",
         "#...........#",
         "#..#.....#..#",
         "#..#..S..#..#",
@@ -5717,11 +5718,11 @@
         "#...........#",
         "#.#...B...#.#",
         "#.#.......#.#",
-        "#...##......#",
+        "#..##.......#",
         "###......####",
         "#...........#",
         "####......###",
-        "#......##...#",
+        "#.......##..#",
         "#.#.......#.#",
         "#.#...S...#.#",
         "#...........#",
@@ -5751,6 +5752,157 @@
     },
   ].map(({ id, family, hp, oath, goal, attack, ...layout }) =>
     ({ id, family, hp, oath, goal, attack, court: buildCourt(layout) }));
+
+  // B et P apparaissent ensemble dans le champ de départ. Les passages
+  // latéraux permettent de séparer les deux adversaires derrière un pilier.
+  KageLevels.alliances = [
+    {
+      id: "pair-lotus", label: "Le cloître des cendres", crest: "lotus",
+      lamp: [255, 147, 92], cloth: "#8a3039", fog: [51, 15, 21],
+      materialProfile: "contaminated-sanctuary",
+      fighters: [
+        { id: "boss-13-prieur-lotus-noir", alias: "Prieur", family: "melee", hp: 15,
+          attack: { reach: 1.28, attackDuration: 1.05, sound: "polearm" } },
+        { id: "boss-18-pretresse-cendres-suzaku", alias: "Suzaku", family: "spirit", hp: 12,
+          attack: { reach: 5.9, attackDuration: 1.28, recovery: 1.55, aimWidth: 0.46, sound: "fan" } },
+      ],
+      plan: [
+        "###############",
+        "###.........###",
+        "#....B...P....#",
+        "#.##.......##.#",
+        "#.............#",
+        "###.#.....#.###",
+        "#...#.....#...#",
+        "#.............#",
+        "#..##..S..##..#",
+        "##...........##",
+        "###############",
+      ],
+    },
+    {
+      id: "pair-web", label: "Le jardin des poisons", crest: "web",
+      lamp: [112, 235, 153], cloth: "#285648", fog: [12, 39, 38],
+      materialProfile: "kurokawa-sick-house",
+      fighters: [
+        { id: "boss-14-maitre-shinobi-kumo", alias: "Kumo", family: "charger", hp: 14,
+          attack: { reach: 1.42, speed: 1.08, recovery: 1.1, sound: "chain" } },
+        { id: "boss-19-apothicaire-midori", alias: "Midori", family: "ranged", hp: 13,
+          attack: { reach: 4.5, minRange: 1.8, attackDuration: 1.1, aimWidth: 0.32, sound: "chain" } },
+      ],
+      plan: [
+        "#################",
+        "#......###......#",
+        "#.##......P..##.#",
+        "#.....B.........#",
+        "###.#.......#.###",
+        "#...##......#...#",
+        "#..........##...#",
+        "#.####.......##.#",
+        "#....#.....#....#",
+        "###..#.....#..###",
+        "#....#..S..#....#",
+        "#...............#",
+        "#################",
+      ],
+    },
+    {
+      id: "pair-lance", label: "La lice des bannières", crest: "lance",
+      lamp: [255, 214, 118], cloth: "#874625", fog: [52, 33, 18],
+      materialProfile: "market-road-shrine",
+      fighters: [
+        { id: "boss-15-cavalier-kurogoma", alias: "Kurogoma", family: "charger", hp: 17,
+          attack: { reach: 1.85, attackDuration: 1.18, activeAt: 0.68, sound: "polearm" } },
+        { id: "boss-16-emissaire-kagemori", alias: "Kagemori", family: "melee", hp: 15,
+          attack: { speed: 0.82, recovery: 0.96, sound: "katana" } },
+      ],
+      plan: [
+        "#############",
+        "##.........##",
+        "#...B...P...#",
+        "#.#.......#.#",
+        "#.#.......#.#",
+        "#...........#",
+        "#..#.....#..#",
+        "#..#.....#..#",
+        "#..#.....#..#",
+        "#...........#",
+        "#.#.......#.#",
+        "#.#...S...#.#",
+        "#...........#",
+        "#############",
+      ],
+    },
+    {
+      id: "pair-abyss", label: "Le puits du Yomi", crest: "abyss",
+      lamp: [182, 134, 255], cloth: "#623285", fog: [37, 17, 61],
+      materialProfile: "kurokawa-donjon",
+      fighters: [
+        { id: "boss-17-yokozuna-ganryu", alias: "Ganryū", family: "shield", hp: 20,
+          attack: { reach: 1.1, damage: 22, attackDuration: 1.25, sound: "heavy" } },
+        { id: "boss-20-vaisseau-yomi", alias: "Vaisseau", family: "melee", hp: 21,
+          attack: { reach: 1.47, attackDuration: 1.16, activeAt: 0.72, sound: "heavy" } },
+      ],
+      plan: [
+        "###############",
+        "#####.....#####",
+        "###.........###",
+        "##...B...P...##",
+        "#..#.......#..#",
+        "#..##.....##..#",
+        "#.............#",
+        "#..##.....##..#",
+        "#..#.......#..#",
+        "##.....S.....##",
+        "###.........###",
+        "#####.....#####",
+        "###############",
+      ],
+    },
+    {
+      id: "pair-rail", label: "Le dernier quai de Neo-Edo", crest: "rail",
+      lamp: [83, 224, 255], cloth: "#175182", fog: [15, 22, 55],
+      materialProfile: "cyber-yomi-mainframe",
+      fighters: [
+        { id: "new-modern-metro-colossus", alias: "Colosse", family: "shield", hp: 22,
+          attack: { reach: 1.35, damage: 23, attackDuration: 1.34, sound: "heavy" } },
+        { id: "new-cyber-shogun-zero", alias: "Shōgun Zéro", family: "charger", hp: 19,
+          attack: { speed: 1.02, reach: 1.54, attackDuration: 1.05, recovery: 1.08, sound: "katana" } },
+      ],
+      plan: [
+        "###################",
+        "#.................#",
+        "#......B...P......#",
+        "#.####.......####.#",
+        "#.................#",
+        "#...##.......##...#",
+        "#.................#",
+        "#.#####.....#####.#",
+        "#........S........#",
+        "#.................#",
+        "###################",
+      ],
+    },
+  ].map(({ id, fighters, ...layout }) => ({ id, fighters, court: buildCourt(layout) }));
+
+  // Les géants empruntent dix cours à leurs gardiens. Conserver un axe
+  // central de trois cases pour les charges (rayon de 0,62) et une
+  // échappée de chaque côté.
+  const giantCourts = [...KageLevels.bossRush, ...KageLevels.oaths].map(d => d.court);
+  KageLevels.hunts = [
+    ["giant-01-kurogane-warder", 0, 24, "heavy"],
+    ["giant-02-aka-ushi", 10, 26, "heavy"],
+    ["giant-03-take-mori", 4, 25, "polearm"],
+    ["giant-04-enjin-bozu", 2, 27, "chain"],
+    ["giant-05-numa-no-oyakata", 5, 28, "chain"],
+    ["giant-06-kinoko-haha", 11, 26, "fan"],
+    ["giant-07-shiro-kabuto", 3, 32, "heavy"],
+    ["giant-08-nuno-kyojin", 8, 29, "chain"],
+    ["giant-09-ganseki-otoko", 1, 34, "heavy"],
+    ["giant-10-yomi-no-kanrei", 6, 40, "katana"],
+  ].map(([id, court, hp, sound]) => ({
+    id, court: giantCourts[court], hp, family: "charger", hunt: true, attack: { sound },
+  }));
 
   // Les deux lanternes peuvent être rapportées dans n’importe quel ordre.
   // Une cellule du plan est la source commune de la collision et du repère.

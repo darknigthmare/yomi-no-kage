@@ -111,6 +111,8 @@ assert.equal(sandbox.resolveFpsFacing(semanticEnemy, semanticPlayer).direction, 
 
 const enemies = registry.characters.filter((entry) => enemyCategories.has(entry.category));
 assert.equal(enemies.length, 105, "Le contrat FPS doit couvrir les 105 ennemis");
+assert.equal(registry.fps.authoredDirectionalCharacters, enemies.length,
+  "Chaque adversaire doit avoir ses six vues originales en plus des deux profils");
 
 let resolvedBanks = 0;
 let oppositePathPairs = 0;
@@ -139,6 +141,10 @@ for (const entry of enemies) {
   );
 
   for (const direction of directions) {
+    if (direction !== "left" && direction !== "right") {
+      assert.equal(entry.fpsDirections[direction]?.authoredDirection, true,
+        `${entry.id}/${direction}: vue originale absente`);
+    }
     assert.equal(
       entry.fpsDirections[direction]?.singleSilhouetteSource,
       true,

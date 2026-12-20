@@ -158,6 +158,10 @@
     const processionCoverage = count(procession.map(boss => boss.id));
     const oaths = levels.oaths || [];
     const oathCoverage = count(oaths.map(boss => boss.id));
+    const alliances = levels.alliances || [];
+    const pairCoverage = count(alliances.flatMap(a => a.fighters.map(f => f.id)));
+    const hunts = levels.hunts || [];
+    const huntCoverage = count(hunts.map(h => h.id));
     const bestiary = count(catalog.filter(c => c.fpsDirections).map(c => c.id));
     audit.querySelector("summary").textContent =
       `Vues FPS dessinées · Campagne ${campaign.ratio} · Bestiaire ${bestiary.ratio}`;
@@ -173,7 +177,7 @@
       return `<details><summary><span>${escapeHtml(label)}</span>
         <progress max="${total}" value="${done}" aria-label="Vues FPS dessinées"></progress>
         <b>${ratio}</b></summary>
-        <p>${info} · ${total - done} vues à dessiner</p>
+        <p>${info} · ${done === total ? "Toutes les vues sont dessinées" : (total - done) + " vues à dessiner"}</p>
         <div>${characters}</div></details>`;
     }
     const acts = Object.values(levels.campaignActs).sort((a, b) => a.order - b.order)
@@ -198,7 +202,11 @@
       <h3>Défi des treize · ${duelCoverage.ratio}</h3>${courts}
       <h3>La procession des six · ${processionCoverage.ratio}</h3>${stages}
       <h3>Serments de minuit · ${oathCoverage.ratio}</h3>
-      ${oaths.map(({ id, court, goal }) => group(court.label, [id], escapeHtml(goal))).join("")}`;
+      ${oaths.map(({ id, court, goal }) => group(court.label, [id], escapeHtml(goal))).join("")}
+      <h3>Les cinq alliances · ${pairCoverage.ratio}</h3>
+      ${alliances.map(({ fighters, court }) => group(court.label, fighters.map(f => f.id), "Deux boss simultanés")).join("")}
+      <h3>Chasse aux géants · ${huntCoverage.ratio}</h3>
+      ${hunts.map(({ id, court }) => group(court.label, [id], escapeHtml(byId.get(id)?.name || id))).join("")}`;
     container.onclick = event => {
       const id = event.target.closest("[data-character]")?.dataset.character;
       if (id) openAsset(id, "front");
@@ -394,7 +402,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=serments-v1"))
+  fetch(assetUrl("assets/modular/catalog.json?v=alliances-v1"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

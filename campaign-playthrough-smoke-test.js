@@ -285,8 +285,9 @@ async function testDuels() {
   assert.equal(levels.duelists.length, 13);
   assert.equal(new Set(levels.duelists.map(d => d.id)).size, 13);
   assert.equal(new Set(levels.duelArenas.map(a => a.map.join(""))).size, 4);
-  const courts = levels.duelArenas.concat([...levels.bossRush, ...levels.oaths].map(d => d.court));
-  assert.equal(new Set(courts.map(a => a.map.join(""))).size, 16);
+  const courts = levels.duelArenas.concat([...levels.bossRush, ...levels.oaths, ...levels.alliances].map(d => d.court));
+  assert.equal(new Set(courts.map(a => a.map.join(""))).size, 21);
+  assert.equal(new Set(levels.alliances.flatMap(a => a.fighters.map(f => f.id))).size, 10);
   assert.equal(new Set(levels.oaths.map(d => d.oath)).size, 6);
   assert.equal(new Set(levels.bossRush.map(d => d.id)).size, 6);
   for (const court of courts) {
@@ -303,6 +304,22 @@ async function testDuels() {
       }
     }
     assert.ok(cells.has([Math.floor(boss[0]), Math.floor(boss[1])].join(",")));
+    if (court.partner) {
+      assert.ok(cells.has(court.partner.map(Math.floor).join(",")));
+      // Une silhouette peut être soumise au Canvas puis complètement
+      // occultée. Tester aussi les lignes de vue réelles depuis l'entrée.
+      for (const [x, y] of [court.boss, court.partner]) {
+        for (const offset of [-0.38, 0, 0.38]) {
+          const dx = x + offset - start[0], dy = y - start[1];
+          assert.ok(Math.abs(dx) < -dy * Math.tan(Math.PI / 6), court.label);
+          for (let i = 0; i <= 100; i++) {
+            const column = Math.floor(start[0] + dx * i / 100);
+            const row = Math.floor(start[1] + dy * i / 100);
+            assert.equal(map[row][column], "0", court.label + " silhouette masquée");
+          }
+        }
+      }
+    }
     assert.equal(cells.size, map.join("").replaceAll("1", "").length, court.label);
   }
   assert.ok(game.openCampaign());
@@ -315,19 +332,21 @@ async function testDuels() {
     delete data.updatedAt;
     delete data.progress.duelTimes;
     delete data.progress.oathTimes;
+    delete data.progress.allianceTimes;
+    delete data.progress.huntTimes;
     delete data.progress.bossRush;
     return { data, state: getState(), area: snapshot() };
   };
   const initial = campaign();
-  const enter = id => {
+  const enter = (id, ids = [id]) => {
     assert.ok(game.campaignAction("duel", id).ok, id);
     assert.equal(getState().duelId, id);
     assert.equal(getState().campaignSeals, initial.state.campaignSeals);
     assert.equal(getState().kills, initial.state.kills);
     assert.equal(getState().mode, "fps");
-    assert.equal(getState().fpsRemaining, 1);
+    assert.equal(getState().fpsRemaining, ids.length);
     assert.ok(!game.campaignAction("duel", first).ok);
-    assert.equal(debug.combatSnapshot().fpsEnemies[0].rosterId, id);
+    assert.deepEqual(debug.combatSnapshot().fpsEnemies.map(e => e.rosterId), ids);
     assert.ok(debug.fpsMissionSnapshot().startWalkable);
     assert.deepEqual(debug.fpsMissionSnapshot().invalidEnemyPositions, []);
     settle();
@@ -486,6 +505,94 @@ async function testDuels() {
   assert.ok(oathRecord > 0);
   assert.equal(winBlade(3), oathRecord);
   assert.equal(game.campaignSnapshot().duels.last.record, false);
+  // Les deux ordres de victoire comptent. La première chute, même
+  // suivie d'un retour au refuge, ne valide jamais le combat à elle seule.
+  const strike = slot => {
+    const p = getState().playerFps;
+    debug.setFpsEnemy(slot, { x: p.x, y: p.y - 0.42, hp: 1 });
+    assert.ok(game.attack());
+    for (let n = 0; n < 12 && getState().mode === "fps"; n++) debug.step(0.1);
+  };
+  const pair = levels.alliances[0];
+  for (const abandon of [true, false]) {
+    enter(pair.id, pair.fighters.map(f => f.id));
+    strike(1);
+    assert.equal(getState().mode, "fps");
+    assert.equal(getState().fpsRemaining, 1);
+    if (abandon) game.interact();
+    else {
+      debug.setPlayerCombat({ invulnerable: 0 });
+      assert.ok(debug.damagePlayer(999));
+      const start = performance.now();
+      for (let i = 1; i <= 90 && getState().status === "dying"; i++) nextFrame(start + i * 33);
+    }
+    assert.equal(game.campaignSnapshot().duels.last.outcome, abandon ? "left" : "lost");
+    assert.deepEqual(save.getProgress().allianceTimes, {});
+    assert.deepEqual(campaign(), initial);
+  }
+  for (const [i, alliance] of levels.alliances.entries()) {
+    // Laisser les deux adversaires s'approcher sans que la défaite
+    // d'Akio masque un partenaire coincé derrière le premier assaillant.
+    for (const dt of [0.033, 1 / 60]) {
+      enter(alliance.id, alliance.fighters.map(f => f.id));
+      const attackers = new Set();
+      debug.setPlayerCombat({ invulnerable: 20 });
+      for (let t = 0; t < 18 && attackers.size < 2; t += dt) {
+        debug.step(dt);
+        for (const foe of debug.combatSnapshot().fpsEnemies) {
+          if (foe.ai.state === "attack") attackers.add(foe.rosterId);
+        }
+      }
+      assert.equal(attackers.size, 2, alliance.id + " · une attaque manque à " + dt);
+      game.interact();
+    }
+    enter(alliance.id, alliance.fighters.map(f => f.id));
+    strike(i % 2);
+    assert.equal(game.campaignSnapshot().duels.defeatedPairs, i);
+    strike(1 - i % 2);
+    assert.equal(game.campaignSnapshot().duels.last.outcome, "won");
+    assert.ok(save.getProgress().allianceTimes[alliance.id] > 0);
+    assert.deepEqual(campaign(), initial);
+  }
+  const pairTimes = save.getProgress().allianceTimes;
+  enter(pair.id, pair.fighters.map(f => f.id));
+  settle();
+  strike(1);
+  strike(0);
+  assert.equal(game.campaignSnapshot().duels.last.record, false);
+  assert.deepEqual(save.getProgress().allianceTimes, pairTimes);
+  assert.equal(new Set(levels.hunts.map(d => d.court)).size, 10);
+  const regent = levels.hunts.find(h => h.id === "giant-10-yomi-no-kanrei");
+  enter(regent.id);
+  debug.setFpsEnemy(0, { hp: regent.hp * 0.25 });
+  debug.step(0.1);
+  const finalPhase = debug.combatSnapshot().fpsEnemies[0];
+  assert.equal(finalPhase.phase, 3);
+  assert.equal(finalPhase.equipmentAttached, true, "Le Kanrei a sauté le déploiement du nodachi");
+  game.interact();
+  assert.deepEqual(save.getProgress().huntTimes, {});
+  for (const [i, hunt] of levels.hunts.entries()) {
+    enter(hunt.id);
+    assert.ok(courts.includes(hunt.court));
+    assert.equal(game.campaignSnapshot().duels.hunted, i);
+    const { phases, detachableParts } = global.KageMassiveBossProfiles[hunt.id];
+    const [part] = detachableParts;
+    for (const [index, phase] of phases.entries()) {
+      const [high, low] = phase.healthRange;
+      debug.setFpsEnemy(0, { hp: Math.round(hunt.hp * (high + low) / 2) });
+      debug.step(0.1);
+      const giant = debug.combatSnapshot().fpsEnemies[0];
+      assert.equal(giant.phase, index + 1, hunt.id);
+      const armed = part.attachPhase ? index >= phases.findIndex(p => p.id === part.attachPhase)
+        : !(index && part.detachTransition);
+      assert.equal(giant.equipmentAttached, armed, hunt.id + " " + phase.id);
+    }
+    strike(0);
+    assert.equal(game.campaignSnapshot().duels.last.outcome, "won");
+    assert.ok(save.getProgress().huntTimes[hunt.id] > 0);
+    assert.deepEqual(campaign(), initial);
+  }
+  const huntTimes = save.getProgress().huntTimes;
   assert.deepEqual(save.getProgress().duelTimes, times);
   assert.deepEqual(save.getProgress().bossRush, record);
   assert.deepEqual(campaign(), initial);
@@ -493,12 +600,16 @@ async function testDuels() {
   assert.equal(game.campaignAction("duel", first).ok, false);
   await resume();
   assert.equal(game.campaignSnapshot().duels.kept, 1);
+  assert.equal(game.campaignSnapshot().duels.defeatedPairs, 5);
+  assert.equal(game.campaignSnapshot().duels.hunted, 10);
+  assert.deepEqual(save.getProgress().huntTimes, huntTimes);
+  assert.deepEqual(save.getProgress().allianceTimes, pairTimes);
   assert.equal(save.getProgress().oathTimes[blade], oathRecord);
   assert.equal(game.campaignSnapshot().duels.done, 13);
   assert.equal(game.campaignSnapshot().duels.rush.bestMs, record.bestMs);
   console.log("Procession des six, transferts, repli, records et défaites vérifiés");
   assert.equal(game.campaignSnapshot().completion.overall.percent, 100);
-  console.log("13 duels, 6 serments, 16 arènes, défaite, repli et records vérifiés");
+  console.log("13 duels, 6 serments, 5 alliances, 10 chasses, 21 arènes, défaite, repli et records vérifiés");
 }
 
 async function completeRescues() {

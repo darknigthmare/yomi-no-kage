@@ -29,6 +29,8 @@ route complète de la forêt de Kai au Shogun Zero :
 | Défi des treize | 4 arènes et 13 duels FPS chronométrés |
 | La procession des six | 6 nouvelles salles et 6 boss en série |
 | Serments de minuit | 6 arènes avec objectifs de combat et records séparés |
+| Les cinq alliances | 5 duos avec deux jauges et deux repères sur la carte |
+| Chasse aux géants | 10 combats et 21 phases dans 10 arènes réutilisées |
 | Parallaxe et météo | 5 à 6 plans par zone, 12 ambiances 2D |
 | Largeur 2D cumulée | 86 400 px |
 
@@ -78,22 +80,23 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 - 105 ennemis sont déclarés et résolus dans le registre ;
 - 8 directions, 5 animations et 6 frames sont disponibles ;
 - 4 200 planches logiques et 25 200 cellules sont exportées ;
-- 510 des 630 vues non latérales ont une source indépendante vérifiée.
+- 630 des 630 vues non latérales ont une source indépendante vérifiée.
   Les 60 personnages des 17 intérieurs, les 13 adversaires du
   [Défi des treize](docs/defi-des-treize.jpg) et les douze boss de
   [la procession](docs/meteo-et-procession.jpg) et des
   [Serments de minuit](docs/serments-de-minuit.jpg) ont chacun six vues dessinées.
+  Les [alliances et les chasses](docs/alliances-et-geants.jpg) complètent le
+  bestiaire avec dix autres boss et dix géants.
 - l’anti-fusion, le phase-lock, les axiales et diagonales passent les
   validateurs exhaustifs ;
-- les orientations historiques dérivées restent des projections propres, pas
-  encore huit vues artistiques réellement dessinées.
+- les profils latéraux de référence sont conservés.
 
 Travail restant :
 
-- produire les 120 vues manquantes pour les dix boss et les dix géants.
-- conserver le contrat anti-composite et le phase-lock lors de ces remplacements ;
+- contrôler au ralenti les transitions entre les deux profils et les nouvelles diagonales,
+  en priorité les changements de prise du cavalier et des géants ;
 - inspecter visuellement 100 % des boss et sous-boss après remplacement ;
-- valider le chargement à la demande et l’éviction du cache.
+- mesurer le chargement à la demande et l’éviction du cache sur téléphone réel.
 
 Critères de sortie :
 

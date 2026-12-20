@@ -13,6 +13,7 @@ async function testInteriors() {
     duel: KageLevels.duelists.find(d => d.arena === i).id,
   }));
   for (const { id } of KageLevels.oaths) rooms.push({ duel: id });
+  for (const { id } of KageLevels.alliances) rooms.push({ duel: id });
   KageLevels.bossRush.forEach((boss, i) => rooms.push({ duel: "procession", round: i + 1 }));
 
   const ctx = document.querySelector("#game-canvas").getContext("2d");
@@ -124,9 +125,9 @@ async function testInteriors() {
     page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/");
     await page.waitForFunction(() => window.KageGame?.debug.assetStatus().roster.ready);
-    assert.equal(await page.evaluate(testInteriors), 33);
+    assert.equal(await page.evaluate(testInteriors), 38);
     assert.deepEqual(errors, []);
-    console.log("17 intérieurs et 16 arènes — faisceaux, particules, profondeur, pause et mouvement réduit vérifiés.");
+    console.log("17 intérieurs et 21 arènes — faisceaux, particules, profondeur, pause et mouvement réduit vérifiés.");
   } finally {
     await browser.close();
   }

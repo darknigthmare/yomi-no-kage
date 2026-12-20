@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
 from typing import Iterable
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 
 ANIMATIONS = ("idle", "move", "attack", "hurt", "death")
@@ -63,14 +64,40 @@ def validate_rgba(image: Image.Image, source: Path) -> None:
         raise ValueError(f"{source}: aucun sujet opaque détecté")
 
 
-def count_chroma_fringe(image: Image.Image) -> int:
-    """Compte les pixels magenta résiduels encore visibles après détourage."""
-    get_values = getattr(image, "get_flattened_data", image.getdata)
-    return sum(
-        1
-        for red, green, blue, alpha in get_values()
-        if alpha > 0 and red >= 205 and green <= 85 and blue >= 170
-    )
+@lru_cache(maxsize=128)
+def direction_key(character: Path) -> str:
+    config = character / "sources-authored-six-way-v1" / "import-input.json"
+    if config.is_file():
+        background = json.loads(config.read_text(encoding="utf-8"))["background"]
+        if background["mode"] == "color" and background["color"].lower() == "#00ff00":
+            return "vert"
+    return "magenta"
+
+
+def chroma_key(path: Path) -> str:
+    # Les profils historiques ne proviennent pas de l'import des six angles.
+    if "directions" in path.parts:
+        index = path.parts.index("directions")
+        if path.parts[index + 1] not in ("left", "right"):
+            return direction_key(Path(*path.parts[:index]))
+    return "magenta"
+
+
+# Tables Pillow pour tester les quatre canaux sans extraire chaque pixel en Python.
+LOW = [255] * 86 + [0] * 170
+HIGH = [0] * 205 + [255] * 51
+VISIBLE = [0] + [255] * 255
+KEY_MASKS = {
+    "magenta": HIGH + LOW + [0] * 170 + [255] * 86 + VISIBLE,
+    "vert": LOW + HIGH + LOW + VISIBLE,
+}
+
+
+def count_chroma_fringe(image: Image.Image, key: str = "magenta") -> int:
+    """Compter les pixels visibles de la couleur du fond de détourage."""
+    r, g, b, a = image.point(KEY_MASKS[key]).split()
+    mask = ImageChops.darker(ImageChops.darker(r, g), ImageChops.darker(b, a))
+    return mask.histogram()[255]
 
 
 def save_png(image: Image.Image, path: Path) -> None:
@@ -605,10 +632,11 @@ def validate_tree(root: Path) -> dict:
                     )
                 )
                 if is_final_character:
-                    fringe = count_chroma_fringe(image)
+                    key = chroma_key(path)
+                    fringe = count_chroma_fringe(image, key)
                     if fringe:
                         errors.append(
-                            f"{path}: {fringe} pixel(s) de liseré magenta visible"
+                            f"{path}: {fringe} pixel(s) de liseré {key} visible"
                         )
         except Exception as error:  # noqa: BLE001 - rapport de validation global
             errors.append(str(error))

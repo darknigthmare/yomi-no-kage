@@ -40,6 +40,8 @@ la place laissée au jeu en portrait et en paysage.
 | Défi des treize | 13 duels FPS dans 4 arènes |
 | La procession des six | 6 boss consécutifs dans 6 autres arènes FPS |
 | Serments de minuit | 6 combats de boss indépendants, 6 conditions de victoire et 6 nouvelles arènes |
+| Les cinq alliances | 5 combats à deux contre un dans 5 nouvelles arènes |
+| Chasse aux géants | 10 adversaires et 21 phases de combat dans 10 arènes existantes |
 | Ambiances 2D | 12 variantes, dont 3 zones orageuses |
 | Coffres cachés en FPS | 7 |
 | Boss liés aux objectifs | 9 |
@@ -153,6 +155,24 @@ munitions de campagne. Les six records sont indépendants de la chronique.
 
 [Voir les six combats et leurs conditions](docs/serments-de-minuit.jpg).
 
+## Les cinq alliances
+
+Depuis une zone 2D, ouvre **Le Pin Noir** avec `C`. Dans **Les cinq alliances**,
+choisis un lieu. Deux boss entrent ensemble. Les deux jauges reprennent
+les couleurs de leurs repères sur le plan. Coupe la ligne de vue du tireur
+derrière un pilier pour affronter son allié seul. Le chronomètre s’arrête
+au deuxième coup fatal. Une sortie après la première victoire ne donne aucun record.
+
+## Chasse aux géants
+
+Dans le même refuge, choisis l’un des dix géants. La seconde phase peut
+changer la portée de son arme ou sa vitesse de charge. Aka-Ushi brise son
+joug à mi-vie. Le Kanrei dégaine son nodachi en deuxième phase et le garde
+jusqu’au terme de la troisième. Le refuge mémorise le meilleur temps de
+chaque chasse et rend à Akio ses ressources de campagne.
+
+[Voir les alliances et les géants en jeu](docs/alliances-et-geants.jpg).
+
 ## FPS et matériaux
 
 Les **17 intérieurs FPS** comprennent sept missions de campagne, cinq
@@ -186,11 +206,10 @@ Le pipeline directionnel couvre les 105 ennemis déclarés dans les manifests :
 
 Les huit directions sont `front`, `front-left`, `left`, `back-left`, `back`,
 `back-right`, `right` et `front-right`. Le registre, les 840 banques, les 4 200
-planches et les contrôles anti-fusion passent sur `105/105`. Les anciens
-personnages utilisent encore des projections propres de leur vue latérale pour
-certaines orientations : elles ne sont plus fusionnées, mais devront être
-remplacées par de vraies vues dessinées pour la version 1.0. L’inspection
-anatomique de tous les sockets d’armes reste également à terminer.
+planches et les contrôles de silhouette passent sur `105/105`. Chaque personnage
+conserve ses deux profils. Les six autres angles disposent chacun d’une planche
+source indépendante. L’inspection anatomique de toutes les prises d’armes reste
+à terminer.
 
 Dans la campagne, les **30 personnages des sept missions** ont chacun un
 atlas ImageGen pour la face, le dos et les quatre diagonales. Cela représente
@@ -199,9 +218,9 @@ Les cinq annexes utilisent 24 personnages, dont 12 également présents en
 campagne. Les [sauvetages](docs/bestiaire-sauvetages.jpg) en utilisent 25,
 dont 18 inédits en FPS. Les **60 personnages distincts** des 17 intérieurs
 ont leurs **360/360 vues**. Le Défi des treize ajoute **78 vues**.
-La procession et les Serments de minuit ajoutent **36 vues chacun**. Cela donne
-**510/510** pour les 85 adversaires présents en FPS et **510/630 (80,95 %)**
-dans le bestiaire entier.
+La procession et les Serments de minuit ajoutent **36 vues chacun**.
+Les cinq alliances et les dix chasses en ajoutent **120**. Les 105 adversaires
+du bestiaire sont accessibles en FPS avec **630/630 vues non latérales**.
 Les 21 sous-boss ont chacun leurs six vues non latérales.
 Les profils gauche et droit des sept premiers ennemis ont été recalibrés
 à partir de leurs originaux archivés. Pour les autres, le moteur ajuste la
@@ -245,7 +264,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/7a362dc60ac33a653a14cae7f8f70a1176dc0c35).
+charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/14171c092ef1eef351b204d73748b83ea1246578).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -329,9 +348,8 @@ node tools/build-directional-authoring-prompts.mjs --check
 py tools/sprite_pipeline.py validate --root assets/modular
 ```
 
-Sans filtre, `python3 tools/validate-fps-authored-directions.py` reste en échec
-tant que des projections subsistent. Le [bilan](docs/COMPLETION.md) détaille
-ce contrôle et les tests Chromium.
+Sans filtre, `python3 tools/validate-fps-authored-directions.py` vérifie les
+105 adversaires. Le [bilan](docs/COMPLETION.md) détaille ce contrôle et les tests Chromium.
 
 Un test automatisé valide un contrat de données. Il ne remplace pas un
 playthrough naturel, une inspection frame par frame, un test sur téléphone

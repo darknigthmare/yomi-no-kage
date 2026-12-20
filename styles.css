@@ -1142,6 +1142,11 @@ body[data-state="paused"] .hud { display: block; }
 .hud-bottom .pixel-button { pointer-events: auto; }
 .boss-bar { position: absolute; top: clamp(3.5rem, 10vw, 5.8rem); left: 50%; width: min(42%, 25rem); padding: 0.4rem; translate: -50% 0; border: 1px solid #8a513d; background: rgba(12, 7, 8, 0.82); text-align: center; }
 .boss-bar span { display: block; margin-bottom: 0.3rem; color: #f0c5a0; font-size: 0.85em; font-weight: 900; letter-spacing: 0.12em; }
+.boss-bar:not(.paired) :is(#partner-name, #partner-bar) { display: none; }
+.boss-bar.paired:not([hidden]) { display: grid; grid-template-columns: repeat(2, 1fr); column-gap: .6rem; }
+.paired #partner-name { grid-area: 1 / 2; color: #94e5ff; }
+.paired #partner-health { background: linear-gradient(#a6edff, #268dc1); }
+.boss-bar.paired span { letter-spacing: .04em; font-size: .79em; }
 .meter.boss { height: 0.55rem; }
 .boss-fill { background: linear-gradient(90deg, #5b1421, #d33d3f, #f29b45); }
 
@@ -2168,12 +2173,21 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
   .campaign-act-list li { grid-template-columns: 1rem minmax(0,1fr) .7rem; gap: .2rem; }
   .campaign-act-list b { white-space: normal; }
 }
+.refuge-progress { margin: 1rem 0 .45rem; }
+.refuge-progress h4 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem; margin: 0; font: bold .92rem Georgia, serif; }
+#trial-count { color: #a7e2cc; font: bold .76rem monospace; }
+#trial-progress { display: block; width: 100%; height: .55rem; margin: .4rem 0; accent-color: #80c4a4; }
+#trial-next {
+  padding: .4rem .1rem; min-height: 44px; width: 100%; border: 0; background: none;
+  color: #f5c581; font: bold .82rem/1.35 Georgia, serif; text-align: left; cursor: pointer;
+}
+#trial-next:hover, #trial-next:focus-visible { text-decoration: underline; }
 .duel-hall { margin: .65rem 0; border: 1px solid #69503c; background: #13131a; color: #ddd2bb; }
 .duel-hall summary {
   cursor: pointer; color: #ffda95; padding: .67rem .55rem;
   font: bold .91rem/1.35 Georgia, serif; background: linear-gradient(110deg, #39211f, #19191d);
 }
-#duel-count, #procession-count, #oath-count { display: inline-block; margin-left: .3rem; font: bold .72rem/1.3 monospace; color: #b6e4d3; }
+.duel-hall summary span { display: inline-block; margin-left: .3rem; font: bold .72rem/1.3 monospace; color: #b6e4d3; }
 .duel-notice { padding: .55rem; font: .82rem/1.38 Georgia, serif; }
 .duel-notice p { margin: 0; }
 #procession-hall summary { background: linear-gradient(110deg, #17323b, #15141f); }
@@ -2187,7 +2201,10 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
 #procession-faces img { margin-right: -180px; clip-path: inset(0 180px 0 0); }
 #procession-best { margin-top: .5rem; color: #b6e4d3; }
 #procession-start { margin-top: .55rem; width: 100%; white-space: normal; }
-#procession-result:not(:empty), #duel-result:not(:empty), #oath-result:not(:empty) { margin-top: .5rem; color: #fccc8c; }
+.duel-notice [role="status"]:not(:empty) { margin-top: .5rem; color: #fccc8c; }
+#alliance-hall summary { background: linear-gradient(110deg, #173934, #161925); }
+#hunt-hall summary { background: linear-gradient(110deg, #522c22, #20191c); }
+#alliance-list .duel-portrait { height: 96px; }
 #oath-hall summary { background: linear-gradient(110deg, #432444, #181827); }
 #oath-list .oath-goal { color: #ebc7ed; margin: .15rem 0; }
 #oath-list .won .oath-goal { color: #92dec8; }

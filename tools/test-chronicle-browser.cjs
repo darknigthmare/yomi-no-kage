@@ -142,20 +142,29 @@ async function testArtbook(page) {
   assert.equal(await page.innerText("#mission-coverage"), "Toutes les missions · " + ratio(report.encounterViews));
   assert.equal(report.bossRush.length, 6);
   assert.equal(report.bossRushViews.total, 36);
-  assert.equal(await page.locator("#coverage-acts h3").nth(-2).textContent(),
+  assert.equal(await page.locator("#coverage-acts h3").nth(-4).textContent(),
     "La procession des six · " + ratio(report.bossRushViews));
   assert.equal(report.oaths.length, 6);
   assert.equal(report.oathViews.ready, 36);
-  assert.equal(await page.locator("#coverage-acts h3").last().textContent(),
+  assert.equal(await page.locator("#coverage-acts h3").nth(-3).textContent(),
     "Serments de minuit · " + ratio(report.oathViews));
+  assert.equal(report.alliances.length, 5);
+  assert.equal(report.allianceViews.ready, 60);
+  assert.equal(await page.locator("#coverage-acts h3").nth(-2).textContent(),
+    "Les cinq alliances · " + ratio(report.allianceViews));
+  assert.equal(report.hunts.length, 10);
+  assert.equal(report.huntViews.ready, 60);
+  assert.equal(await page.locator("#coverage-acts h3").last().textContent(),
+    "Chasse aux géants · " + ratio(report.huntViews));
+  const challenges = [...report.bossRush, ...report.oaths, ...report.alliances, ...report.hunts];
   assert.deepEqual(await page.locator("#coverage-acts b").allTextContents(),
-    [...report.acts, ...report.annexes, ...report.rescues, ...report.duels, ...report.bossRush, ...report.oaths].map(row => ratio(row.views)));
-  const stages = await page.locator("#coverage-acts details").evaluateAll(rows => rows.slice(-12).map(row => ({
+    [...report.acts, ...report.annexes, ...report.rescues, ...report.duels, ...challenges].map(row => ratio(row.views)));
+  const stages = await page.locator("#coverage-acts details").evaluateAll((rows, count) => rows.slice(-count).map(row => ({
     label: row.querySelector("summary span").textContent,
     ids: [...row.querySelectorAll("[data-character]")].map(b => b.dataset.character),
-  })));
-  assert.deepEqual(stages, [...report.bossRush, ...report.oaths].map(({ label, ids }) => ({ label, ids })));
-  assert.ok(stages.every(stage => report.playableEnemies.includes(stage.ids[0])));
+  })), challenges.length);
+  assert.deepEqual(stages, challenges.map(({ label, ids }) => ({ label, ids })));
+  assert.ok(stages.every(stage => stage.ids.every(id => report.playableEnemies.includes(id))));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#coverage-acts summary").first().click();
   assert.equal(await audit.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
@@ -199,23 +208,45 @@ async function testArtbook(page) {
   assert.equal(ids.length * 6, report.playableViews.ready);
   for (const id of ids) {
     await page.click(`.asset-card[data-id="${id}"]`);
-    const image = page.locator("#dialog-image");
     await page.click('[data-animation="attack"]');
     await page.click('[data-frame-index="3"]');
-    for (const direction of ["front", "front-left", "left", "back-left", "back", "back-right", "right", "front-right"]) {
-      await page.click(`[data-view="${direction}"]`);
-      await page.waitForFunction(view => {
-        const el = document.getElementById("dialog-image");
-        return el.naturalWidth === 96 && el.naturalHeight === 128 && el.complete
-          && el.alt.includes(document.querySelector(`[data-view="${view}"]`).textContent);
-      }, direction);
-      assert.match(await image.getAttribute("alt"), /ATTAQUE · Pose 4$/);
-      assert.match(await page.textContent("#direction-source"),
+    // Une seule traversée du dialogue par personnage. L'événement load
+    // sépare chaque changement de vue, y compris si la planche est en cache.
+    const views = await page.evaluate(async () => {
+      const el = document.getElementById("dialog-image");
+      const result = [];
+      for (const direction of ["front", "front-left", "left", "back-left", "back", "back-right", "right", "front-right"]) {
+        const button = document.querySelector(`[data-view="${direction}"]`);
+        if (!button?.checkVisibility() || button.disabled) throw Error("Vue inaccessible " + direction);
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error("Vue non chargée " + direction)), 12000);
+          function loaded() {
+            if (!el.alt.includes(button.textContent) || !el.alt.endsWith("ATTAQUE · Pose 4")) return;
+            clearTimeout(timer);
+            el.removeEventListener("load", loaded);
+            resolve();
+          }
+          el.addEventListener("load", loaded);
+          button.click();
+        });
+        result.push({
+          direction, size: [el.naturalWidth, el.naturalHeight],
+          file: document.getElementById("dialog-file").textContent,
+          sourceLabel: document.getElementById("direction-source").textContent,
+          pressed: button.getAttribute("aria-pressed"),
+        });
+      }
+      return result;
+    });
+    for (const { direction, size, sourceLabel, file, pressed } of views) {
+      assert.deepEqual(size, [96, 128], id + " " + direction);
+      assert.equal(pressed, "true");
+      assert.match(sourceLabel,
         ["left", "right"].includes(direction) ? /latéral/ : /dessinée/);
       // Les profils de la miko ont des noms de fichiers inversés.
       const source = id === "04-onryo-miko" ? ({ left: "right", right: "left" })[direction] || direction : direction;
       const bank = characters.find(c => c.id === id).fpsDirections[source];
-      assert.equal(await page.textContent("#dialog-file"), bank.animations.attack);
+      assert.equal(file, bank.animations.attack);
     }
     await page.click("#dialog-close");
   }

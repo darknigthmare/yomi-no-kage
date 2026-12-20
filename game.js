@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "serments-v1";
+  const ASSET_VERSION = "alliances-v1";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -1804,6 +1804,8 @@
     hint: document.getElementById("context-hint"),
     bossBar: document.getElementById("boss-bar"),
     bossHealth: document.getElementById("boss-health"),
+    partnerName: document.getElementById("partner-name"),
+    partnerHealth: document.getElementById("partner-health"),
     bossName: document.getElementById("boss-name"),
     announce: document.getElementById("announcement"),
     damage: document.getElementById("damage-flash"),
@@ -3311,7 +3313,8 @@
       0,
       MAPS.length - 1,
     );
-    const formationCount = def.enemies.length + (def.boss ? 1 : 0);
+    const bosses = [def.boss, def.partner].filter(Boolean);
+    const formationCount = def.enemies.length + bosses.length;
     const formationPhase = index * Math.PI / 7;
     const enemies = def.enemies.map((entry, i) => ({
       x: entry[0], y: entry[1], hp: persistedPurification ? 0 : 4, maxHp: 4,
@@ -3326,10 +3329,10 @@
       engagementAngle: formationPhase + i * Math.PI * 2 / formationCount,
       ai: createFpsEnemyAi(entry[0], entry[1], i, false),
     }));
-    if (def.boss) {
+    for (const [x, y] of bosses) {
       const bossHp = Math.max(1, Number(def.bossHp) || 26);
       enemies.push({
-        x: def.boss[0], y: def.boss[1],
+        x, y,
         hp: persistedPurification ? 0 : bossHp,
         maxHp: bossHp,
         dead: persistedPurification,
@@ -3341,7 +3344,7 @@
         postureDelay: 0, postureBrokenTimer: 0,
         engagementSlot: enemies.length,
         engagementAngle: formationPhase + enemies.length * Math.PI * 2 / formationCount,
-        ai: createFpsEnemyAi(def.boss[0], def.boss[1], enemies.length, true),
+        ai: createFpsEnemyAi(x, y, enemies.length, true),
       });
     }
     const missionId = def.id || `fps-mission-${index}`;
@@ -4483,9 +4486,9 @@
 
   function duelRoster(profile) {
     const levels = window.KageLevels;
-    function describe({ id, court, arena, goal }) {
+    function describe({ id, court, arena, goal, hunt }) {
       const character = modularRoster.characters.find(c => c.id === id);
-      const times = goal ? profile.progress?.oathTimes : profile.progress?.duelTimes;
+      const times = hunt ? profile.progress?.huntTimes : goal ? profile.progress?.oathTimes : profile.progress?.duelTimes;
       return {
         id, name: character?.name, goal, bestMs: times?.[id] || 0,
         court: (court || levels.duelArenas[arena]).label, ready: Boolean(character),
@@ -4494,11 +4497,30 @@
     }
     const entries = (levels?.duelists || []).map(describe);
     const oaths = (levels?.oaths || []).map(describe);
+    const hunts = (levels?.hunts || []).map(describe);
+    const alliances = (levels?.alliances || []).map(({ id, fighters, court }) => {
+      const members = fighters.map(f => describe({ ...f, court }));
+      return {
+        id, name: court.label, court: members.map(f => f.name).join(" · "),
+        portrait: members[0].portrait, partner: members[1].portrait, ready: members.every(f => f.ready),
+        bestMs: profile.progress?.allianceTimes?.[id] || 0,
+      };
+    });
+    const rush = { entries: (levels?.bossRush || []).map(describe), cleared: profile.progress?.bossRush?.cleared || 0,
+      bestMs: profile.progress?.bossRush?.bestMs || 0 };
+    const individual = [...entries, ...oaths, ...alliances, ...hunts];
+    const total = individual.length + rush.entries.length;
+    const wins = list => list.filter(d => d.bestMs).length;
+    const cleared = wins(individual) + rush.cleared;
+    // Une alliance vaut un défi, une salle franchie de la procession aussi.
+    // Rejouer un record ou battre le premier membre d'un duo ne donne aucun point.
+    const next = entries.find(d => !d.bestMs) || (rush.cleared < rush.entries.length
+      ? { id: "procession", name: "La procession des six" }
+      : individual.find(d => !d.bestMs));
     return {
-      entries, done: entries.filter(d => d.bestMs).length,
-      oaths, kept: oaths.filter(d => d.bestMs).length,
-      rush: { entries: (levels?.bossRush || []).map(describe), cleared: profile.progress?.bossRush?.cleared || 0,
-        bestMs: profile.progress?.bossRush?.bestMs || 0 },
+      entries, done: wins(entries), oaths, kept: wins(oaths),
+      alliances, defeatedPairs: wins(alliances), hunts, hunted: wins(hunts), rush,
+      progress: { total, cleared, percent: total ? Math.floor(100 * cleared / total) : 0, next },
       available: game.mode === "side" && !game.pendingTravel && !game.duel,
       last: game.lastDuel || null,
     };
@@ -4514,9 +4536,11 @@
     const levels = window.KageLevels;
     const rush = id === "procession";
     const lineup = rush ? levels?.bossRush
-      : [levels?.duelists?.find(d => d.id === id) || levels?.oaths?.find(d => d.id === id)];
+      : [levels?.duelists?.find(d => d.id === id) || levels?.oaths?.find(d => d.id === id)
+        || levels?.alliances?.find(d => d.id === id) || levels?.hunts?.find(d => d.id === id)];
     if (!lineup?.length || game.duel || game.mode !== "side" || game.status !== "campaign"
-        || game.pendingTravel || !lineup.every(d => d && modularRoster.characters.some(c => c.id === d.id))) {
+        || game.pendingTravel || !lineup.every(d => d && (d.fighters || [d]).every(f =>
+          modularRoster.characters.some(c => c.id === f.id)))) {
       return { ok: false, reason: "duel" };
     }
     startRound({ campaign: game, lineup, rush, round: 0, elapsed: 0 });
@@ -4526,17 +4550,20 @@
   function startRound({ campaign, lineup, rush, round, elapsed }) {
     const opponent = lineup[round];
     const { id } = opponent;
-    const entry = modularRoster.characters.find(c => c.id === id);
+    const fighters = opponent.fighters || [opponent];
+    const entries = fighters.map(f => modularRoster.characters.find(c => c.id === f.id));
     const arena = opponent.court || window.KageLevels.duelArenas[opponent.arena];
+    const label = opponent.fighters ? fighters.map(f => f.alias).join(" & ") : entries[0].name;
     const definition = {
-      ...arena, id: "duel-" + id, label: entry.name, enemies: [], bossHp: opponent.hp || 18,
-      altar: arena.boss, bossRosterId: id, musicState: "boss", musicIntensity: 0.84,
-      announcement: arena.label.toUpperCase() + " · " + entry.name.toUpperCase(),
+      ...arena, id: "duel-" + id, label, enemies: [], bossHp: fighters[0].hp || 18,
+      altar: arena.boss, bossRosterId: fighters[0].id, musicState: "boss", musicIntensity: 0.84,
+      announcement: arena.label.toUpperCase() + " · " + label.toUpperCase(),
     };
     // Le duel possède sa propre simulation. Le monde de campagne reste
     // suspendu, même si le joueur arrive en plein combat ou depuis la pause.
     const trial = createGameState(campaign.loadout, definition);
     trial.duel = { campaign, id, lineup, rush, round, elapsed, victoryMs: 0,
+      pair: Boolean(opponent.fighters), hunt: opponent.hunt,
       oath: opponent.oath, goal: opponent.goal, fired: false, brokePosture: false };
     trial.settings = game.settings;
     if (round) trial.health = Math.min(100, game.health + 12);
@@ -4545,13 +4572,22 @@
     const ranged = arsenalWeaponById(trial.loadout.ranged);
     trial.ammo = round ? game.ammo : rangedAmmoCapacity(ranged);
     trial.ammoByType[rangedAmmoType(ranged)] = trial.ammo;
-    const enemy = trial.fps.missions[0].enemies[0];
-    if (opponent.hp) enemy.authoredHp = true;
-    equipRosterEntry(enemy, entry, 40 + (opponent.arena ?? round));
-    enemy.duelist = true;
-    enemy.behaviorFamily = opponent.family;
-    if (opponent.attack) enemy.duelAttack = { ...fpsEnemyCombatProfile(enemy), ...opponent.attack };
-    enemy.ai.heading = Math.PI / 2;
+    const { enemies, player } = trial.fps.missions[0];
+    enemies.forEach((enemy, i) => {
+      const fighter = fighters[i];
+      if (fighter.hp) {
+        enemy.authoredHp = true;
+        enemy.hp = enemy.maxHp = fighter.hp;
+      }
+      equipRosterEntry(enemy, entries[i], 40 + (opponent.arena ?? round) + i);
+      enemy.duelist = true;
+      if (opponent.fighters) enemy.engagementAngle = i === 0 ? Math.PI : 0;
+      enemy.behaviorFamily = fighter.family;
+      if (fighter.attack) {
+        enemy.duelAttack = isMassiveEnemy(enemy) ? fighter.attack : { ...fpsEnemyCombatProfile(enemy), ...fighter.attack };
+      }
+      enemy.ai.heading = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+    });
     clearHeldControls();
     game = trial;
     game.status = "playing";
@@ -4560,7 +4596,9 @@
     lastTime = performance.now();
     enterFps(0, false);
     // Les duellistes à distance laissent à Akio le temps d’entrer avant d’armer leur premier tir.
-    if (enemy.duelAttack?.ranged) enemy.attackCooldown = game.invulnerable;
+    for (const enemy of enemies) {
+      if (enemy.duelAttack?.ranged) enemy.attackCooldown = game.invulnerable;
+    }
     updateHud();
     canvas.focus?.({ preventScroll: true });
   }
@@ -4584,7 +4622,7 @@
     const duel = game.duel;
     if (!duel) return false;
     const { campaign, id, victoryMs, lineup, round, rush } = duel;
-    const result = { id, outcome, ms: victoryMs, record: false, rush, oath: duel.oath };
+    const result = { id, outcome, ms: victoryMs, record: false, rush, oath: duel.oath, pair: duel.pair, hunt: duel.hunt };
     if (rush) {
       // Un repli pendant l'animation de mort valide uniquement cette salle.
       const cleared = round + Number(Boolean(victoryMs));
@@ -4601,7 +4639,7 @@
       result.outcome = "broken";
     } else if (victoryMs) {
       result.outcome = "won";
-      const key = duel.oath ? "oathTimes" : "duelTimes";
+      const key = duel.hunt ? "huntTimes" : duel.pair ? "allianceTimes" : duel.oath ? "oathTimes" : "duelTimes";
       const times = savedProgress()?.[key] || {};
       result.record = !times[id] || victoryMs < times[id];
       if (result.record) window.KageSave?.setProgress?.({ [key]: { ...times, [id]: victoryMs } });
@@ -4793,7 +4831,7 @@
 
     if (game.mode === "side") updateSide(dt);
     else updateFps(dt);
-    if (game.duel?.victoryMs && currentMission().enemies[0].dead) {
+    if (game.duel?.victoryMs && currentMission().enemies.every(e => e.dead)) {
       const { round, lineup } = game.duel;
       if (round + 1 < lineup.length) startRound({ ...game.duel, round: round + 1 });
       else finishDuel("won");
@@ -4954,11 +4992,13 @@
     const previousPhase = enemy.massivePhase || 1;
     if (targetPhase <= previousPhase) return false;
     enemy.massivePhase = targetPhase;
-    const phaseId = phases[targetPhase - 1]?.id || `phase-${targetPhase}`;
     const detachablePart = enemy.massiveProfile?.detachableParts
       ?.find((part) => part.separateSprite);
     const wasAttached = enemy.detachablePartAttached !== false;
-    if (detachablePart?.attachPhase === phaseId) {
+    // Un coup lourd peut franchir deux seuils de vie. Le nodachi du
+    // Kanrei reste déployé même si sa phase intermédiaire est sautée.
+    if (detachablePart?.attachPhase && phases.slice(previousPhase, targetPhase)
+      .some(phase => phase.id === detachablePart.attachPhase)) {
       enemy.detachablePartAttached = true;
     }
     if (detachablePart?.detachTransition === `phase-${targetPhase}`) {
@@ -5841,6 +5881,10 @@
     return null;
   }
 
+  function fpsEnemySpacing(enemy, other) {
+    return fpsEnemyRadius(enemy) + fpsEnemyRadius(other) + 0.16;
+  }
+
   function moveFpsEnemyWithSteering(mission, enemy, goalDx, goalDy, pace) {
     const goalLength = Math.max(0.001, Math.hypot(goalDx, goalDy));
     const baseX = goalDx / goalLength;
@@ -5853,7 +5897,7 @@
       const awayX = enemy.x - other.x;
       const awayY = enemy.y - other.y;
       const separation = Math.hypot(awayX, awayY);
-      const comfort = radius + fpsEnemyRadius(other) + 0.16;
+      const comfort = fpsEnemySpacing(enemy, other);
       if (separation <= 0.001 || separation >= comfort) continue;
       const strength = (comfort - separation) / comfort;
       repelX += awayX / separation * strength;
@@ -5921,7 +5965,6 @@
   }
 
   function fpsEnemyCombatProfile(enemy) {
-    if (enemy.duelAttack) return enemy.duelAttack;
     const family = enemy.behaviorFamily || enemyBehaviorFamily(enemy);
     if (isMassiveEnemy(enemy)) {
       const phase = activeMassivePhase(enemy);
@@ -5943,8 +5986,13 @@
         charge,
         attackKind: charge ? "charge" : "smash",
         pattern,
+        // À chaque phase, recalculer la charge et la vitesse du colosse.
+        // Seule la première phase conserve la durée d'attaque de son arène.
+        sound: enemy.duelAttack?.sound,
+        ...(!enraged && enemy.duelAttack),
       };
     }
+    if (enemy.duelAttack) return enemy.duelAttack;
     if (enemy.boss && (!enemy.duelist || family === "melee")) {
       return {
         family,
@@ -6335,9 +6383,13 @@
         if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) {
           transitionFpsEnemyAi(enemy, "returnHome", "no-target");
         } else {
-          // Une place de flanc sert aux groupes. Seul, le duelliste doit
-          // pouvoir engager depuis l'allée centrale entre deux piliers.
-          const engagementGoal = !enemy.duelist && ai.targetVisible && distance < profile.reach + 2
+          // Si son partenaire barre la route, le combattant au contact
+          // se décale sur son flanc au lieu de pousser dans son dos.
+          const partner = game.duel?.pair && mission.enemies[1 - enemy.engagementSlot];
+          const crowded = partner && isEnemyAlive(partner) && distance > profile.reach
+            && Math.hypot(enemy.x - partner.x, enemy.y - partner.y) < fpsEnemySpacing(enemy, partner);
+          const flank = !enemy.duelist || (partner && !profile.ranged && (crowded || attackLaneBlocked));
+          const engagementGoal = flank && ai.targetVisible && distance < profile.reach + 2
             ? fpsEngagementGoal(mission, enemy, profile)
             : null;
           const retreating = profile.ranged && distance < profile.minRange;
@@ -6841,6 +6893,12 @@
       enemy.hurtTimer = 0;
       enemy.attack = 0;
       if (game.duel) {
+        // La première chute libère la ligne de vue, sans arrêter le chrono
+        // ni attribuer de récompense de campagne.
+        if (currentMission().enemies.some(isEnemyAlive)) {
+          playAudio("playPickup");
+          return true;
+        }
         game.duel.victoryMs = Math.max(1, Math.round(game.duel.elapsed * 1000));
         if (game.duel.oath) game.duel.kept = oathMet(normalized);
         if (game.duel.round + 1 === game.duel.lineup.length) {
@@ -9891,7 +9949,10 @@
         : mount.scale * directionProfile.scale
     );
     const fixed = massiveMount || attachmentRig;
-    let maxDimension = spriteSize * mountScale
+    // Les profils ont moins de marge transparente que les diagonales.
+    // Recaler la main dans la cellule corrigée, mais mesurer la lame à
+    // distance de caméra égale, avant la correction du cadre latéral.
+    let maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * mountScale
       * (fixed ? 1 : grip?.scale ?? presentation.scale);
     const anchor = massiveMount?.anchor || enemyWeaponAnchor(weapon, enemy, kind);
     if (grip?.hanging || grip?.upright) {
@@ -11077,6 +11138,7 @@
   const FPS_COURT_AIR = {
     pine: "spore", flower: "petal", ember: "ember", bolt: "spark",
     moon: "ember", snake: "drip", mask: "spore", rice: "dust", flag: "spark", fan: "petal",
+    lotus: "ember", web: "spore", lance: "dust", abyss: "drip", rail: "spark",
   };
   const FPS_AIR = {
     ember: { cue: "fire", speed: 0.34 },
@@ -11113,6 +11175,11 @@
       rice:   ["....#....", "..#.#.#..", ".##.#.##.", "..#####..", ".#..#..#.", ".##.#.##.", "..#####..", "....#....", "....#...."],
       flag:   ["..#......", "..######.", "..##..#..", "..#..###.", "..######.", "..#......", "..#......", "..#......", ".###....."],
       fan:    ["..#####..", ".#######.", "#########", ".#..#..#.", "..#.#.#..", "...###...", "....#....", "...###...", "........."],
+      lotus:  ["....#....", "...###...", ".#.###.#.", ".#######.", "#.#####.#", ".#######.", "..#####..", "....#....", "..#####.."],
+      web:    ["#...#...#", ".#######.", ".##.#.##.", ".#.###.#.", "#########", ".#.###.#.", ".##.#.##.", ".#######.", "#...#...#"],
+      lance:  ["##.....##", "###...###", ".##...##.", "...#.#...", "....#....", "...#.#...", "..#...#..", ".#.....#.", "#.......#"],
+      abyss:  ["..#####..", ".##...##.", "##.###.##", "#..#.#..#", "#..###..#", "##.....##", ".###.###.", "...#.#...", "....#...."],
+      rail:   ["..#####..", ".#######.", ".#..#..#.", ".#..#..#.", ".#######.", ".#.#.#.#.", ".#######.", "..#...#..", ".#.....#."],
     };
     const rect = (x, y, w, h, color) => {
       c.fillStyle = color;
@@ -11869,9 +11936,9 @@
 
   // Les deux pointes se rejoignent dans la fenêtre de parade. Dessinées
   // dans le masque du personnage, elles disparaissent derrière les murs.
-  function drawOathWindup(enemy, center, top, height) {
-    const profile = enemy.duelAttack;
-    if (!profile || enemy.attack <= 0 || enemy.attackHitApplied || !isEnemyAlive(enemy)) return;
+  function drawDuelWindup(enemy, center, top, height) {
+    if (!enemy.duelAttack || enemy.attack <= 0 || enemy.attackHitApplied || !isEnemyAlive(enemy)) return;
+    const profile = fpsEnemyCombatProfile(enemy);
     const impact = enemy.attack - enemy.attackDuration * (1 - profile.activeAt);
     if (impact <= 0) return;
     const imminent = impact <= PLAYER_PARRY_WINDOW;
@@ -11994,7 +12061,8 @@
         drawEnemyWeapon(
           enemy,
           animation,
-          { width: renderWidth, height: renderHeight, croppedSet: massiveBoss ? modularEnemy : null },
+          { width: renderWidth, height: renderHeight, croppedSet: massiveBoss ? modularEnemy : null,
+            weaponHeight: profileScale === 1 ? renderHeight : Math.round(projectedHeight * reactionScale) },
           true,
           frame,
         );
@@ -12070,7 +12138,7 @@
       ) {
         drawProjectedWeapon();
       }
-      drawOathWindup(enemy, projection.screenX, renderTop, renderHeight);
+      drawDuelWindup(enemy, projection.screenX, renderTop, renderHeight);
       ctx.restore();
       return;
     }
@@ -12404,7 +12472,10 @@
     const height = map.length * scale + 8;
     const compact = compactMap?.matches;
     const right = compact && !portraitMap?.matches && document.body.classList.contains("leftHanded");
-    mapPanel(right ? W - width - 9 : 9, compact ? 103 : 46, width, height);
+    // En portrait la carte est agrandie. Sous la ligne de fuite elle
+    // laisse les deux adversaires visibles à l'entrée de l'arène.
+    const mapY = portraitMap?.matches ? H - Math.ceil(height * 1.5) - 9 : compact ? 9 : 46;
+    mapPanel(right ? W - width - 9 : 9, mapY, width, height);
     let trail = missionTrails.get(mission);
     if (!trail) {
       trail = { cells: new Set(), spotted: false };
@@ -12440,8 +12511,10 @@
     ctx.strokeStyle = "#ddffff";
     ctx.strokeRect(Math.round(entryX * scale) - 2.5, Math.round(entryY * scale) - 2.5, 5, 5);
     if (game.duel) {
-      const opponent = mission.enemies[0];
-      mapDiamond(Math.round(opponent.x * scale), Math.round(opponent.y * scale), "#ff7d78");
+      mission.enemies.forEach((opponent, i) => {
+        if (isEnemyAlive(opponent)) mapDiamond(Math.round(opponent.x * scale), Math.round(opponent.y * scale),
+          i === 0 ? "#ff7d78" : "#79e2ff");
+      });
     } else {
       mapDiamond(Math.round(altar.x * scale), Math.round(altar.y * scale), mission.purified ? "#83f4b8" : "#ffd071");
     }
@@ -12538,6 +12611,8 @@
     if (dom.seals.title !== sealTitle) dom.seals.title = sealTitle;
     hudText(dom.score, game.kills);
     hudText(dom.mode, game.duel?.rush ? "LA PROCESSION DES SIX"
+      : game.duel?.hunt ? "CHASSE AUX GÉANTS"
+      : game.duel?.pair ? "LES CINQ ALLIANCES"
       : game.duel?.oath ? "SERMENTS DE MINUIT"
       : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE");
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
@@ -12566,7 +12641,15 @@
       ? game.side.enemies.find((enemy) => enemy.boss && !enemy.dead)
       : mission?.enemies.find((enemy) => enemy.boss && !enemy.dead);
     if (dom.bossBar.hidden !== !boss) dom.bossBar.hidden = !boss;
-    if (boss) {
+    dom.bossBar.classList.toggle("paired", Boolean(game.duel?.pair));
+    if (game.duel?.pair) {
+      const { fighters } = game.duel.lineup[0];
+      const [left, right] = mission.enemies;
+      hudText(dom.bossName, fighters[0].alias.toUpperCase());
+      hudText(dom.partnerName, fighters[1].alias.toUpperCase());
+      dom.bossHealth.style.width = Math.max(0, left.hp / left.maxHp) * 100 + "%";
+      dom.partnerHealth.style.width = Math.max(0, right.hp / right.maxHp) * 100 + "%";
+    } else if (boss) {
       const phase = isMassiveEnemy(boss) ? ` · PHASE ${boss.massivePhase || 1}` : "";
       hudText(dom.bossName, `${String(boss.modularEntry?.name || "LE DAIMYŌ CORROMPU").toUpperCase()}${phase}`);
       dom.bossHealth.style.width = `${Math.max(0, boss.hp / boss.maxHp) * 100}%`;
@@ -12577,6 +12660,11 @@
     if (game.duel) {
       const { elapsed, victoryMs } = game.duel;
       const seconds = ((victoryMs || elapsed * 1000) / 1000).toFixed(2).replace(".", ",");
+      if (game.duel.hunt) return `${victoryMs ? "Géant abattu" : "Chasse"} · ${seconds} s · E retour`;
+      if (game.duel.pair) {
+        const remaining = currentMission().enemies.filter(isEnemyAlive).length;
+        return `${remaining ? (2 - remaining) + "/2 vaincus" : "Victoire"} · ${seconds} s · E retour`;
+      }
       if (game.duel.oath) {
         const { oath, goal, kept } = game.duel;
         const maintain = oath === "untouched" || oath === "blade";
@@ -13543,6 +13631,8 @@
           x: enemy.x,
           y: enemy.y,
           hp: enemy.hp,
+          phase: enemy.massivePhase || null,
+          equipmentAttached: enemy.detachablePartAttached,
           dead: enemy.dead,
           radius: fpsEnemyRadius(enemy),
           engagementSlot: enemy.engagementSlot,

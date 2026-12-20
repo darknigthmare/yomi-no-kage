@@ -19,11 +19,20 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 [Comparer les six arènes des Serments de minuit et les silhouettes sous six angles](serments-de-minuit.jpg)
 
-Les contrôles à 33 et 16,67 ms vérifient que le premier tir de Murasaki touche Akio immobile après la protection d’entrée et qu’un pas de côté permet de l’éviter. Les trois tireurs peuvent riposter après une demi-seconde de pression continue au contact. Les captures montrent les poses au repos. Deux mouvements restent à examiner au ralenti, la hauteur de la main du Maître Nō quand il est touché de dos et le mouvement des mains du Brigadier en fin d’attaque de dos.
+Les contrôles à 33 et 16,67 ms vérifient que le premier tir de Murasaki touche Akio immobile après la protection d’entrée et qu’un pas de côté permet de l’éviter. Les trois tireurs peuvent riposter après une demi-seconde de pression continue au contact. Les captures montrent les poses au repos.
+
+### Prises d’armes des boss
+
+Les corrections portent sur **216 poses et 432 points de prise**. Les 96 premières couvrent le Maître Nō quand il est touché et le Brigadier pendant l’attaque, avec six images sous huit angles pour chacun. Les 120 suivantes couvrent les dix boss des alliances vus de face, au repos et en marche. La reconstruction vérifie que les deux points de chaque pose se trouvent sur des pixels du personnage. Les points cachés derrière le corps sont estimés à partir du poignet ou de la sortie de manche. Le contrôle dans Chromium à 128 px a vérifié les pivots et le dégagement au sol. Le moteur applique la correction de taille du profil au point d’attache et conserve la taille projetée de l’arme.
 
 - **Akio.** Les points de prise suivent chaque pose et le miroir gauche/droite. En vue subjective, les doigts passent devant le manche et les manches rejoignent le bas du cadre. Sur 53 armes, le test mesure 3 816 contacts, 432 montages de chaînes et 180 cas de tir.
 - **Ennemis.** La prise touche un pixel opaque sur 44 armes à main sur 44, contre 30 au départ. Le joug de l’Aka-Ushi possède son propre point d’attache. Le test parcourt 22 680 poses actives et 5 670 poses de mort pour 105 ennemis.
-- **Profondeur.** Les acteurs, autels, lanternes et coffres sont triés selon leur profondeur dans l’axe de la caméra. Chaque colonne de mur découpe les silhouettes. Sur les 1 008 poses de repos étudiées pour les 21 rôles de boss, les dépassements calculés du plafond passent de 596 à zéro. Les tests du rendu dans Chromium couvrent les 17 missions FPS et les 25 adversaires des 16 arènes.
+- **Alliances et géants.** Les piliers du Jardin des poisons ont été écartés pour que Kumo et Midori soient visibles dès l’entrée. Le contrôle compare les pixels modifiés pendant le dessin de chaque boss à sa silhouette sans obstacle. Les dix boss atteignent le seuil de 90 % de pixels visibles à l’entrée. Le contrôle mesure aussi le raccord au sol des géants dans les 21 phases des chasses. [Voir les captures en jeu](alliances-et-geants.jpg).
+- **Profondeur.** Les acteurs, autels, lanternes et coffres sont triés selon leur profondeur dans l’axe de la caméra. Chaque colonne de mur découpe les silhouettes. Sur les 1 008 poses de repos étudiées pour les 21 rôles de boss, les dépassements calculés du plafond passent de 596 à zéro. Les tests du rendu dans Chromium couvrent les 17 missions FPS et les 45 adversaires des 21 arènes.
+
+Le détecteur de silhouettes confondait la main levée de Nuno-Kyojin avec une seconde tête sur la dernière pose de blessure, vue de dos à gauche. Il mesure désormais les deux dimensions de chaque forme et recherche aussi les corps disjoints sur les poses ambiguës. Deux tests couvrent cette main et une silhouette à deux têtes décalées.
+
+Le contrôle du détourage lit la couleur déclarée par chaque import. Trois personnages de Neo-Edo utilisent un fond vert. Sur les planches de Shōgun Zéro, les 14 pixels roses signalés par le contrôle précédent se trouvaient à l’intérieur de l’armure. Les deux profils historiques conservent le contrôle du fond magenta.
 
 ## Combat et lisibilité en mouvement
 

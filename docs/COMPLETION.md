@@ -7,7 +7,7 @@
 ## Où suivre les chiffres
 
 - **En partie**, ouvrir le refuge avec `C`. Le premier compteur suit la chronique sur 100. Le second indique la part de la route principale parcourue. Les pourcentages sont arrondis à l’entier inférieur.
-- **Dans [l’artbook](../assets.html)**, ouvrir « Vues FPS dessinées », puis un acte, une annexe, un sauvetage, une arène, une salle de la procession ou un serment. Choisir un personnage et « Comparer les 8 vues ». Le choix de l’animation et de la pose s’applique aux huit angles. Sélectionner une vignette pour l’agrandir. Les légendes distinguent les dessins, les profils historiques et les projections.
+- **Dans [l’artbook](../assets.html)**, ouvrir « Vues FPS dessinées », puis un acte, une annexe, un sauvetage, une arène, une salle de la procession, un serment, une alliance ou une chasse. Choisir un personnage et « Comparer les 8 vues ». Le choix de l’animation et de la pose s’applique aux huit angles. Sélectionner une vignette pour l’agrandir. Les légendes distinguent les six angles dessinés des deux profils historiques.
 - **Depuis la racine du dépôt**, `node tools/audit-completion.mjs` produit le tableau suivant. L’option `--json` donne aussi les identifiants qui manquent à chaque mission et les totaux des décors, plateformes et portails.
 
 ## Comment atteindre 100 % en jeu
@@ -136,7 +136,25 @@ Depuis une zone 2D, ouvrir le refuge avec `C`, puis **Le Pin Noir → Serments d
 | Brigadier Engeki | La place des étendards | 23 | Ne tirer aucun projectile, même à côté |
 | Générale Murasaki | Le bastion des glycines | 28 | Porter le coup fatal avec une attaque lourde |
 
-La simulation des combats utilise les commandes clavier et la visée tactile, avec l’équipement de départ. Le test lit les coordonnées et l’état d’attaque des adversaires. Il conserve les dégâts, les positions de départ et les comportements du jeu. Il vérifie les 13 duels, les six serments et une traversée des six salles à deux cadences, 33 ms et 16,67 ms par pas. Le test séparé de la chronique force aussi les cas d’échec et de reprise.
+## Les cinq alliances et la chasse aux géants
+
+[Voir les cinq duos et les changements de phase des géants](alliances-et-geants.jpg)
+
+Dans **Le Pin Noir**, le compteur des épreuves additionne 13 duels, les 6 salles de la procession, 6 serments, 5 alliances et 10 chasses. Les **40 points** sont distincts des 100 étapes de la chronique. Le bouton « Prochain défi » amène au premier combat inachevé et laisse le choix de le lancer. Un nouveau record ne donne aucun point supplémentaire.
+
+| Arène | Repère rouge | Repère bleu | Conseil |
+|---|---|---|---|
+| Le cloître des cendres | Prieur du Lotus Noir | Prêtresse des Cendres Suzaku | Coupe la ligne de vue de Suzaku derrière les piliers. |
+| Le jardin des poisons | Maître Shinobi Kumo | Apothicaire Midori | Sors de l’allée centrale pour esquiver les tirs de Midori. |
+| La lice des bannières | Cavalier Kurogoma | Émissaire Kagemori | Évite la lance par un pas de côté avant de riposter. |
+| Le puits du Yomi | Yokozuna Ganryū | Vaisseau du Yomi | Contourne les deux piliers pour séparer les assaillants. |
+| Le dernier quai de Neo-Edo | Colosse de la ligne Yomi | Shōgun Zéro | Attire le Shōgun dans une allée latérale avant l’arrivée du Colosse. |
+
+Les deux adversaires se battent simultanément. Le premier vaincu disparaît de la carte. La partie continue avec les PV et les munitions restants. Une défaite ou une sortie après une seule élimination laisse le record intact. Les deux ordres de victoire sont testés. Un combattant au contact peut contourner son partenaire. Le contrôle d’approche garde Akio immobile et invulnérable pour vérifier que les deux boss de chaque alliance engagent le combat en moins de 18 secondes.
+
+La chasse réutilise dix cours du refuge. Neuf géants ont deux phases et le Kanrei en a trois. Le contrôle de chaque seuil vérifie les changements d’équipement et les appuis au sol. Un test supplémentaire vérifie que le Kanrei porte son nodachi si un seul coup franchit les deux seuils. Les piliers de la place des étendards, de la cour des érables rouges et du temple de la cascade noire laissent trois cases libres au centre. Les dix géants peuvent désormais atteindre et blesser Akio immobile à l’entrée en moins de 16 secondes, contre sept avant correction.
+
+La simulation des combats utilise les commandes clavier et la visée tactile, avec l’équipement de départ. Le test lit les coordonnées et l’état d’attaque des adversaires. Il conserve les dégâts, les positions de départ et les comportements du jeu. Il vérifie les 13 duels, les six serments, les cinq alliances, les dix chasses et une traversée des six salles à deux cadences, 33 ms et 16,67 ms par pas. Le test séparé de la chronique force aussi les cas d’échec et de reprise.
 
 ## Mesures de la version locale
 
@@ -150,18 +168,18 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Exploration 2D | 246/246 plateformes, 7/7 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 552 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
 | Décors | 28 ambiances, 218 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent six plans, les huit zones panoramiques en ont cinq. |
 | Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis et des effets aux réceptions et collectes. |
-| Lumière FPS | 7 variantes dans 17 intérieurs et 16 arènes | Projection, occultation, arrêt des particules en pause et option de réduction des mouvements dans les 33 salles. |
+| Lumière FPS | 7 variantes dans 17 intérieurs et 21 arènes | Projection, occultation, arrêt des particules en pause et option de réduction des mouvements dans les 38 salles. |
 | Journal et refuge | 21/21 fragments, 7/7 caches, 4/4 contrats, 3/3 intérieurs secrets | Collecte, rechargement et remise unique vérifiés. Les 28 foyers deviennent accessibles. Le test de voyage couvre la pause et une reprise entre les actes I et VII. |
 | Dōjō | 53/53 entrées accessibles avant la dernière arène | Trois au départ. En ouvrant le dōjō avec `I`, les paliers de campagne donnent 9, 15, 22, 30, 39, 45 puis 53 entrées disponibles. Tests avec progression simulée. |
 | Animation 2D | 106 personnages, 530 planches, 3 180 poses | Cinq animations de base par personnage. Akio dispose aussi de cinq planches FPS de base. Les mouvements spécialisés restent à dessiner. |
-| Bestiaire FPS | 105/105 ennemis, 840 banques, 4 200 planches, 25 200 poses | Le moteur peut charger huit angles pour chaque ennemi. Cette mesure inclut les projections. |
-| Pack modulaire | 34 404 PNG et 451 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
-| Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments et 16/16 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Contrôle du rendu des personnages et des 320 colonnes texturées de chaque arène dans Chromium. |
-| Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **510/630 au total (80,95 %)** | Six orientations par personnage, hors profils. Les 85 personnages utilisés en FPS passent le contrôle strict. Il vérifie 680 banques, 3 400 planches et 20 400 poses, profils inclus. |
+| Bestiaire FPS | 105/105 ennemis, 840 banques, 4 200 planches, 25 200 poses | Le moteur peut charger huit angles pour chaque ennemi. Deux profils de référence et six autres angles indépendants par personnage. |
+| Pack modulaire | 34 524 PNG et 503 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
+| Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
+| Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
 | Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | 27 rendus stéréo sans écrêtage couvrent 8 effets météo, les pas et réceptions sur 8 matières et 3 signaux de duel. Le mixage complet demande encore une écoute humaine. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](commandes-tactiles.jpg) sur six formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 24 configurations Chromium. |
-| Chargement | 35,96 Mo puis 6,69 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 881 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
-| Distribution | 5 068/5 068 URL locales accessibles | Le registre compressé, le catalogue et les six nouvelles planches de face au repos du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/7a362dc60ac33a653a14cae7f8f70a1176dc0c35) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+| Chargement | 35,96 Mo puis 6,72 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 892 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Distribution | 5 068/5 068 URL locales accessibles | Le registre compressé, le catalogue et les vingt nouvelles planches de face au repos du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/14171c092ef1eef351b204d73748b83ea1246578) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -169,7 +187,7 @@ Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le jo
 
 Les 30 personnages de la campagne et les 24 des annexes ont 12 personnages en commun. Les sauvetages ajoutent 18 personnages aux 42 précédents et réemploient sept personnages des actes VI et VII. Sur les **131 apparitions** observées dans les 17 intérieurs, on compte donc **60 personnages distincts et 360/360 vues dessinées**. Le test Chromium compare chaque apparition avec la distribution prévue pour la mission.
 
-Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animations de six poses. Après les 36 vues de la procession, les Serments de minuit portent le bilan de 474 à 510 avec **36 atlas ImageGen supplémentaires**, soit 1 080 nouvelles poses. Les profils historiques sont conservés. Le moteur adapte leur échelle pose par pose en gardant les pieds au sol. L’audit vérifie la provenance des PNG, repère les fichiers identiques et exclut les projections.
+Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animations de six poses. La procession et les Serments de minuit apportent 72 vues de boss. Les cinq alliances et les chasses portent le bilan de 510 à 630 avec **120 atlas ImageGen supplémentaires**, soit 3 600 nouvelles poses. Les profils historiques sont conservés. Le moteur adapte leur échelle pose par pose en gardant les pieds au sol. L’audit vérifie la provenance des PNG, repère les fichiers identiques et exclut les projections.
 
 | Famille du bestiaire | Personnages couverts | Vues dessinées | Couverture | Vues restantes |
 |---|---:|---:|---:|---:|
@@ -177,13 +195,13 @@ Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animat
 | Ordinaires | 22/22 | 132/132 | 100 % | 0 |
 | Spéciaux | 24/24 | 144/144 | 100 % | 0 |
 | Sous-boss | 21/21 | 126/126 | 100 % | 0 |
-| Boss | 12/22 | 72/132 | 54,55 % | 60 |
-| Géants | 0/10 | 0/60 | 0 % | 60 |
-| **Bestiaire entier** | **85/105** | **510/630** | **80,95 %** | **120** |
+| Boss | 22/22 | 132/132 | 100 % | 0 |
+| Géants | 10/10 | 60/60 | 100 % | 0 |
+| **Bestiaire entier** | **105/105** | **630/630** | **100 %** | **0** |
 
-Ces familles viennent du registre graphique. Un personnage peut jouer le rôle de boss sans appartenir à la famille « Boss ». Le daimyō du donjon est ainsi classé parmi les historiques. Les 20 personnages qui utilisent encore des projections restent hors des 17 missions FPS et des trois épreuves du refuge. Il reste 120 vues à réaliser, soit 3 600 poses.
+Ces familles viennent du registre graphique. Un personnage peut jouer le rôle de boss sans appartenir à la famille « Boss ». Le daimyō du donjon est ainsi classé parmi les historiques. Les 60 personnages distincts des missions et les 45 adversaires supplémentaires du refuge couvrent le bestiaire entier. Les 210 profils de référence sont exclus du calcul des 630 vues.
 
-Les contrôles automatisés mesurent la couverture et la cohérence technique. Ils ne certifient pas la ressemblance au pixel près. L’alternance des appuis reste parfois peu lisible sur les diagonales du Hatamoto et du Gardien. L’ourlet du Navetteur varie selon la foulée. À fort zoom, des pixels violets sombres restent visibles sur certains contours du rōnin. Les deux profils de la miko, historiquement nommés à l’envers, sont affichés dans le bon sens en jeu et dans l’artbook. La démarche de Yoriki varie peu en diagonale. Certains gestes de face du Rōnin et du Sōhei utilisent les deux mains alors que les diagonales n’en montrent qu’une. La vue avant droite de l’Abbé de Kurotaki est légèrement plus chaude que les autres. L’[audit visuel](AUDIT_VISUEL.md) mesure les raccords du décor et les prises sur les poses d’animation. Les transitions en combat restent à inspecter en partie réelle.
+Les contrôles automatisés mesurent la couverture et la cohérence technique. Ils ne certifient pas la ressemblance au pixel près. L’alternance des appuis reste parfois peu lisible sur les diagonales du Hatamoto et du Gardien. L’ourlet du Navetteur varie selon la foulée. À fort zoom, des pixels violets sombres restent visibles sur certains contours du rōnin et du Colosse. Les bandages de Ganryū varient légèrement d’une pose à l’autre. Les deux profils de la miko, historiquement nommés à l’envers, sont affichés dans le bon sens en jeu et dans l’artbook. La démarche de Yoriki varie peu en diagonale. Certains gestes de face du Rōnin et du Sōhei utilisent les deux mains alors que les diagonales n’en montrent qu’une. La vue avant droite de l’Abbé de Kurotaki est légèrement plus chaude que les autres. L’[audit visuel](AUDIT_VISUEL.md) mesure les raccords du décor et les prises sur les poses d’animation. Les transitions en combat restent à inspecter en partie réelle.
 
 ## Contrôles reproductibles
 
@@ -204,11 +222,12 @@ node tools/verify-modular-registry.mjs
 node tools/build-directional-authoring-prompts.mjs --check
 python3 tools/validate-2d-spatial.py
 python3 tools/validate-fps-player.py
+python3 tools/test-fps-silhouettes.py
 python3 tools/validate-fps-enemies.py
 python3 tools/sprite_pipeline.py validate --root assets/modular
 ```
 
-L’option `--validate-playable-art` contrôle les 17 missions, les 13 duels, la procession et les six serments. L’option `--validate-mission-art` contrôle les 17 missions seules. L’option `--validate-campaign-art` limite ce contrôle aux sept missions obligatoires. Le rapport signale les familles incomplètes et propose trois personnages à illustrer, en donnant la priorité aux adversaires déjà jouables. Avec `--json`, le champ `nextCharacters` donne leurs identifiants et les vues manquantes.
+L’option `--validate-playable-art` contrôle les 17 missions, les 13 duels, la procession, les six serments, les cinq alliances et les dix chasses. L’option `--validate-mission-art` contrôle les 17 missions seules. L’option `--validate-campaign-art` limite ce contrôle aux sept missions obligatoires. Si des vues manquent, le rapport signale les familles incomplètes et propose jusqu’à trois personnages à illustrer, en donnant la priorité aux adversaires déjà jouables. Avec `--json`, le champ `nextCharacters` donne leurs identifiants et les vues manquantes.
 
 Pour vérifier le jeu servi par `python3 -m http.server 8765`, les tests suivants utilisent Chromium et Playwright. Les captures FPS produisent aussi un fichier `coverage.json` qui recense les apparitions observées. Le dernier programme requiert la version Python de Playwright et produit la galerie dans `tmp/`.
 
@@ -220,11 +239,11 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande signale encore 120 vues à dessiner. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS et quinze scénarios Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS et seize scénarios Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 
-- Compléter et inspecter les vues du bestiaire, les animations spéciales d’Akio et les attaches des accessoires en mouvement.
+- Dessiner les animations spécialisées d’Akio, puis vérifier en mouvement la continuité des prises et le passage des diagonales aux profils historiques.
 - Éprouver les neuf combats de boss sans assistance, la variété des comportements, les choix d’équipement et l’économie du refuge en partie réelle.
 - Chronométrer au moins cinq personnes qui découvrent la campagne. L’objectif de huit à dix heures reste à démontrer.
 - Contrôler le son, la lisibilité et la fluidité sur téléphone et manette physiques, y compris pendant les foules et les grands combats.
