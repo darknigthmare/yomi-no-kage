@@ -6,7 +6,7 @@
   "frameWidth": 96,
   "frameHeight": 128,
   "sourceCharacter": "boss/boss-11-brigadier-engeki",
-  "sourceView": "Eight explicit single-silhouette raster banks (four cardinal, four diagonal)",
+  "sourceView": "Six individually authored FPS directions plus preserved complete left/right lateral banks",
   "groundAnchor": [
     0.5,
     1.0
@@ -153,14 +153,28 @@
   "fpsDirections": {
     "front": {
       "direction": "front",
-      "source": "Frame-locked OpenAI lateral sequence with single-silhouette nearest-neighbor front projection",
-      "sourceKind": "cardinal-bitmap-source",
-      "derivedFrom": [
-        "left"
-      ],
+      "source": "Individually authored 6x5 atlas normalized as one complete silhouette per cell",
+      "sourceKind": "authored-directional-atlas",
+      "sourceAtlas": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/sources-authored-six-way-v1/front-imagegen-raw.png",
+      "sourceSha256": "b2e25f053a18761f28db78d97f231794e0882d4ebb68c77c8157fceb17ba4fe9",
+      "derivedFrom": null,
       "orientationToward": null,
-      "authoredAxialView": false,
+      "authoredDirection": true,
+      "authoredAxialView": true,
       "singleSilhouetteSource": true,
+      "pixelTransforms": {
+        "gridCrop": true,
+        "gridSegmentation": "transparent-gutters-v1",
+        "chromaOrAlphaCleanup": true,
+        "globalNearestScale": true,
+        "grounding": "bottom-center",
+        "fusion": false,
+        "mirror": false,
+        "projection": false,
+        "interpolation": false,
+        "phaseSynthesis": false
+      },
+      "weaponsBakedIntoBody": false,
       "animations": {
         "idle": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/front/sheets/idle.png",
         "move": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/front/sheets/move.png",
@@ -213,14 +227,28 @@
     },
     "front-left": {
       "direction": "front-left",
-      "source": "Derived single-silhouette 45-degree pixel projection from front toward left",
-      "sourceKind": "derived-diagonal-bitmap",
-      "derivedFrom": [
-        "front"
-      ],
-      "orientationToward": "left",
+      "source": "Individually authored 6x5 atlas normalized as one complete silhouette per cell",
+      "sourceKind": "authored-directional-atlas",
+      "sourceAtlas": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/sources-authored-six-way-v1/front-left-imagegen-raw.png",
+      "sourceSha256": "cc3ef657104d73449009feb509f9c60314773113458c1d8bfcda942a67a787ac",
+      "derivedFrom": null,
+      "orientationToward": null,
+      "authoredDirection": true,
       "authoredAxialView": false,
       "singleSilhouetteSource": true,
+      "pixelTransforms": {
+        "gridCrop": true,
+        "gridSegmentation": "transparent-gutters-v1",
+        "chromaOrAlphaCleanup": true,
+        "globalNearestScale": true,
+        "grounding": "bottom-center",
+        "fusion": false,
+        "mirror": false,
+        "projection": false,
+        "interpolation": false,
+        "phaseSynthesis": false
+      },
+      "weaponsBakedIntoBody": false,
       "animations": {
         "idle": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/front-left/sheets/idle.png",
         "move": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/front-left/sheets/move.png",
@@ -330,14 +358,28 @@
     },
     "back-left": {
       "direction": "back-left",
-      "source": "Derived single-silhouette 45-degree pixel projection from back toward left",
-      "sourceKind": "derived-diagonal-bitmap",
-      "derivedFrom": [
-        "back"
-      ],
-      "orientationToward": "left",
+      "source": "Individually authored 6x5 atlas normalized as one complete silhouette per cell",
+      "sourceKind": "authored-directional-atlas",
+      "sourceAtlas": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/sources-authored-six-way-v1/back-left-imagegen-raw.png",
+      "sourceSha256": "0cc92e25588aae5daa300de09c15b9efde94cc098d98b8ee292b0797e478df11",
+      "derivedFrom": null,
+      "orientationToward": null,
+      "authoredDirection": true,
       "authoredAxialView": false,
       "singleSilhouetteSource": true,
+      "pixelTransforms": {
+        "gridCrop": true,
+        "gridSegmentation": "transparent-gutters-v1",
+        "chromaOrAlphaCleanup": true,
+        "globalNearestScale": true,
+        "grounding": "bottom-center",
+        "fusion": false,
+        "mirror": false,
+        "projection": false,
+        "interpolation": false,
+        "phaseSynthesis": false
+      },
+      "weaponsBakedIntoBody": false,
       "animations": {
         "idle": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/back-left/sheets/idle.png",
         "move": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/back-left/sheets/move.png",
@@ -390,14 +432,28 @@
     },
     "back": {
       "direction": "back",
-      "source": "Frame-locked OpenAI lateral sequence with single-silhouette nearest-neighbor back projection",
-      "sourceKind": "cardinal-bitmap-source",
-      "derivedFrom": [
-        "left"
-      ],
+      "source": "Individually authored 6x5 atlas normalized as one complete silhouette per cell",
+      "sourceKind": "authored-directional-atlas",
+      "sourceAtlas": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/sources-authored-six-way-v1/back-imagegen-raw.png",
+      "sourceSha256": "672ea4fb57b8b1ba763b421171be768882f445f4b85ffeae50a677b9c86b96db",
+      "derivedFrom": null,
       "orientationToward": null,
-      "authoredAxialView": false,
+      "authoredDirection": true,
+      "authoredAxialView": true,
       "singleSilhouetteSource": true,
+      "pixelTransforms": {
+        "gridCrop": true,
+        "gridSegmentation": "transparent-gutters-v1",
+        "chromaOrAlphaCleanup": true,
+        "globalNearestScale": true,
+        "grounding": "bottom-center",
+        "fusion": false,
+        "mirror": false,
+        "projection": false,
+        "interpolation": false,
+        "phaseSynthesis": false
+      },
+      "weaponsBakedIntoBody": false,
       "animations": {
         "idle": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/back/sheets/idle.png",
         "move": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/back/sheets/move.png",
@@ -450,14 +506,28 @@
     },
     "back-right": {
       "direction": "back-right",
-      "source": "Derived single-silhouette 45-degree pixel projection from back toward right",
-      "sourceKind": "derived-diagonal-bitmap",
-      "derivedFrom": [
-        "back"
-      ],
-      "orientationToward": "right",
+      "source": "Individually authored 6x5 atlas normalized as one complete silhouette per cell",
+      "sourceKind": "authored-directional-atlas",
+      "sourceAtlas": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/sources-authored-six-way-v1/back-right-imagegen-raw.png",
+      "sourceSha256": "3ed00c969569a4c5ada31a2513a5bad33ed152407c9586ac00b3c883d5d81c9e",
+      "derivedFrom": null,
+      "orientationToward": null,
+      "authoredDirection": true,
       "authoredAxialView": false,
       "singleSilhouetteSource": true,
+      "pixelTransforms": {
+        "gridCrop": true,
+        "gridSegmentation": "transparent-gutters-v1",
+        "chromaOrAlphaCleanup": true,
+        "globalNearestScale": true,
+        "grounding": "bottom-center",
+        "fusion": false,
+        "mirror": false,
+        "projection": false,
+        "interpolation": false,
+        "phaseSynthesis": false
+      },
+      "weaponsBakedIntoBody": false,
       "animations": {
         "idle": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/back-right/sheets/idle.png",
         "move": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/back-right/sheets/move.png",
@@ -570,14 +640,28 @@
     },
     "front-right": {
       "direction": "front-right",
-      "source": "Derived single-silhouette 45-degree pixel projection from front toward right",
-      "sourceKind": "derived-diagonal-bitmap",
-      "derivedFrom": [
-        "front"
-      ],
-      "orientationToward": "right",
+      "source": "Individually authored 6x5 atlas normalized as one complete silhouette per cell",
+      "sourceKind": "authored-directional-atlas",
+      "sourceAtlas": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/sources-authored-six-way-v1/front-right-imagegen-raw.png",
+      "sourceSha256": "ff4d3cf2faa035022bfe1008bd3f0dac88b3c5694c87637dd0ae4c705db4676b",
+      "derivedFrom": null,
+      "orientationToward": null,
+      "authoredDirection": true,
       "authoredAxialView": false,
       "singleSilhouetteSource": true,
+      "pixelTransforms": {
+        "gridCrop": true,
+        "gridSegmentation": "transparent-gutters-v1",
+        "chromaOrAlphaCleanup": true,
+        "globalNearestScale": true,
+        "grounding": "bottom-center",
+        "fusion": false,
+        "mirror": false,
+        "projection": false,
+        "interpolation": false,
+        "phaseSynthesis": false
+      },
+      "weaponsBakedIntoBody": false,
       "animations": {
         "idle": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/front-right/sheets/idle.png",
         "move": "assets/modular/fps/characters/boss/boss-11-brigadier-engeki/directions/front-right/sheets/move.png",
@@ -630,7 +714,7 @@
     }
   },
   "viewCoverage": {
-    "mode": "fps-eight-way-explicit",
+    "mode": "fps-eight-way-explicit-authored",
     "directions": [
       "front",
       "front-left",
@@ -647,17 +731,32 @@
       "left",
       "right"
     ],
-    "derivedDiagonalBanks": [
+    "derivedDiagonalBanks": [],
+    "frontBackAuthored": true,
+    "rightProfile": "explicit-bitmap-horizontal-turn",
+    "runtimeSequence": "authored-six-plus-preserved-lateral",
+    "imagegenRawRuntimeUse": false,
+    "authoredDirections": [
+      "front",
       "front-left",
       "back-left",
+      "back",
       "back-right",
       "front-right"
     ],
-    "frontBackAuthored": false,
-    "rightProfile": "explicit-bitmap-horizontal-turn",
-    "runtimeSequence": "single-lateral-frame-locked",
-    "imagegenRawRuntimeUse": false,
-    "frameLockedProjection": "single-lateral-silhouette-nearest-neighbor"
+    "lateralDirectionsPreserved": [
+      "left",
+      "right"
+    ],
+    "authoredAtlasRuntimeUse": "normalized-exports",
+    "authoredImportFingerprint": "9499611307aa5000e214bc44e4c7a5d50e177e448e35a08aa0543751a9fea71c",
+    "forbiddenTransforms": [
+      "fusion",
+      "mirror-authored-directions",
+      "projection",
+      "interpolation",
+      "phase-synthesis"
+    ]
   },
   "weaponRig": {
     "schema": 1,
@@ -1084,12 +1183,64 @@
           "idle": [
             {
               "primaryHand": [
-                0.7448,
-                0.5273
+                0.7969,
+                0.6836
               ],
               "secondaryHand": [
-                0.276,
-                0.5273
+                0.1823,
+                0.6914
+              ],
+              "angle": -0.0127,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7969,
+                0.668
+              ],
+              "secondaryHand": [
+                0.1927,
+                0.6758
+              ],
+              "angle": -0.0129,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7969,
+                0.6523
+              ],
+              "secondaryHand": [
+                0.1927,
+                0.6602
+              ],
+              "angle": -0.0131,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7969,
+                0.6836
+              ],
+              "secondaryHand": [
+                0.2031,
+                0.6914
+              ],
+              "angle": -0.0131,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7865,
+                0.7148
+              ],
+              "secondaryHand": [
+                0.2135,
+                0.7148
               ],
               "angle": 0.0,
               "scale": 0.7186,
@@ -1097,66 +1248,14 @@
             },
             {
               "primaryHand": [
-                0.7552,
-                0.5273
-              ],
-              "secondaryHand": [
-                0.2656,
-                0.5039
-              ],
-              "angle": 0.0478,
-              "scale": 0.7186,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7448,
-                0.543
-              ],
-              "secondaryHand": [
-                0.276,
-                0.5352
-              ],
-              "angle": 0.0166,
-              "scale": 0.7186,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7448,
-                0.5273
-              ],
-              "secondaryHand": [
-                0.2552,
-                0.5195
-              ],
-              "angle": 0.0159,
-              "scale": 0.7186,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.776,
-                0.5352
+                0.7969,
+                0.6758
               ],
               "secondaryHand": [
                 0.1927,
-                0.4805
+                0.6758
               ],
-              "angle": 0.0935,
-              "scale": 0.7186,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7552,
-                0.5508
-              ],
-              "secondaryHand": [
-                0.2552,
-                0.5195
-              ],
-              "angle": 0.0625,
+              "angle": 0.0,
               "scale": 0.7186,
               "layer": "front-body"
             }
@@ -1164,79 +1263,79 @@
           "move": [
             {
               "primaryHand": [
-                0.7656,
-                0.582
+                0.7344,
+                0.7695
               ],
               "secondaryHand": [
-                0.3802,
-                0.6602
+                0.3385,
+                0.6992
               ],
-              "angle": -0.2002,
+              "angle": 0.1757,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
                 0.7344,
-                0.6758
+                0.8164
               ],
               "secondaryHand": [
-                0.4115,
-                0.7305
+                0.276,
+                0.8398
               ],
-              "angle": -0.1678,
+              "angle": -0.051,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.6927,
-                0.6055
+                0.7344,
+                0.7539
               ],
               "secondaryHand": [
-                0.3906,
+                0.3594,
                 0.6914
               ],
-              "angle": -0.277,
+              "angle": 0.1651,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.776,
-                0.6055
+                0.6823,
+                0.707
               ],
               "secondaryHand": [
-                0.3385,
-                0.5977
+                0.276,
+                0.7852
               ],
-              "angle": 0.0178,
+              "angle": -0.1901,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.7552,
-                0.6445
+                0.7969,
+                0.7461
               ],
               "secondaryHand": [
-                0.401,
-                0.6914
+                0.2865,
+                0.832
               ],
-              "angle": -0.1316,
+              "angle": -0.1667,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.8073,
-                0.6211
+                0.724,
+                0.7461
               ],
               "secondaryHand": [
-                0.401,
-                0.6914
+                0.2865,
+                0.7461
               ],
-              "angle": -0.1713,
+              "angle": 0.0,
               "scale": 0.7434,
               "layer": "front-body"
             }
@@ -1244,79 +1343,79 @@
           "attack": [
             {
               "primaryHand": [
-                0.776,
-                0.5039
-              ],
-              "secondaryHand": [
-                0.3073,
-                0.5117
-              ],
-              "angle": -0.0166,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6927,
-                0.5898
-              ],
-              "secondaryHand": [
-                0.3698,
-                0.668
-              ],
-              "angle": -0.2376,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7031,
-                0.5586
-              ],
-              "secondaryHand": [
-                0.3385,
-                0.6211
-              ],
-              "angle": -0.1698,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.8281,
+                0.7969,
                 0.6836
               ],
               "secondaryHand": [
-                0.4427,
-                0.6758
+                0.3073,
+                0.707
               ],
-              "angle": 0.0202,
+              "angle": -0.0478,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.776,
+                0.668
+              ],
+              "secondaryHand": [
+                0.2031,
+                0.7539
+              ],
+              "angle": -0.1488,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.724,
+                0.6055
+              ],
+              "secondaryHand": [
+                0.3073,
+                0.6602
+              ],
+              "angle": -0.1305,
               "scale": 0.8177,
               "layer": "front-body"
             },
             {
               "primaryHand": [
                 0.7552,
-                0.6445
+                0.7695
               ],
               "secondaryHand": [
-                0.276,
-                0.6836
+                0.2344,
+                0.7695
               ],
-              "angle": -0.0814,
+              "angle": 0.0,
               "scale": 0.8177,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.7969,
-                0.6523
+                0.7656,
+                0.7383
               ],
               "secondaryHand": [
-                0.2969,
-                0.6289
+                0.2344,
+                0.7383
               ],
-              "angle": 0.0468,
+              "angle": 0.0,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.776,
+                0.7383
+              ],
+              "secondaryHand": [
+                0.224,
+                0.7461
+              ],
+              "angle": -0.0141,
               "scale": 0.8177,
               "layer": "front-body"
             }
@@ -1324,79 +1423,79 @@
           "hurt": [
             {
               "primaryHand": [
-                0.5573,
-                0.6914
+                0.7031,
+                0.707
               ],
               "secondaryHand": [
-                0.1719,
-                0.6445
+                0.3385,
+                0.7227
               ],
-              "angle": 0.1211,
+              "angle": -0.043,
+              "scale": 0.6691,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7031,
+                0.7383
+              ],
+              "secondaryHand": [
+                0.2969,
+                0.7617
+              ],
+              "angle": -0.0575,
+              "scale": 0.6691,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7656,
+                0.7695
+              ],
+              "secondaryHand": [
+                0.2865,
+                0.7617
+              ],
+              "angle": 0.0163,
+              "scale": 0.6691,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7135,
+                0.7305
+              ],
+              "secondaryHand": [
+                0.2552,
+                0.7461
+              ],
+              "angle": -0.034,
               "scale": 0.6691,
               "layer": "front-body"
             },
             {
               "primaryHand": [
                 0.7448,
+                0.7695
+              ],
+              "secondaryHand": [
+                0.2552,
+                0.7773
+              ],
+              "angle": -0.0159,
+              "scale": 0.6691,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7135,
+                0.7773
+              ],
+              "secondaryHand": [
+                0.3177,
                 0.7227
               ],
-              "secondaryHand": [
-                0.2865,
-                0.6523
-              ],
-              "angle": 0.1524,
-              "scale": 0.6691,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.5677,
-                0.7227
-              ],
-              "secondaryHand": [
-                0.1719,
-                0.6367
-              ],
-              "angle": 0.214,
-              "scale": 0.6691,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6302,
-                0.6289
-              ],
-              "secondaryHand": [
-                0.1823,
-                0.6055
-              ],
-              "angle": 0.0522,
-              "scale": 0.6691,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6927,
-                0.6367
-              ],
-              "secondaryHand": [
-                0.2031,
-                0.5195
-              ],
-              "angle": 0.235,
-              "scale": 0.6691,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.5469,
-                0.707
-              ],
-              "secondaryHand": [
-                0.1615,
-                0.6445
-              ],
-              "angle": 0.1608,
+              "angle": 0.1371,
               "scale": 0.6691,
               "layer": "front-body"
             }
@@ -1404,12 +1503,25 @@
           "death": [
             {
               "primaryHand": [
-                0.7969,
-                0.6523
+                0.6198,
+                0.7227
               ],
               "secondaryHand": [
-                0.3073,
-                0.5352
+                0.4531,
+                0.8789
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5573,
+                0.9102
+              ],
+              "secondaryHand": [
+                0.4948,
+                0.957
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1418,24 +1530,11 @@
             {
               "primaryHand": [
                 0.4948,
-                0.8633
-              ],
-              "secondaryHand": [
-                0.4427,
-                0.9102
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.6198,
                 0.9336
               ],
               "secondaryHand": [
-                0.3906,
-                0.8867
+                0.4323,
+                0.9727
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1443,11 +1542,24 @@
             },
             {
               "primaryHand": [
-                0.5365,
+                0.5677,
                 0.9727
               ],
               "secondaryHand": [
-                0.4115,
+                0.4427,
+                0.9727
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5573,
+                0.9883
+              ],
+              "secondaryHand": [
+                0.4323,
                 0.9883
               ],
               "angle": 0.0,
@@ -1457,24 +1569,11 @@
             {
               "primaryHand": [
                 0.5677,
-                0.9648
-              ],
-              "secondaryHand": [
-                0.4844,
                 0.9883
               ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.7031,
-                0.8555
-              ],
               "secondaryHand": [
-                0.5365,
-                0.9805
+                0.4323,
+                0.9883
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1496,79 +1595,79 @@
           "idle": [
             {
               "primaryHand": [
-                0.6823,
-                0.5273
+                0.7448,
+                0.7695
               ],
               "secondaryHand": [
                 0.276,
-                0.5273
+                0.668
               ],
-              "angle": 0.0,
+              "angle": 0.2132,
               "scale": 0.7186,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.6927,
-                0.5195
+                0.7135,
+                0.7617
               ],
               "secondaryHand": [
-                0.2656,
-                0.5117
+                0.2969,
+                0.7852
               ],
-              "angle": 0.0183,
-              "scale": 0.7186,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6823,
-                0.543
-              ],
-              "secondaryHand": [
-                0.276,
-                0.5352
-              ],
-              "angle": 0.0192,
-              "scale": 0.7186,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6719,
-                0.5273
-              ],
-              "secondaryHand": [
-                0.2552,
-                0.5195
-              ],
-              "angle": 0.0187,
+              "angle": -0.0563,
               "scale": 0.7186,
               "layer": "front-body"
             },
             {
               "primaryHand": [
                 0.7031,
-                0.5352
+                0.7305
               ],
               "secondaryHand": [
-                0.2031,
-                0.4805
+                0.3073,
+                0.7539
               ],
-              "angle": 0.109,
+              "angle": -0.0591,
               "scale": 0.7186,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.6823,
-                0.5508
+                0.776,
+                0.7305
+              ],
+              "secondaryHand": [
+                0.2448,
+                0.6992
+              ],
+              "angle": 0.0589,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7656,
+                0.7773
               ],
               "secondaryHand": [
                 0.2656,
-                0.543
+                0.6836
               ],
-              "angle": 0.0187,
+              "angle": 0.1853,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7656,
+                0.7539
+              ],
+              "secondaryHand": [
+                0.276,
+                0.668
+              ],
+              "angle": 0.1737,
               "scale": 0.7186,
               "layer": "front-body"
             }
@@ -1576,25 +1675,12 @@
           "move": [
             {
               "primaryHand": [
-                0.3802,
-                0.6602
+                0.3594,
+                0.7617
               ],
               "secondaryHand": [
-                0.3073,
-                0.6367
-              ],
-              "angle": 0.3118,
-              "scale": 0.6195,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.4219,
-                0.7461
-              ],
-              "secondaryHand": [
-                0.3385,
-                0.7383
+                0.276,
+                0.7539
               ],
               "angle": 0.0933,
               "scale": 0.6256,
@@ -1602,54 +1688,67 @@
             },
             {
               "primaryHand": [
-                0.3802,
-                0.6914
+                0.3906,
+                0.793
               ],
               "secondaryHand": [
-                0.4115,
-                0.7461
+                0.3073,
+                0.8086
               ],
-              "angle": -2.0905,
-              "scale": 0.608,
+              "angle": -0.1851,
+              "scale": 0.6265,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.3802,
-                0.7227
-              ],
-              "secondaryHand": [
-                0.3385,
-                0.6055
-              ],
-              "angle": 1.229,
-              "scale": 0.6602,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.401,
-                0.707
-              ],
-              "secondaryHand": [
-                0.3385,
-                0.6133
-              ],
-              "angle": 0.9825,
-              "scale": 0.6502,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.4115,
-                0.6992
-              ],
-              "secondaryHand": [
                 0.3594,
-                0.582
+                0.7617
               ],
-              "angle": 1.1525,
-              "scale": 0.6635,
+              "secondaryHand": [
+                0.276,
+                0.7617
+              ],
+              "angle": 0.0,
+              "scale": 0.6253,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.3906,
+                0.7852
+              ],
+              "secondaryHand": [
+                0.3073,
+                0.793
+              ],
+              "angle": -0.0934,
+              "scale": 0.6256,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.3698,
+                0.8164
+              ],
+              "secondaryHand": [
+                0.2865,
+                0.8242
+              ],
+              "angle": -0.0934,
+              "scale": 0.6256,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.349,
+                0.7617
+              ],
+              "secondaryHand": [
+                0.3073,
+                0.8164
+              ],
+              "angle": -0.9194,
+              "scale": 0.6129,
               "layer": "front-body"
             }
           ],
@@ -1657,78 +1756,78 @@
             {
               "primaryHand": [
                 0.3177,
-                0.5273
-              ],
-              "secondaryHand": [
-                0.2656,
-                0.4805
-              ],
-              "angle": 0.7319,
-              "scale": 0.6754,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.3906,
-                0.6602
-              ],
-              "secondaryHand": [
-                0.3073,
-                0.668
-              ],
-              "angle": -0.0934,
-              "scale": 0.6881,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6094,
-                0.4961
-              ],
-              "secondaryHand": [
-                0.3594,
-                0.6289
-              ],
-              "angle": -0.4883,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.4427,
-                0.6758
-              ],
-              "secondaryHand": [
-                0.4115,
-                0.6211
-              ],
-              "angle": 1.0524,
-              "scale": 0.6688,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6719,
-                0.6211
+                0.6914
               ],
               "secondaryHand": [
                 0.2865,
-                0.6836
+                0.7539
               ],
-              "angle": -0.1608,
+              "angle": -1.1078,
+              "scale": 0.6752,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.276,
+                0.6367
+              ],
+              "secondaryHand": [
+                0.2552,
+                0.7695
+              ],
+              "angle": -1.4154,
+              "scale": 0.7356,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.5885,
+                0.6055
+              ],
+              "secondaryHand": [
+                0.2865,
+                0.7305
+              ],
+              "angle": -0.3924,
               "scale": 0.8177,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.7135,
-                0.6133
+                0.4323,
+                0.8945
               ],
               "secondaryHand": [
-                0.3073,
-                0.6289
+                0.1927,
+                0.832
               ],
-              "angle": -0.0384,
+              "angle": 0.2552,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.4948,
+                0.6211
+              ],
+              "secondaryHand": [
+                0.1823,
+                0.7305
+              ],
+              "angle": -0.3367,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.4948,
+                0.9336
+              ],
+              "secondaryHand": [
+                0.1823,
+                0.7773
+              ],
+              "angle": 0.4638,
               "scale": 0.8177,
               "layer": "front-body"
             }
@@ -1736,105 +1835,92 @@
           "hurt": [
             {
               "primaryHand": [
-                0.1719,
-                0.6445
+                0.3177,
+                0.707
               ],
               "secondaryHand": [
-                0.2031,
-                0.582
+                0.2656,
+                0.7539
               ],
-              "angle": 2.0338,
-              "scale": 0.5524,
+              "angle": -0.7329,
+              "scale": 0.5526,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.349,
-                0.6133
+                0.3698,
+                0.8867
               ],
               "secondaryHand": [
-                0.2865,
-                0.6523
+                0.3281,
+                0.707
               ],
-              "angle": -0.5579,
+              "angle": 1.3428,
+              "scale": 0.6402,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.3594,
+                0.7461
+              ],
+              "secondaryHand": [
+                0.2969,
+                0.7852
+              ],
+              "angle": -0.559,
               "scale": 0.5554,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.1719,
-                0.6367
+                0.276,
+                0.7383
               ],
               "secondaryHand": [
-                0.1406,
-                0.6914
+                0.3073,
+                0.6289
               ],
-              "angle": -1.0511,
-              "scale": 0.5472,
+              "angle": 1.8495,
+              "scale": 0.5861,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.1823,
-                0.6055
-              ],
-              "secondaryHand": [
-                0.151,
-                0.543
-              ],
-              "angle": 1.1065,
-              "scale": 0.5525,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.2135,
-                0.5117
-              ],
-              "secondaryHand": [
-                0.1927,
+                0.2865,
                 0.6602
               ],
-              "angle": -1.4316,
-              "scale": 0.6137,
+              "secondaryHand": [
+                0.2865,
+                0.7695
+              ],
+              "angle": -1.5708,
+              "scale": 0.5826,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.1615,
-                0.6445
+                0.3698,
+                0.7695
               ],
               "secondaryHand": [
-                0.1094,
-                0.6992
+                0.3073,
+                0.8086
               ],
-              "angle": -0.8097,
-              "scale": 0.5568,
+              "angle": -0.559,
+              "scale": 0.5554,
               "layer": "front-body"
             }
           ],
           "death": [
             {
               "primaryHand": [
-                0.3177,
-                0.5039
+                0.3906,
+                0.7617
               ],
               "secondaryHand": [
-                0.2865,
-                0.5586
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.4844,
-                0.8633
-              ],
-              "secondaryHand": [
-                0.6615,
-                0.7148
+                0.3385,
+                0.8086
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1843,11 +1929,11 @@
             {
               "primaryHand": [
                 0.6927,
-                0.8164
+                0.7461
               ],
               "secondaryHand": [
-                0.401,
-                0.8945
+                0.651,
+                0.6914
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1855,12 +1941,12 @@
             },
             {
               "primaryHand": [
-                0.5052,
-                0.9727
+                0.5156,
+                0.957
               ],
               "secondaryHand": [
-                0.6094,
-                0.8242
+                0.3802,
+                0.9258
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1868,12 +1954,12 @@
             },
             {
               "primaryHand": [
-                0.5365,
+                0.5781,
                 0.9648
               ],
               "secondaryHand": [
-                0.6406,
-                0.832
+                0.4948,
+                0.9883
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -1881,11 +1967,24 @@
             },
             {
               "primaryHand": [
-                0.6406,
-                0.8555
+                0.5469,
+                0.9727
               ],
               "secondaryHand": [
-                0.5677,
+                0.4635,
+                0.9961
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5469,
+                0.9727
+              ],
+              "secondaryHand": [
+                0.4635,
                 0.9805
               ],
               "angle": 0.0,
@@ -2320,79 +2419,79 @@
           "idle": [
             {
               "primaryHand": [
-                0.6719,
-                0.5273
+                0.724,
+                0.7383
               ],
               "secondaryHand": [
-                0.2656,
-                0.5273
+                0.2865,
+                0.6836
               ],
-              "angle": 0.0,
+              "angle": 0.1244,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6823,
-                0.5195
+                0.724,
+                0.7227
               ],
               "secondaryHand": [
-                0.2656,
-                0.5508
+                0.349,
+                0.7539
               ],
-              "angle": -0.075,
+              "angle": -0.083,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6719,
-                0.5352
+                0.7135,
+                0.707
               ],
               "secondaryHand": [
-                0.2656,
-                0.543
+                0.3594,
+                0.7148
               ],
-              "angle": -0.0192,
+              "angle": -0.022,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6927,
-                0.5195
+                0.724,
+                0.7383
               ],
               "secondaryHand": [
-                0.276,
-                0.5273
+                0.3073,
+                0.6758
               ],
-              "angle": -0.0187,
+              "angle": 0.1489,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.7552,
-                0.5039
+                0.7227
               ],
               "secondaryHand": [
                 0.276,
-                0.5898
+                0.7148
               ],
-              "angle": -0.1774,
+              "angle": 0.0165,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6823,
-                0.543
+                0.724,
+                0.6914
               ],
               "secondaryHand": [
-                0.2656,
-                0.5508
+                0.2865,
+                0.6836
               ],
-              "angle": -0.0187,
+              "angle": 0.0178,
               "scale": 0.7186,
               "layer": "behind-body"
             }
@@ -2400,118 +2499,92 @@
           "move": [
             {
               "primaryHand": [
-                0.2448,
-                0.582
-              ],
-              "secondaryHand": [
                 0.276,
-                0.5273
-              ],
-              "angle": 2.0892,
-              "scale": 0.608,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.276,
-                0.668
+                0.7852
               ],
               "secondaryHand": [
                 0.2344,
-                0.7227
+                0.668
               ],
-              "angle": -0.9206,
-              "scale": 0.6128,
+              "angle": 1.2297,
+              "scale": 0.6602,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.3177,
-                0.6055
+                0.8086
               ],
               "secondaryHand": [
-                0.2552,
-                0.6523
+                0.474,
+                0.8633
               ],
-              "angle": -0.6427,
-              "scale": 0.6208,
+              "angle": -2.8049,
+              "scale": 0.6952,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.2448,
-                0.5977
+                0.3906,
+                0.7383
               ],
               "secondaryHand": [
-                0.2031,
-                0.6523
+                0.3073,
+                0.7305
               ],
-              "angle": -0.9186,
-              "scale": 0.6128,
+              "angle": 0.0934,
+              "scale": 0.6256,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.2656,
-                0.6211
+                0.8008
               ],
               "secondaryHand": [
-                0.224,
-                0.6758
+                0.4531,
+                0.8711
               ],
-              "angle": -0.9206,
-              "scale": 0.6128,
+              "angle": -2.7829,
+              "scale": 0.7247,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.2135,
-                0.6055
+                0.2969,
+                0.8164
               ],
               "secondaryHand": [
-                0.2448,
-                0.5508
+                0.349,
+                0.8945
               ],
-              "angle": 2.0905,
-              "scale": 0.608,
+              "angle": -2.1591,
+              "scale": 0.6342,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.3906,
+                0.7383
+              ],
+              "secondaryHand": [
+                0.3177,
+                0.7148
+              ],
+              "angle": 0.3118,
+              "scale": 0.6195,
               "layer": "behind-body"
             }
           ],
           "attack": [
             {
               "primaryHand": [
-                0.2552,
-                0.5352
+                0.349,
+                0.6992
               ],
               "secondaryHand": [
-                0.224,
-                0.4805
-              ],
-              "angle": 1.0524,
-              "scale": 0.6688,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
                 0.3177,
-                0.5977
-              ],
-              "secondaryHand": [
-                0.2865,
-                0.6523
-              ],
-              "angle": -1.0517,
-              "scale": 0.6687,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.3073,
-                0.543
-              ],
-              "secondaryHand": [
-                0.276,
-                0.5977
+                0.7539
               ],
               "angle": -1.0511,
               "scale": 0.6688,
@@ -2519,120 +2592,146 @@
             },
             {
               "primaryHand": [
-                0.2135,
-                0.6602
+                0.2552,
+                0.7148
               ],
               "secondaryHand": [
-                0.1615,
-                0.707
+                0.2552,
+                0.6523
               ],
-              "angle": -0.7328,
-              "scale": 0.6753,
+              "angle": 1.5708,
+              "scale": 0.6683,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.3594,
+                0.6836
+              ],
+              "secondaryHand": [
+                0.276,
+                0.6602
+              ],
+              "angle": 0.2735,
+              "scale": 0.6909,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.2865,
+                0.8477
+              ],
+              "secondaryHand": [
+                0.224,
+                0.7227
+              ],
+              "angle": 1.1071,
+              "scale": 0.7406,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.2552,
+                0.7305
+              ],
+              "secondaryHand": [
+                0.224,
+                0.7852
+              ],
+              "angle": -1.0524,
+              "scale": 0.6688,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.2656,
-                0.6367
+                0.7227
               ],
               "secondaryHand": [
                 0.224,
-                0.6914
+                0.793
               ],
-              "angle": -0.9206,
-              "scale": 0.6741,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.224,
-                0.6445
-              ],
-              "secondaryHand": [
-                0.1719,
-                0.6914
-              ],
-              "angle": -0.7329,
-              "scale": 0.6754,
+              "angle": -1.0365,
+              "scale": 0.6863,
               "layer": "behind-body"
             }
           ],
           "hurt": [
             {
               "primaryHand": [
-                0.4427,
-                0.6914
+                0.3281,
+                0.6992
               ],
               "secondaryHand": [
+                0.2656,
+                0.7461
+              ],
+              "angle": -0.6438,
+              "scale": 0.5588,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
                 0.4427,
+                0.8867
+              ],
+              "secondaryHand": [
+                0.2656,
+                0.7383
+              ],
+              "angle": 0.6975,
+              "scale": 0.6691,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.4219,
                 0.7539
               ],
-              "angle": -1.5708,
-              "scale": 0.5468,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.276,
+              "secondaryHand": [
+                0.349,
                 0.7227
               ],
+              "angle": 0.4044,
+              "scale": 0.5597,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.3073,
+                0.7148
+              ],
               "secondaryHand": [
+                0.3073,
+                0.6211
+              ],
+              "angle": 1.5708,
+              "scale": 0.5707,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
                 0.2969,
-                0.7852
-              ],
-              "angle": -1.8935,
-              "scale": 0.5494,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.4531,
-                0.7305
-              ],
-              "secondaryHand": [
-                0.3802,
-                0.707
-              ],
-              "angle": 0.3118,
-              "scale": 0.5576,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.3906,
-                0.6367
-              ],
-              "secondaryHand": [
-                0.3177,
-                0.5977
-              ],
-              "angle": 0.4912,
-              "scale": 0.5622,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.349,
                 0.6602
               ],
               "secondaryHand": [
-                0.2969,
-                0.6055
+                0.3385,
+                0.7773
               ],
-              "angle": 0.8097,
-              "scale": 0.5568,
+              "angle": -1.9121,
+              "scale": 0.5941,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.4635,
-                0.7227
+                0.3906,
+                0.793
               ],
               "secondaryHand": [
-                0.3906,
-                0.6992
+                0.3177,
+                0.8164
               ],
-              "angle": 0.3118,
+              "angle": -0.3106,
               "scale": 0.5576,
               "layer": "behind-body"
             }
@@ -2640,64 +2739,12 @@
           "death": [
             {
               "primaryHand": [
-                0.6406,
-                0.5352
-              ],
-              "secondaryHand": [
-                0.6406,
-                0.4727
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.4948,
-                0.8555
-              ],
-              "secondaryHand": [
-                0.5885,
-                0.7852
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.5781,
-                0.8867
-              ],
-              "secondaryHand": [
-                0.5052,
-                0.9492
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.4844,
-                0.9727
-              ],
-              "secondaryHand": [
-                0.5573,
-                0.7773
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.4531,
-                0.9648
+                0.401,
+                0.7461
               ],
               "secondaryHand": [
                 0.3698,
-                0.9805
+                0.8008
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -2705,12 +2752,64 @@
             },
             {
               "primaryHand": [
-                0.4323,
-                0.9805
+                0.6719,
+                0.6992
               ],
               "secondaryHand": [
-                0.349,
-                0.9805
+                0.3802,
+                0.8867
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.6719,
+                0.7461
+              ],
+              "secondaryHand": [
+                0.3802,
+                0.9414
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5885,
+                0.7617
+              ],
+              "secondaryHand": [
+                0.5156,
+                0.9883
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5365,
+                0.9961
+              ],
+              "secondaryHand": [
+                0.4531,
+                0.9883
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5365,
+                0.9883
+              ],
+              "secondaryHand": [
+                0.4531,
+                0.9961
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -2732,12 +2831,12 @@
           "idle": [
             {
               "primaryHand": [
-                0.7344,
-                0.5273
+                0.7656,
+                0.7227
               ],
               "secondaryHand": [
-                0.2656,
-                0.5273
+                0.2344,
+                0.7227
               ],
               "angle": 0.0,
               "scale": 0.7186,
@@ -2745,66 +2844,66 @@
             },
             {
               "primaryHand": [
-                0.7448,
-                0.5117
+                0.651,
+                0.7148
               ],
               "secondaryHand": [
-                0.2656,
-                0.5508
+                0.3385,
+                0.7383
               ],
-              "angle": -0.0814,
+              "angle": -0.0751,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7344,
-                0.5352
+                0.651,
+                0.6992
               ],
               "secondaryHand": [
-                0.2656,
-                0.543
+                0.3385,
+                0.6992
               ],
-              "angle": -0.0166,
+              "angle": 0.0,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7552,
-                0.5195
+                0.7656,
+                0.7148
               ],
               "secondaryHand": [
-                0.2656,
-                0.5273
+                0.3385,
+                0.7383
               ],
-              "angle": -0.0159,
+              "angle": -0.055,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.8177,
-                0.4805
+                0.776,
+                0.7227
               ],
               "secondaryHand": [
-                0.2656,
-                0.5898
+                0.3385,
+                0.7539
               ],
-              "angle": -0.1954,
+              "angle": -0.0712,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7448,
-                0.543
+                0.7656,
+                0.7148
               ],
               "secondaryHand": [
-                0.2552,
-                0.5508
+                0.224,
+                0.7148
               ],
-              "angle": -0.0159,
+              "angle": 0.0,
               "scale": 0.7186,
               "layer": "behind-body"
             }
@@ -2812,79 +2911,79 @@
           "move": [
             {
               "primaryHand": [
-                0.6302,
-                0.6602
-              ],
-              "secondaryHand": [
-                0.2448,
-                0.582
-              ],
-              "angle": 0.2002,
-              "scale": 0.7434,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.599,
+                0.6927,
                 0.7305
               ],
               "secondaryHand": [
-                0.2865,
-                0.668
+                0.3698,
+                0.7227
               ],
-              "angle": 0.1974,
+              "angle": 0.0242,
               "scale": 0.7434,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6198,
-                0.6914
+                0.6927,
+                0.7695
               ],
               "secondaryHand": [
-                0.3177,
-                0.6055
+                0.3698,
+                0.7773
               ],
-              "angle": 0.277,
+              "angle": -0.0242,
               "scale": 0.7434,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.6406,
+                0.6992
+              ],
+              "secondaryHand": [
+                0.3385,
+                0.7227
+              ],
+              "angle": -0.0776,
+              "scale": 0.7434,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.651,
+                0.7305
+              ],
+              "secondaryHand": [
+                0.3177,
+                0.7227
+              ],
+              "angle": 0.0234,
+              "scale": 0.7434,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.6719,
+                0.7852
+              ],
+              "secondaryHand": [
+                0.3073,
+                0.7852
+              ],
+              "angle": 0.0,
+              "scale": 0.7434,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.6615,
                 0.7227
               ],
               "secondaryHand": [
-                0.2448,
-                0.5977
+                0.349,
+                0.7227
               ],
-              "angle": 0.3059,
-              "scale": 0.7434,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.599,
-                0.6992
-              ],
-              "secondaryHand": [
-                0.2552,
-                0.6445
-              ],
-              "angle": 0.1578,
-              "scale": 0.7434,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.599,
-                0.6992
-              ],
-              "secondaryHand": [
-                0.2344,
-                0.5898
-              ],
-              "angle": 0.2915,
+              "angle": 0.0,
               "scale": 0.7434,
               "layer": "behind-body"
             }
@@ -2892,79 +2991,79 @@
           "attack": [
             {
               "primaryHand": [
-                0.7031,
-                0.5117
+                0.6719,
+                0.707
               ],
               "secondaryHand": [
-                0.2552,
-                0.5352
+                0.349,
+                0.7227
               ],
-              "angle": -0.0524,
+              "angle": -0.0486,
               "scale": 0.8177,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6198,
-                0.6602
+                0.7448,
+                0.793
               ],
               "secondaryHand": [
-                0.3073,
-                0.6289
+                0.3698,
+                0.7461
               ],
-              "angle": 0.0998,
+              "angle": 0.1244,
               "scale": 0.8177,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7031,
-                0.5977
+                0.6823,
+                0.6992
               ],
               "secondaryHand": [
-                0.2865,
-                0.5977
-              ],
-              "angle": 0.0,
-              "scale": 0.8177,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.5677,
+                0.3594,
                 0.6836
               ],
-              "secondaryHand": [
-                0.1927,
-                0.6758
+              "angle": 0.0483,
+              "scale": 0.8177,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.7448,
+                0.7852
               ],
-              "angle": 0.0208,
+              "secondaryHand": [
+                0.276,
+                0.7695
+              ],
+              "angle": 0.0335,
               "scale": 0.8177,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.724,
-                0.6445
+                0.7461
               ],
               "secondaryHand": [
-                0.2448,
-                0.6758
+                0.2552,
+                0.7617
               ],
-              "angle": -0.0652,
+              "angle": -0.0333,
               "scale": 0.8177,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7135,
-                0.6289
+                0.724,
+                0.7617
               ],
               "secondaryHand": [
-                0.224,
-                0.6445
+                0.2552,
+                0.7617
               ],
-              "angle": -0.0319,
+              "angle": 0.0,
               "scale": 0.8177,
               "layer": "behind-body"
             }
@@ -2972,25 +3071,51 @@
           "hurt": [
             {
               "primaryHand": [
-                0.8385,
-                0.6445
+                0.7031,
+                0.7383
               ],
               "secondaryHand": [
-                0.4531,
-                0.6914
+                0.3594,
+                0.7461
               ],
-              "angle": -0.1211,
+              "angle": -0.0227,
               "scale": 0.6691,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7552,
-                0.7227
+                0.6927,
+                0.7617
               ],
               "secondaryHand": [
-                0.2656,
-                0.7227
+                0.3073,
+                0.7461
+              ],
+              "angle": 0.0405,
+              "scale": 0.6691,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.6927,
+                0.7305
+              ],
+              "secondaryHand": [
+                0.3594,
+                0.7461
+              ],
+              "angle": -0.0468,
+              "scale": 0.6691,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.6823,
+                0.7461
+              ],
+              "secondaryHand": [
+                0.3177,
+                0.7461
               ],
               "angle": 0.0,
               "scale": 0.6691,
@@ -2998,53 +3123,27 @@
             },
             {
               "primaryHand": [
-                0.8385,
-                0.6523
-              ],
-              "secondaryHand": [
-                0.4323,
-                0.7227
-              ],
-              "angle": -0.1716,
-              "scale": 0.6691,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.8281,
-                0.6055
-              ],
-              "secondaryHand": [
-                0.3906,
-                0.6367
-              ],
-              "angle": -0.0712,
-              "scale": 0.6691,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.7969,
-                0.5117
+                0.6615,
+                0.7461
               ],
               "secondaryHand": [
                 0.3385,
-                0.6602
+                0.7461
               ],
-              "angle": -0.3133,
+              "angle": 0.0,
               "scale": 0.6691,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.8385,
-                0.6445
+                0.6615,
+                0.7539
               ],
               "secondaryHand": [
-                0.4531,
-                0.707
+                0.3385,
+                0.7383
               ],
-              "angle": -0.1608,
+              "angle": 0.0483,
               "scale": 0.6691,
               "layer": "behind-body"
             }
@@ -3052,12 +3151,12 @@
           "death": [
             {
               "primaryHand": [
-                0.7031,
-                0.5352
+                0.401,
+                0.7695
               ],
               "secondaryHand": [
-                0.2135,
-                0.6523
+                0.3594,
+                0.8242
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -3065,51 +3164,12 @@
             },
             {
               "primaryHand": [
-                0.526,
+                0.401,
                 0.8555
               ],
               "secondaryHand": [
-                0.2552,
-                0.7383
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.6198,
-                0.8867
-              ],
-              "secondaryHand": [
-                0.3906,
-                0.9336
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.4948,
-                0.9727
-              ],
-              "secondaryHand": [
-                0.4115,
-                0.9727
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.4635,
-                0.9648
-              ],
-              "secondaryHand": [
                 0.3802,
-                0.9805
+                0.918
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -3117,12 +3177,51 @@
             },
             {
               "primaryHand": [
-                0.4844,
-                0.9805
+                0.5677,
+                0.9414
               ],
               "secondaryHand": [
                 0.349,
+                0.8945
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5677,
+                0.9414
+              ],
+              "secondaryHand": [
+                0.4635,
                 0.9805
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5365,
+                0.9727
+              ],
+              "secondaryHand": [
+                0.4531,
+                0.9805
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5365,
+                0.9805
+              ],
+              "secondaryHand": [
+                0.4531,
+                0.9883
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -3144,79 +3243,79 @@
           "idle": [
             {
               "primaryHand": [
-                0.349,
-                0.5898
+                0.4948,
+                0.8555
               ],
               "secondaryHand": [
-                0.3281,
-                0.5273
+                0.2552,
+                0.7227
               ],
-              "angle": 1.2481,
-              "scale": 0.5901,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.349,
-                0.5898
-              ],
-              "secondaryHand": [
-                0.3177,
-                0.5195
-              ],
-              "angle": 1.1519,
-              "scale": 0.5992,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.7344,
-                0.5352
-              ],
-              "secondaryHand": [
-                0.3281,
-                0.543
-              ],
-              "angle": -0.0192,
+              "angle": 0.5061,
               "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.3385,
-                0.5273
+                0.4948,
+                0.8555
               ],
               "secondaryHand": [
-                0.349,
-                0.5898
+                0.276,
+                0.7773
               ],
-              "angle": -1.7372,
-              "scale": 0.588,
+              "angle": 0.3433,
+              "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.3385,
-                0.5898
+                0.2969,
+                0.7461
               ],
               "secondaryHand": [
-                0.3073,
-                0.5352
+                0.4948,
+                0.8477
               ],
-              "angle": 1.0517,
-              "scale": 0.5876,
+              "angle": -2.6673,
+              "scale": 0.7186,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7448,
-                0.543
+                0.474,
+                0.8555
               ],
               "secondaryHand": [
-                0.3385,
-                0.5742
+                0.2448,
+                0.7227
               ],
-              "angle": -0.0766,
+              "angle": 0.5251,
+              "scale": 0.7186,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.4635,
+                0.8711
+              ],
+              "secondaryHand": [
+                0.2344,
+                0.7148
+              ],
+              "angle": 0.5987,
+              "scale": 0.7186,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.4948,
+                0.8555
+              ],
+              "secondaryHand": [
+                0.2448,
+                0.6992
+              ],
+              "angle": 0.5587,
               "scale": 0.7186,
               "layer": "behind-body"
             }
@@ -3224,79 +3323,79 @@
           "move": [
             {
               "primaryHand": [
-                0.6615,
-                0.6445
+                0.7135,
+                0.7617
               ],
               "secondaryHand": [
-                0.3073,
-                0.582
+                0.5885,
+                0.7852
               ],
-              "angle": 0.1747,
-              "scale": 0.7434,
+              "angle": -0.1858,
+              "scale": 0.6626,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6094,
-                0.7305
-              ],
-              "secondaryHand": [
-                0.3385,
-                0.668
-              ],
-              "angle": 0.2267,
-              "scale": 0.7434,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.7552,
-                0.6133
+                0.7031,
+                0.7461
               ],
               "secondaryHand": [
                 0.599,
+                0.8555
+              ],
+              "angle": -0.8102,
+              "scale": 0.6828,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.724,
+                0.7461
+              ],
+              "secondaryHand": [
+                0.599,
+                0.7539
+              ],
+              "angle": -0.0623,
+              "scale": 0.6609,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.7031,
+                0.7695
+              ],
+              "secondaryHand": [
+                0.349,
                 0.7227
               ],
-              "angle": -0.611,
-              "scale": 0.7166,
+              "angle": 0.1314,
+              "scale": 0.7434,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.6823,
-                0.6211
+                0.7539
               ],
               "secondaryHand": [
-                0.3073,
-                0.5977
+                0.5781,
+                0.8477
               ],
-              "angle": 0.0623,
-              "scale": 0.7434,
+              "angle": -0.7329,
+              "scale": 0.6736,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.6198,
-                0.6992
+                0.6927,
+                0.7617
               ],
               "secondaryHand": [
-                0.3281,
-                0.6211
+                0.349,
+                0.7227
               ],
-              "angle": 0.2616,
-              "scale": 0.7434,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.6094,
-                0.6914
-              ],
-              "secondaryHand": [
-                0.3073,
-                0.5742
-              ],
-              "angle": 0.3701,
+              "angle": 0.113,
               "scale": 0.7434,
               "layer": "behind-body"
             }
@@ -3304,79 +3403,79 @@
           "attack": [
             {
               "primaryHand": [
-                0.724,
-                0.4961
+                0.7031,
+                0.6602
               ],
               "secondaryHand": [
-                0.3281,
-                0.5508
+                0.6615,
+                0.7148
               ],
-              "angle": -0.1373,
+              "angle": -0.9197,
+              "scale": 0.6741,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.7135,
+                0.7227
+              ],
+              "secondaryHand": [
+                0.3073,
+                0.7305
+              ],
+              "angle": -0.0192,
+              "scale": 0.8177,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.7656,
+                0.6211
+              ],
+              "secondaryHand": [
+                0.5781,
+                0.7227
+              ],
+              "angle": -0.4966,
+              "scale": 0.8094,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.7656,
+                0.7617
+              ],
+              "secondaryHand": [
+                0.4844,
+                0.8711
+              ],
+              "angle": -0.371,
               "scale": 0.8177,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
                 0.7448,
-                0.6211
-              ],
-              "secondaryHand": [
-                0.3802,
-                0.5977
-              ],
-              "angle": 0.0641,
-              "scale": 0.8177,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.724,
-                0.5664
+                0.7617
               ],
               "secondaryHand": [
                 0.3594,
-                0.5742
+                0.6758
               ],
-              "angle": -0.0214,
+              "angle": 0.2193,
               "scale": 0.8177,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.599,
-                0.6914
+                0.7344,
+                0.7773
               ],
               "secondaryHand": [
-                0.276,
-                0.6602
+                0.3594,
+                0.668
               ],
-              "angle": 0.0963,
-              "scale": 0.8177,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.7135,
-                0.6445
-              ],
-              "secondaryHand": [
-                0.3281,
-                0.6367
-              ],
-              "angle": 0.0202,
-              "scale": 0.8177,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.7031,
-                0.6289
-              ],
-              "secondaryHand": [
-                0.2865,
-                0.6445
-              ],
-              "angle": -0.0374,
+              "angle": 0.2836,
               "scale": 0.8177,
               "layer": "behind-body"
             }
@@ -3384,79 +3483,79 @@
           "hurt": [
             {
               "primaryHand": [
-                0.8594,
-                0.6836
+                0.724,
+                0.7305
               ],
               "secondaryHand": [
-                0.5052,
-                0.6914
+                0.3594,
+                0.7305
               ],
-              "angle": -0.022,
+              "angle": 0.0,
               "scale": 0.6691,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.7552,
-                0.7227
+                0.7865,
+                0.7461
+              ],
+              "secondaryHand": [
+                0.4427,
+                0.7773
+              ],
+              "angle": -0.0905,
+              "scale": 0.6691,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.6615,
+                0.8008
+              ],
+              "secondaryHand": [
+                0.5573,
+                0.7461
+              ],
+              "angle": 0.4834,
+              "scale": 0.589,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.6719,
+                0.7539
+              ],
+              "secondaryHand": [
+                0.3281,
+                0.7148
+              ],
+              "angle": 0.1132,
+              "scale": 0.6691,
+              "layer": "behind-body"
+            },
+            {
+              "primaryHand": [
+                0.7031,
+                0.6836
               ],
               "secondaryHand": [
                 0.651,
-                0.6055
+                0.7695
               ],
-              "angle": 0.844,
-              "scale": 0.619,
+              "angle": -1.0256,
+              "scale": 0.5759,
               "layer": "behind-body"
             },
             {
               "primaryHand": [
-                0.8594,
-                0.6914
+                0.7344,
+                0.7539
               ],
               "secondaryHand": [
-                0.4948,
-                0.7305
+                0.474,
+                0.8789
               ],
-              "angle": -0.1068,
-              "scale": 0.6691,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.8385,
-                0.5898
-              ],
-              "secondaryHand": [
-                0.4531,
-                0.6367
-              ],
-              "angle": -0.1211,
-              "scale": 0.6691,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.8385,
-                0.5352
-              ],
-              "secondaryHand": [
-                0.7656,
-                0.4805
-              ],
-              "angle": 0.6437,
-              "scale": 0.5687,
-              "layer": "behind-body"
-            },
-            {
-              "primaryHand": [
-                0.8698,
-                0.6836
-              ],
-              "secondaryHand": [
-                0.5156,
-                0.707
-              ],
-              "angle": -0.066,
+              "angle": -0.4475,
               "scale": 0.6691,
               "layer": "behind-body"
             }
@@ -3464,50 +3563,11 @@
           "death": [
             {
               "primaryHand": [
-                0.7031,
-                0.5352
+                0.5677,
+                0.7617
               ],
               "secondaryHand": [
-                0.2656,
-                0.6523
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.5365,
-                0.8555
-              ],
-              "secondaryHand": [
-                0.3281,
-                0.7305
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.6198,
-                0.8867
-              ],
-              "secondaryHand": [
-                0.3177,
-                0.8164
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.5052,
-                0.9727
-              ],
-              "secondaryHand": [
-                0.401,
+                0.5677,
                 0.8242
               ],
               "angle": 0.0,
@@ -3516,12 +3576,12 @@
             },
             {
               "primaryHand": [
-                0.474,
-                0.9648
+                0.5781,
+                0.8633
               ],
               "secondaryHand": [
-                0.3698,
-                0.832
+                0.3073,
+                0.7461
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -3529,12 +3589,51 @@
             },
             {
               "primaryHand": [
-                0.474,
+                0.6094,
+                0.8945
+              ],
+              "secondaryHand": [
+                0.3906,
+                0.707
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5885,
+                0.9648
+              ],
+              "secondaryHand": [
+                0.3594,
+                0.8008
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5469,
                 0.9805
               ],
               "secondaryHand": [
-                0.3698,
-                0.8555
+                0.4219,
+                0.8086
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5365,
+                0.9805
+              ],
+              "secondaryHand": [
+                0.4115,
+                0.8164
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -3968,358 +4067,371 @@
           "idle": [
             {
               "primaryHand": [
-                0.3385,
-                0.5273
+                0.5052,
+                0.8945
               ],
               "secondaryHand": [
-                0.3177,
-                0.4648
+                0.2552,
+                0.7695
               ],
-              "angle": 1.2495,
-              "scale": 0.5901,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.3281,
-                0.5117
-              ],
-              "secondaryHand": [
-                0.3177,
-                0.5742
-              ],
-              "angle": -1.4059,
-              "scale": 0.588,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.3385,
-                0.5352
-              ],
-              "secondaryHand": [
-                0.3177,
-                0.4727
-              ],
-              "angle": 1.2495,
-              "scale": 0.5901,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.3177,
-                0.5195
-              ],
-              "secondaryHand": [
-                0.2969,
-                0.457
-              ],
-              "angle": 1.2495,
-              "scale": 0.5901,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7344,
-                0.5898
-              ],
-              "secondaryHand": [
-                0.2656,
-                0.4805
-              ],
-              "angle": 0.2291,
+              "angle": 0.4636,
               "scale": 0.7186,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.3281,
-                0.543
+                0.7135,
+                0.6133
               ],
               "secondaryHand": [
-                0.3177,
-                0.4492
+                0.2656,
+                0.7539
               ],
-              "angle": 1.4604,
-              "scale": 0.6135,
+              "angle": -0.3042,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.3073,
+                0.7539
+              ],
+              "secondaryHand": [
+                0.2552,
+                0.707
+              ],
+              "angle": 0.7329,
+              "scale": 0.5936,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7135,
+                0.6289
+              ],
+              "secondaryHand": [
+                0.2552,
+                0.7617
+              ],
+              "angle": -0.282,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.5052,
+                0.9023
+              ],
+              "secondaryHand": [
+                0.2552,
+                0.793
+              ],
+              "angle": 0.4122,
+              "scale": 0.7186,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7135,
+                0.6445
+              ],
+              "secondaryHand": [
+                0.276,
+                0.793
+              ],
+              "angle": -0.3272,
+              "scale": 0.7186,
               "layer": "front-body"
             }
           ],
           "move": [
             {
               "primaryHand": [
-                0.7969,
-                0.6055
+                0.7031,
+                0.7695
               ],
               "secondaryHand": [
-                0.4427,
-                0.6602
+                0.3177,
+                0.707
               ],
-              "angle": -0.1532,
+              "angle": 0.1608,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.7656,
-                0.6992
-              ],
-              "secondaryHand": [
-                0.4844,
+                0.7552,
                 0.7461
               ],
-              "angle": -0.1653,
+              "secondaryHand": [
+                0.3594,
+                0.7148
+              ],
+              "angle": 0.0789,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.7344,
-                0.6367
+                0.6823,
+                0.7383
               ],
               "secondaryHand": [
-                0.4531,
-                0.6992
+                0.5677,
+                0.7773
               ],
-              "angle": -0.2186,
-              "scale": 0.7434,
+              "angle": -0.328,
+              "scale": 0.6574,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.8073,
-                0.6445
-              ],
-              "secondaryHand": [
-                0.401,
-                0.6055
-              ],
-              "angle": 0.0957,
-              "scale": 0.7434,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.776,
-                0.6602
+                0.6927,
+                0.7617
               ],
               "secondaryHand": [
                 0.4635,
-                0.707
+                0.8555
               ],
-              "angle": -0.1487,
+              "angle": -0.3885,
               "scale": 0.7434,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.8177,
-                0.6445
+                0.6615,
+                0.793
               ],
               "secondaryHand": [
-                0.474,
-                0.6992
+                0.3281,
+                0.7148
               ],
-              "angle": -0.1578,
+              "angle": 0.2304,
               "scale": 0.7434,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.6927,
+                0.7539
+              ],
+              "secondaryHand": [
+                0.6094,
+                0.7539
+              ],
+              "angle": 0.0,
+              "scale": 0.6252,
               "layer": "front-body"
             }
           ],
           "attack": [
             {
               "primaryHand": [
-                0.776,
-                0.4883
-              ],
-              "secondaryHand": [
-                0.3802,
-                0.5273
-              ],
-              "angle": -0.0982,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7135,
-                0.6211
-              ],
-              "secondaryHand": [
-                0.4635,
-                0.668
-              ],
-              "angle": -0.1854,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.7135,
-                0.5352
-              ],
-              "secondaryHand": [
-                0.4635,
-                0.668
-              ],
-              "angle": -0.4883,
-              "scale": 0.8177,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.8385,
+                0.7656,
                 0.6914
               ],
               "secondaryHand": [
-                0.5052,
-                0.6758
+                0.3385,
+                0.7148
               ],
-              "angle": 0.0468,
+              "angle": -0.0547,
               "scale": 0.8177,
               "layer": "front-body"
             },
             {
               "primaryHand": [
                 0.7656,
-                0.6523
+                0.7227
               ],
               "secondaryHand": [
-                0.3594,
-                0.6445
+                0.349,
+                0.707
               ],
-              "angle": 0.0192,
+              "angle": 0.0377,
               "scale": 0.8177,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.8177,
-                0.6602
+                0.7448,
+                0.6367
               ],
               "secondaryHand": [
-                0.776,
-                0.6055
+                0.3906,
+                0.6758
               ],
-              "angle": 0.9194,
-              "scale": 0.6742,
+              "angle": -0.1099,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7865,
+                0.7695
+              ],
+              "secondaryHand": [
+                0.2969,
+                0.7148
+              ],
+              "angle": 0.1113,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7656,
+                0.7773
+              ],
+              "secondaryHand": [
+                0.2865,
+                0.707
+              ],
+              "angle": 0.1457,
+              "scale": 0.8177,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7552,
+                0.7695
+              ],
+              "secondaryHand": [
+                0.4219,
+                0.9258
+              ],
+              "angle": -0.4385,
+              "scale": 0.8177,
               "layer": "front-body"
             }
           ],
           "hurt": [
             {
               "primaryHand": [
-                0.6198,
-                0.6992
+                0.724,
+                0.7617
               ],
               "secondaryHand": [
-                0.2552,
-                0.5977
+                0.2656,
+                0.7695
               ],
-              "angle": 0.2715,
+              "angle": -0.017,
               "scale": 0.6691,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.7344,
-                0.7227
+                0.8177,
+                0.7852
               ],
               "secondaryHand": [
-                0.4323,
-                0.6055
+                0.401,
+                0.7852
               ],
-              "angle": 0.3701,
+              "angle": 0.0,
               "scale": 0.6691,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.5885,
-                0.707
+                0.7031,
+                0.7695
               ],
               "secondaryHand": [
-                0.2344,
-                0.6367
+                0.5781,
+                0.7539
               ],
-              "angle": 0.196,
+              "angle": 0.1242,
+              "scale": 0.5954,
+              "layer": "front-body"
+            },
+            {
+              "primaryHand": [
+                0.7552,
+                0.6914
+              ],
+              "secondaryHand": [
+                0.2969,
+                0.7695
+              ],
+              "angle": -0.1688,
               "scale": 0.6691,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.6615,
-                0.6133
+                0.7448,
+                0.6758
               ],
               "secondaryHand": [
                 0.2448,
-                0.6055
+                0.7383
               ],
-              "angle": 0.0187,
+              "angle": -0.1244,
               "scale": 0.6691,
               "layer": "front-body"
             },
             {
               "primaryHand": [
-                0.724,
-                0.5586
+                0.6927,
+                0.7617
               ],
               "secondaryHand": [
-                0.276,
-                0.5117
+                0.5781,
+                0.7461
               ],
-              "angle": 0.1043,
-              "scale": 0.6691,
-              "layer": "front-body"
-            },
-            {
-              "primaryHand": [
-                0.6094,
-                0.6992
-              ],
-              "secondaryHand": [
-                0.224,
-                0.6445
-              ],
-              "angle": 0.141,
-              "scale": 0.6691,
+              "angle": 0.1353,
+              "scale": 0.5875,
               "layer": "front-body"
             }
           ],
           "death": [
             {
               "primaryHand": [
-                0.7865,
-                0.6523
-              ],
-              "secondaryHand": [
-                0.3698,
-                0.5352
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.526,
-                0.8633
-              ],
-              "secondaryHand": [
-                0.4219,
+                0.5573,
                 0.7852
               ],
+              "secondaryHand": [
+                0.5677,
+                0.8477
+              ],
               "angle": 0.0,
               "scale": 0.0,
               "layer": "hidden"
             },
             {
               "primaryHand": [
-                0.4427,
-                0.8945
+                0.5781,
+                0.8477
               ],
               "secondaryHand": [
-                0.3281,
-                0.832
+                0.5365,
+                0.9102
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5781,
+                0.918
+              ],
+              "secondaryHand": [
+                0.3906,
+                0.9258
+              ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.6094,
+                0.9727
+              ],
+              "secondaryHand": [
+                0.3906,
+                0.9805
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -4328,37 +4440,24 @@
             {
               "primaryHand": [
                 0.5365,
-                0.9727
-              ],
-              "secondaryHand": [
-                0.3698,
-                0.832
-              ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.5677,
-                0.9648
-              ],
-              "secondaryHand": [
-                0.4948,
                 0.9883
               ],
-              "angle": 0.0,
-              "scale": 0.0,
-              "layer": "hidden"
-            },
-            {
-              "primaryHand": [
-                0.599,
+              "secondaryHand": [
+                0.3906,
                 0.9805
               ],
+              "angle": 0.0,
+              "scale": 0.0,
+              "layer": "hidden"
+            },
+            {
+              "primaryHand": [
+                0.5469,
+                0.9961
+              ],
               "secondaryHand": [
-                0.5156,
-                0.9883
+                0.4219,
+                0.9805
               ],
               "angle": 0.0,
               "scale": 0.0,
@@ -4367,6 +4466,48 @@
           ]
         }
       }
+    },
+    "lateralRenderScales": {
+      "idle": [
+        0.6094,
+        0.625,
+        0.6445,
+        0.6133,
+        0.5938,
+        0.6094
+      ],
+      "move": [
+        0.6863,
+        0.7885,
+        0.7989,
+        0.7188,
+        0.6932,
+        0.7172
+      ],
+      "attack": [
+        0.6094,
+        0.712,
+        0.7742,
+        0.75,
+        0.7105,
+        0.6471
+      ],
+      "hurt": [
+        0.7887,
+        0.7469,
+        0.7344,
+        0.6667,
+        0.7,
+        0.7368
+      ],
+      "death": [
+        0.5537,
+        1.0,
+        0.8704,
+        1.0,
+        1.0,
+        1.0
+      ]
     }
   }
 }
