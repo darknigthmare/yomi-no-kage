@@ -35,6 +35,22 @@ GRIPS = {
         (261, 146, -1.97), (249, 79, -2.58), (220, 193, -2.17),
         (229, 261, -1.47), (220, 307, -1.23), (217, 174, -1.78),
     ],
+    "combo2": [
+        (76, 136, -1.63), (79, 205, -1.36), (189, 241, -1.79),
+        (384, 217, -2.72), (330, 244, -2.41), (209, 190, -1.83),
+    ],
+    "combo3": [
+        (240, 186, -1.86), (240, 287, -1.69), (229, 133, -1.62),
+        (256, 82, -1.62), (121, 185, -1.49), (156, 169, -1.76),
+    ],
+    "stagger": [
+        (215, 164, -1.86), (310, 216, -2.13), (390, 142, -2.60),
+        (332, 266, -2.85), (310, 194, -2.38), (201, 154, -1.86),
+    ],
+    "interact": [
+        (329, 344, -2.34), (322, 344, -2.34), (317, 344, -2.34),
+        (329, 344, -2.34), (322, 344, -2.34), (317, 344, -2.34),
+    ],
 }
 
 
@@ -43,7 +59,7 @@ def load_cells(action):
         if source.size != (1536, 1024):
             raise ValueError(f"{action} demande six cellules de 512 × 512")
         sheet = hero.chroma_to_alpha(source)
-    # Les deux manches traversent la ligne 438 des 30 poses. Couper ici
+    # Les deux manches traversent la ligne 438 de chaque pose. Couper ici
     # évite de caler le bas du cadre sur un pixel isolé du détourage.
     return [
         hero.keep_subject_components(sheet.crop((x, y, x + 512, y + 438)), "fps")
@@ -72,7 +88,10 @@ def main():
             u = (WIDTH - w) // 2 + round((x - left) * w / (right - left))
             v = HEIGHT - h + round((y - top) * h / (bottom - top))
             baseline = frame.getchannel("A").crop((0, HEIGHT - 1, WIDTH, HEIGHT))
-            if frame.getpixel((u, v))[3] != 255 or baseline.histogram()[255] < 200:
+            # Une seule manche large peut masquer l'absence de l'autre.
+            sleeves = [baseline.crop((x0, 0, x0 + WIDTH // 2, 1)) for x0 in (0, WIDTH // 2)]
+            if (frame.getpixel((u, v))[3] != 255 or baseline.histogram()[255] < 200
+                    or any(sleeve.histogram()[255] < 64 for sleeve in sleeves)):
                 raise ValueError(f"{action}/{index} prise ou manche sans contact")
             mounts[action].append([u, v, angle])
             sheet.alpha_composite(frame, (index * WIDTH, 0))

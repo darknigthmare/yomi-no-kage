@@ -78,9 +78,14 @@ function playerActions(root, view) {
   const [width, height] = fps ? [960, 640] : [192, 160];
   const sources = path.join(root, "sources-actions");
   const hands = readJson(path.join(sources, "defense.json"));
-  if (!fps) Object.assign(hands, readJson(path.join(sources, "movement.json")));
+  if (!fps) {
+    for (const group of ["movement", "combo", "reactions"]) {
+      Object.assign(hands, readJson(path.join(sources, group + ".json")));
+    }
+  }
   const actions = ["guard", "parry", "dodge", "counter", "heavy"];
   if (!fps) actions.push("jump", "sprint");
+  actions.push("combo2", "combo3", "stagger", "interact");
   return Object.fromEntries(actions.map(name => {
     const sheet = path.join(fps ? fpsPlayerBodyRoot : root, "sheets", name + ".png");
     const png = fs.readFileSync(sheet);
@@ -92,7 +97,10 @@ function playerActions(root, view) {
       if (![x, y, angle].every(Number.isFinite) || x < 0 || y < 0 || x >= width || y >= height) {
         throw new Error(`Akio ${view}/${name}/${i} prise invalide`);
       }
-      return { primaryHand: [x / width, y / height], angle, scale: 1, layer: "front-body" };
+      // Pendant l'estoc, les deux poings s'éloignent du regard. Raccourcir
+      // l'arme projetée tout en conservant le pivot au creux de la main.
+      const scale = fps && name === "combo3" ? [1, 1.08, 0.74, 0.56, 0.9, 1][i] : 1;
+      return { primaryHand: [x / width, y / height], angle, scale, layer: "front-body" };
     });
     return [name, { sheet: toWebPath(sheet), frames }];
   }));

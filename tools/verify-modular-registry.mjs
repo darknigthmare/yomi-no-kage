@@ -374,7 +374,7 @@ assert(fpsDirectionalRigFrames === 25200, `sockets FPS directionnels: ${fpsDirec
 const player = (registry.characters || []).find((character) => character.category === "player");
 let actionFrames = 0;
 for (const view of ["side", "fps"]) {
-  const expected = ["guard", "parry", "counter", "dodge", "heavy"];
+  const expected = ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3", "stagger", "interact"];
   if (view === "side") expected.push("jump", "sprint");
   for (const name of expected) {
     const action = player?.actions?.[view]?.[name];
