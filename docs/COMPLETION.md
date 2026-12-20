@@ -165,7 +165,7 @@ Les duels ajoutent treize sous-boss distincts. Chaque atlas contient cinq animat
 
 Ces familles viennent du registre graphique. Un personnage peut jouer le rôle de boss sans appartenir à la famille « Boss ». Le daimyō du donjon est ainsi classé parmi les historiques. Les 26 personnages qui utilisent encore des projections restent hors des 17 missions FPS et des deux épreuves du refuge. Ils représentent 156 vues à réaliser, soit 4 680 poses. Le contrôle strict global signale aussi 34 comparaisons de silhouettes en miroir. Ces diagnostics peuvent concerner les mêmes vues.
 
-Les contrôles automatisés mesurent la couverture et la cohérence technique. Ils ne certifient pas la ressemblance au pixel près. L’alternance des appuis reste parfois peu lisible sur les diagonales du Hatamoto et du Gardien. L’ourlet du Navetteur varie selon la foulée. À fort zoom, des pixels violets sombres restent visibles sur certains contours du rōnin. Les deux profils de la miko, historiquement nommés à l’envers, sont affichés dans le bon sens en jeu et dans l’artbook. La démarche de Yoriki varie peu en diagonale. Certains gestes de face du Rōnin et du Sōhei utilisent les deux mains alors que les diagonales n’en montrent qu’une. La vue avant droite de l’Abbé de Kurotaki est légèrement plus chaude que les autres. Les raccords et les points d’attache restent à revoir en mouvement.
+Les contrôles automatisés mesurent la couverture et la cohérence technique. Ils ne certifient pas la ressemblance au pixel près. L’alternance des appuis reste parfois peu lisible sur les diagonales du Hatamoto et du Gardien. L’ourlet du Navetteur varie selon la foulée. À fort zoom, des pixels violets sombres restent visibles sur certains contours du rōnin. Les deux profils de la miko, historiquement nommés à l’envers, sont affichés dans le bon sens en jeu et dans l’artbook. La démarche de Yoriki varie peu en diagonale. Certains gestes de face du Rōnin et du Sōhei utilisent les deux mains alors que les diagonales n’en montrent qu’une. La vue avant droite de l’Abbé de Kurotaki est légèrement plus chaude que les autres. L’[audit visuel](AUDIT_VISUEL.md) mesure les raccords du décor et les prises sur les poses d’animation. Les transitions en combat restent à inspecter en partie réelle.
 
 ## Contrôles reproductibles
 
@@ -198,7 +198,7 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande renvoie actuellement un code d’échec. Les 22 tests JavaScript de la racine, le test d’audit des sources et les huit scénarios Chromium passent.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande renvoie actuellement un code d’échec. Les 22 tests JavaScript de la racine, le test d’audit des sources et les quatorze scénarios Chromium passent.
 
 ## Conditions encore ouvertes pour la 1.0
 

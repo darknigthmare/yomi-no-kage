@@ -732,7 +732,7 @@
   // Le corps FPS doit rester un repère périphérique, pas masquer l'arène.
   // Un cadrage bas et resserré conserve les mains/arme lisibles tout en
   // libérant le centre de l'écran pour les ennemis, portes et autels.
-  const FPS_VIEWMODEL_RECT = { x: 180, y: 170, width: 280, height: 188 };
+  const FPS_VIEWMODEL_RECT = { x: 180, y: H - 188, width: 280, height: 188 };
   const FPS_PLAYER_WEAPON_MOUNTS = {
     idle: [
       [0.4677, 0.4724, -1.78, 1.00, 1], [0.4818, 0.3374, -1.76, 1.00, 1],
@@ -1229,10 +1229,6 @@
         "assets/modular/environments/daimyo-castle/platforms/sol-tatami-souille.png",
       ),
     },
-    sideEntrances: [
-      loadBitmap("assets/modular/environments/bamboo-shrine/props/grand-torii.png"),
-      loadBitmap("assets/modular/environments/daimyo-castle/props/porte-chateau.png"),
-    ],
     depthPortals: {
       "passage-ruelle": loadBitmap("assets/modular/environments/depth-portals/sprites/ruelle-laterale.png"),
       "porte-minka": loadBitmap("assets/modular/environments/depth-portals/sprites/porte-minka.png"),
@@ -7364,9 +7360,8 @@
     drawVillage(side);
     drawSideEntranceWorld();
     drawActiveSideEncounterBarriers();
-    for (const item of side.pickups) if (!item.taken) drawPickup(item);
-    for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
     drawSideDepthScene(side);
+    for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
     const rescue = currentSideArea()?.portals?.find(p => p.rescue);
     if (rescue && nearSideViewport(rescue.x - 105, 210)) {
       drawRescueLights(rescue, fpsMissionById(rescue.mission).purified, true);
@@ -7517,18 +7512,34 @@
     ctx.restore();
   }
 
-  function drawPortalDepthVoid(portal, width, objectiveFpsPortal) {
-    const voidWidth = Math.max(
-      34,
-      Math.round(width * (objectiveFpsPortal ? 0.5 : 0.58)),
-    );
-    const voidHeight = Math.max(
-      48,
-      Math.round(width * (objectiveFpsPortal ? 0.62 : 0.72)),
-    );
-    const left = Math.round(portal.x - voidWidth / 2);
-    const top = Math.round(SIDE_GROUND_Y - voidHeight);
-    const centerX = Math.round(portal.x);
+  // Pixels du sprite visible. Seules les baies transparentes percées dans
+  // un mur ont un fond (largeur, hauteur, décalage depuis le centre).
+  // Les portiques à cordes et les tourniquets laissent voir la rue.
+  const SIDE_DOOR_ART = {
+    "passage-ruelle": { width: 104, opening: [38, 84] },
+    "porte-minka": { width: 104 },
+    "entree-machiya-noren": { width: 108 },
+    "porte-kura": { width: 100 },
+    "porte-palissade": { width: 100, opening: [44, 80] },
+    "porte-laquee": { width: 112 },
+    "porte-chateau": { width: 116 },
+    "porte-sanctuaire": { width: 112, opening: [50, 78, -5] },
+    "yomi-cave-arch": { width: 148 },
+    "trappe-cave": { width: 104 },
+    "metro-entrance": { width: 138, bar: 114 },
+    "transit-access-gate": { width: 144 },
+    "route-torii": { width: 116, bar: 72, opening: [62, 68] },
+    "rope-ward-gate": { width: 120, bar: 100 },
+    "petit-torii": { width: 112, bar: 72, opening: [62, 70] },
+    "route-rizieres": { width: 136, opening: [68, 68] },
+    "faille-moderne": { width: 136 },
+    "faille-cyber": { width: 144 },
+  };
+
+  function drawPortalDepthVoid(portal, [voidWidth, voidHeight, offset = 0], objectiveFpsPortal) {
+    const centerX = Math.round(portal.x + offset);
+    const left = centerX - voidWidth / 2;
+    const top = SIDE_GROUND_Y - voidHeight;
     const horizonY = Math.round(top + voidHeight * 0.58);
     ctx.save();
     ctx.beginPath();
@@ -7570,7 +7581,13 @@
     // Les chevrons s'orientent vers la suite ou le retour, même sans couleur.
     const back = portal.type === "return" || portal.id.endsWith("-backward");
     const x = Math.round(portal.x);
-    const y = Math.round(top) - 12;
+    let y = Math.round(top) - 12;
+    // Le balcon de la tour passe devant la porte. Garder les chevrons
+    // au-dessus du rebord, sans masquer le joueur qui s'y tient.
+    for (const deck of currentSidePlatforms()) {
+      if (deck.visual === false || x + 11 < deck.x || x - 11 > deck.x + deck.w) continue;
+      if (Math.abs(y - deck.y) < 12) y = deck.y - 12;
+    }
     const color = locked ? "#f09571" : back ? "#8bcfcf" : "#ffda80";
     ctx.fillStyle = "#120f19";
     ctx.fillRect(x - 11, y - 7, 23, 15);
@@ -7703,31 +7720,32 @@
     ctx.save();
     ctx.translate(Math.round(portal.x), portal.floorY);
     ctx.fillStyle = "#100e19";
-    ctx.fillRect(-44, -62, 88, 8);
-    ctx.fillRect(-33, -50, 66, 4);
+    // La traverse laisse 72 px à Akio, les socles restent sur le tablier.
+    ctx.fillRect(-44, -88, 88, 8);
+    ctx.fillRect(-33, -76, 66, 4);
     ctx.fillStyle = edge;
-    ctx.fillRect(-42, -60, 84, 3);
-    ctx.fillRect(-31, -49, 62, 2);
+    ctx.fillRect(-42, -86, 84, 3);
+    ctx.fillRect(-31, -75, 62, 2);
     ctx.fillStyle = trim;
-    ctx.fillRect(-9, -61, 18, 1);
+    ctx.fillRect(-9, -87, 18, 1);
     for (const sign of [-1, 1]) {
       ctx.save();
       ctx.scale(sign, 1);
       ctx.fillStyle = "#14111b";
-      ctx.fillRect(22, -56, 8, 56);
+      ctx.fillRect(22, -82, 8, 82);
       ctx.fillRect(19, -6, 14, 6);
-      ctx.fillRect(39, -65, 8, 6);
-      ctx.fillRect(37, -54, 2, 9);
+      ctx.fillRect(39, -91, 8, 6);
+      ctx.fillRect(37, -80, 2, 13);
       ctx.fillStyle = edge;
-      ctx.fillRect(23, -55, 5, 46);
+      ctx.fillRect(23, -81, 5, 72);
       ctx.fillStyle = trim;
       ctx.fillRect(23, -13, 5, 2);
-      ctx.fillRect(39, -63, 6, 1);
+      ctx.fillRect(39, -89, 6, 1);
       if (metal) {
-        ctx.fillRect(24, -45, 1, 24);
+        ctx.fillRect(24, -71, 1, 50);
         for (let i = 0; i < 3; i++) ctx.fillRect(26, -21 + i * 2, 2, 1);
       }
-      ctx.translate(38, -36);
+      ctx.translate(38, -58);
       drawSpiritLantern(mission.purified, !mission.purified && game.takenPickupIds.has(mission.lanterns[sign < 0 ? 0 : 1].id));
       ctx.restore();
     }
@@ -7745,37 +7763,13 @@
       const objectiveFpsPortal = portal === objective
         && portal.type === "fps"
         && fpsMissionIndexForPortal(portal) !== null;
-      // Les sept missions ont une entrée propre à leur époque. L'ancienne
-      // paire village/château ne décrit que les intérieurs historiques.
-      const legacyFpsEntrance = objectiveFpsPortal && !portal.campaignMission;
-      const image = legacyFpsEntrance
-        ? bitmapAssets.sideEntrances[game.chapter]
-        : worldPropImageByFile(portal.visual || "passage-ruelle");
-      const width = legacyFpsEntrance
-        ? (game.chapter === 0 ? 166 : 214)
-        : ({
-            "passage-ruelle": 72,
-            "porte-minka": 94,
-            "entree-machiya-noren": 94,
-            "porte-kura": 112,
-            "porte-palissade": 84,
-            "porte-laquee": 104,
-            "porte-chateau": 116,
-            "porte-sanctuaire": 92,
-            "yomi-cave-arch": 148,
-            "trappe-cave": 104,
-            "metro-entrance": 138,
-            "transit-access-gate": 144,
-            "route-torii": 116,
-            "rope-ward-gate": 106,
-            "petit-torii": 94,
-            "route-rizieres": 120,
-            "faille-moderne": 136,
-            "faille-cyber": 144,
-          }[portal.visual] || 88);
+      // Un seuil conserve ses dimensions avant et après la purification.
+      const visual = portal.visual || "passage-ruelle";
+      const { width, opening, bar } = SIDE_DOOR_ART[visual] || { width: 88 };
       if (!nearSideViewport(portal.x - width / 2, width)) continue;
       const near = nearestSidePortal(1.18) === portal;
-      drawPortalDepthVoid(portal, width, objectiveFpsPortal);
+      const image = worldPropImageByFile(visual);
+      if (opening) drawPortalDepthVoid(portal, opening, objectiveFpsPortal);
       ctx.save();
       if (near) {
         ctx.shadowColor = portal.type === "fps"
@@ -7786,7 +7780,7 @@
       const door = drawGroundedWorldSprite(image, portal.x - width / 2, SIDE_GROUND_Y, width);
       if (!door) {
         if (objectiveFpsPortal) {
-          drawTorii(portal.x, game.chapter === 0 ? 185 : 174, game.chapter !== 0);
+          drawTorii(portal.x, SIDE_GROUND_Y - 116, visual === "porte-chateau");
         } else {
           ctx.fillStyle = "#171319";
           ctx.fillRect(portal.x - 24, SIDE_GROUND_Y - 58, 48, 58);
@@ -7800,24 +7794,25 @@
         drawRouteMarker(portal, SIDE_GROUND_Y - door.height, blocked);
       }
       if (blocked) {
-        const barrierWidth = Math.max(36, Math.round(width * 0.72));
-        const barY = SIDE_GROUND_Y - Math.max(28, Math.round(width * 0.42));
+        const barrierWidth = bar || Math.round(width * 0.72);
+        const barY = SIDE_GROUND_Y - Math.round((door.height || 92) * 0.38);
+        const metal = currentSideArea().actOrder > 5;
         ctx.shadowBlur = 0;
-        ctx.fillStyle = "#28191a";
+        ctx.fillStyle = metal ? "#111927" : "#28191a";
         ctx.fillRect(
           Math.round(portal.x - barrierWidth / 2),
           Math.round(barY),
           barrierWidth,
           7,
         );
-        ctx.fillStyle = "#8b4932";
+        ctx.fillStyle = metal ? "#99415b" : "#8b4932";
         ctx.fillRect(
           Math.round(portal.x - barrierWidth / 2 + 3),
           Math.round(barY + 2),
           barrierWidth - 6,
           3,
         );
-        ctx.fillStyle = "#d5a45b";
+        ctx.fillStyle = metal ? "#ff947d" : "#d5a45b";
         ctx.fillRect(Math.round(portal.x - 4), Math.round(barY - 2), 8, 11);
         ctx.fillStyle = "#26171b";
         ctx.fillRect(Math.round(portal.x - 1), Math.round(barY + 2), 2, 4);
@@ -8094,8 +8089,14 @@
     const entrance = nearestSidePortal();
     if (!entrance) return;
     const panelWidth = 230;
-    const screenX = clamp(entrance.x - cam, panelWidth / 2 + 6, W - panelWidth / 2 - 6);
-    const panelY = 80;
+    // Sur mobile, le HUD occupe le dessus du portique. Laisser aussi les
+    // deux groupes de commandes tactiles dégagés sur les côtés.
+    const compact = compactMap?.matches;
+    const screenX = compact ? W / 2
+      : clamp(entrance.x - cam, panelWidth / 2 + 6, W - panelWidth / 2 - 6);
+    const panelY = entrance.rescue
+      ? (compact ? entrance.floorY + 10 : 42)
+      : (compact ? 100 : 80);
     ctx.fillStyle = "rgba(7, 10, 13, .9)";
     ctx.fillRect(Math.round(screenX - panelWidth / 2), panelY, panelWidth, 37);
     ctx.strokeStyle = "#e7cf91";
@@ -8923,7 +8924,8 @@
   function drawGroundedWorldSprite(image, x, groundY, visibleWidth) {
     const bounds = opaqueGroundBoundsForImage(image);
     if (!bounds) return false;
-    const visibleHeight = Math.max(1, visibleWidth * bounds.h / bounds.w);
+    visibleWidth = Math.max(1, Math.round(visibleWidth));
+    const visibleHeight = Math.max(1, Math.round(visibleWidth * bounds.h / bounds.w));
     drawOpaqueBitmap(
       image,
       x,
@@ -8935,29 +8937,23 @@
     return { width: visibleWidth, height: visibleHeight };
   }
 
-  function drawTiledWorldSprite(image, x, y, width, height) {
-    const bounds = opaqueBoundsForImage(image);
-    if (!bounds) return false;
-    const tileWidth = Math.max(8, Math.round(bounds.w / bounds.h * height));
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, width, height);
-    ctx.clip();
-    for (let tileX = x; tileX < x + width; tileX += tileWidth) {
-      ctx.drawImage(
-        image,
-        bounds.x,
-        bounds.y,
-        bounds.w,
-        bounds.h,
-        Math.round(tileX),
-        y,
-        tileWidth,
-        height,
-      );
+  // Conserver les fixations aux extrémités. Seul le milieu se répète, à
+  // l'échelle de la hauteur choisie (même sur les longs étages du château).
+  function drawTiledWorldSprite(image, x, y, width, height, bounds) {
+    const scale = height / bounds.h;
+    const cap = Math.min(Math.round(bounds.w * scale / 4), Math.floor(width / 3));
+    const sourceCap = Math.round(cap / scale);
+    const middle = bounds.w - 2 * sourceCap;
+    const stride = Math.max(1, Math.round(middle * scale));
+    const slice = (offset, start, w, sourceW) => ctx.drawImage(
+      image, bounds.x + start, bounds.y, sourceW, bounds.h, x + offset, y, w, height,
+    );
+    slice(0, 0, cap, sourceCap);
+    for (let dx = cap; dx < width - cap; dx += stride) {
+      const w = Math.min(stride, width - cap - dx);
+      slice(dx, sourceCap, w, w * middle / stride);
     }
-    ctx.restore();
-    return true;
+    slice(width - cap, bounds.w - sourceCap, cap, sourceCap);
   }
 
   function drawContinuousGroundSprite(image, x, y, width, height) {
@@ -8975,8 +8971,10 @@
     ctx.beginPath();
     ctx.rect(x, y, width, height);
     ctx.clip();
-    const firstTile = x - ((x % tileWidth) + tileWidth) % tileWidth;
-    for (let tileX = firstTile; tileX < x + width; tileX += tileWidth) {
+    const camera = Math.floor(game.side.cameraX);
+    const firstTile = Math.floor(Math.max(x, camera) / tileWidth) * tileWidth;
+    const end = Math.min(x + width, camera + W);
+    for (let tileX = firstTile; tileX < end; tileX += tileWidth) {
       ctx.drawImage(
         image,
         sourceX,
@@ -9139,7 +9137,26 @@
     const width = prop.width * perspectiveScale;
     const centeredX = prop.x - (width - prop.width) / 2;
     if (!nearSideViewport(centeredX, width) || !bitmapReady(prop.image)) return false;
+    // Une silhouette qui passe derrière un paravent ou un brasero doit
+    // rester lisible. Fondu spatial indépendant de la cadence des images.
+    const alpha = ctx.globalAlpha;
+    if (prop.baselineY > SIDE_GROUND_Y) {
+      const bounds = opaqueGroundBoundsForImage(prop.image);
+      if (bounds) {
+        const top = bottomY - width * bounds.h / bounds.w;
+        const clearance = actor => Math.max(
+          centeredX - actor.x - actor.w, actor.x - centeredX - width,
+          top - actor.y - actor.h,
+        );
+        let gap = clearance(game.side.player);
+        for (const enemy of game.side.enemies) {
+          if (isEnemyVisible(enemy)) gap = Math.min(gap, clearance(enemy));
+        }
+        ctx.globalAlpha = alpha * (0.32 + 0.68 * clamp(gap / 20, 0, 1));
+      }
+    }
     drawGroundedWorldSprite(prop.image, centeredX, bottomY, width);
+    ctx.globalAlpha = alpha;
     if (prop.objectiveTargetId) drawSideObjectiveEffect(prop, centeredX + width / 2, bottomY);
     return true;
   }
@@ -9186,9 +9203,14 @@
         x: prop.x,
       });
     }
-    // Une marche ou traverse fixée sur un prop se dessine devant son
-    // support, derrière les acteurs. Les surfaces sans tuile restent liées
-    // au seul dessin du prop.
+    // Les appuis se dessinent devant leur support. Les objets ramassables
+    // restent visibles sur le décor, derrière les acteurs.
+    for (const item of side.pickups) {
+      if (!item.taken) sceneEntries.push({
+        kind: "pickup", payload: item,
+        baseline: SIDE_GROUND_Y, depthBias: 0, tieOrder: 0.5, x: item.x,
+      });
+    }
     for (const platform of currentSidePlatforms()) {
       if (platform.visual === false) continue;
       sceneEntries.push({
@@ -9235,6 +9257,7 @@
     for (const entry of sceneEntries) {
       if (entry.kind === "prop") drawModularWorldProp(entry.payload);
       else if (entry.kind === "platform") drawPlatform(entry.payload);
+      else if (entry.kind === "pickup") drawPickup(entry.payload);
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
       else if (entry.kind === "enemy") drawZombie2d(entry.payload);
       else drawSamurai2d(entry.payload);
@@ -9336,14 +9359,14 @@
     }
   }
 
-  // Première ligne portant le tablier sur au moins 45 % de la largeur
-  // opaque du sprite. Les chaînes et garde-corps passent au-dessus des pieds.
+  // Début du tablier dans le sprite opaque. Les chaînes et garde-corps
+  // passent au-dessus des pieds, y compris sur les échafaudages modernes.
   const PLATFORM_DECK_INSET = {
     0: { ledge: 0.04, short: 0.04, roof: 0.04 },
     1: { ledge: 0.60, beam: 0.49 },
     2: { ledge: 0.54, short: 0.54, beam: 0.52, roof: 0.48 },
-    3: { scaffold: 0.09 },
-    4: { beam: 0.45, roof: 0.07 },
+    3: { beam: 0.45, scaffold: 0.69 },
+    4: { beam: 0.60, roof: 0.07, step: 0.22 },
     5: { ledge: 0.16, short: 0.14, scaffold: 0.12 },
     6: { beam: 0.57, roof: 0.41, scaffold: 0.18 },
   };
@@ -9352,36 +9375,66 @@
     if (p.visual === false || !nearSideViewport(p.x, p.w)) return;
     const environment = currentSideEnvironmentIndex();
     const tiles = bitmapAssets.platformTiles[environment];
-    const key = tiles?.[p.tile] ? p.tile : "ledge";
+    const metal = environment === 3 || environment === 4;
+    const stone = p.surface === "stone" || p.surface === "castleStone";
+    const shade = metal ? "#10111d" : "#1d1219";
+    const middle = metal ? "#354052" : stone ? "#514a4a" : "#59392a";
+    const edge = metal ? "#738598" : stone ? "#988979" : "#9c6d45";
+    // Seuls les accès étroits culminent en haut d'un escalier. Les marches
+    // larges, elles, portent sur toute la largeur du rectangle de collision.
+    const stairs = p.tile === "step" && p.accessTo;
+    const sill = p.visualSource?.mode === "ownerProp" || (p.tile === "step" && p.ownerPropId);
+    const key = p.tile === "step" && !stairs
+      ? (environment === 5 ? "roof" : "ledge")
+      : tiles?.[p.tile] ? p.tile : "ledge";
     const tile = tiles?.[key];
     const visualHeight = p.visualHeight || Math.max(18, p.h);
-    const top = p.y - Math.round(visualHeight * (PLATFORM_DECK_INSET[environment]?.[key] || 0));
-    const structuralFloor = p.routeRole === "structuralFloor"
-      && /storey|floor|gallery/i.test(String(p.owner || p.id || ""));
-    if (structuralFloor && p.y + visualHeight < SIDE_GROUND_Y - 4) {
-      const supportTop = p.y + Math.round(visualHeight * 0.2);
-      ctx.fillStyle = "#24191a";
-      for (let supportX = p.x + 18; supportX < p.x + p.w - 8; supportX += 92) {
-        ctx.fillRect(Math.round(supportX), supportTop, 7, SIDE_GROUND_Y - supportTop);
-        ctx.fillStyle = "#5b392c";
-        ctx.fillRect(Math.round(supportX + 2), supportTop, 2, SIDE_GROUND_Y - supportTop);
-        ctx.fillStyle = "#24191a";
+    const inset = PLATFORM_DECK_INSET[environment]?.[key] || 0;
+    // Un pilotis s'arrête sur le premier plancher en contrebas. Les
+    // passerelles de sauvetage disposent déjà d'une charpente dédiée.
+    if (!p.ownerPropId && !stairs && !currentSideArea()?.rescueRoute?.includes(p.id)) {
+      const spans = p.supportXs ? p.supportXs.length - 1 : Math.max(1, Math.ceil((p.w - 32) / 96));
+      for (let i = 0; i <= spans; i++) {
+        const x = p.supportXs?.[i] ?? p.x + 16 + Math.round((p.w - 32) * i / spans);
+        let base = SIDE_GROUND_Y;
+        for (const below of currentSidePlatforms()) {
+          if (below.y > p.y && below.x <= x && x < below.x + below.w) base = Math.min(base, below.y);
+        }
+        ctx.fillStyle = shade;
+        ctx.fillRect(x - 4, p.y, 8, base - p.y);
+        ctx.fillRect(x - 6, base - 5, 12, 5);
+        ctx.fillStyle = middle;
+        ctx.fillRect(x - 2, p.y, 5, base - p.y - 5);
+        ctx.fillRect(x - 5, base - 4, 10, 2);
+        ctx.fillStyle = edge;
+        ctx.fillRect(x - 2, p.y, 1, base - p.y - 6);
       }
-      ctx.fillStyle = "#452c25";
-      ctx.fillRect(
-        p.x + 6,
-        Math.min(SIDE_GROUND_Y - 8, supportTop + 26),
-        Math.max(8, p.w - 12),
-        5,
-      );
     }
-    if (drawOpaqueBitmap(tile, p.x + (p.visualOffsetX || 0), top, p.visualWidth || p.w, visualHeight)) return;
-    ctx.fillStyle = "#382d28"; ctx.fillRect(p.x, p.y, p.w, visualHeight);
-    ctx.fillStyle = "#655044"; ctx.fillRect(p.x, p.y, p.w, 3);
-    ctx.fillStyle = "#171419";
-    for (let x = p.x + 8; x < p.x + p.w; x += 18) {
-      ctx.fillRect(x, p.y + 4, 3, Math.max(5, visualHeight - 6));
+
+    // Le chant ferme les bords biseautés des sprites au niveau jouable,
+    // notamment les paliers de 20 px, et reste visible pendant le chargement.
+    ctx.fillStyle = shade;
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = middle;
+    ctx.fillRect(p.x + 1, p.y + 1, p.w - 2, p.h - 3);
+    ctx.fillStyle = edge;
+    ctx.fillRect(p.x + 1, p.y, p.w - 2, 1);
+    const bounds = stairs ? opaqueGroundBoundsForImage(tile) : opaqueBoundsForImage(tile);
+    if (!bounds) return;
+    if (stairs) {
+      const railing = Math.round(visualHeight * inset / (1 - inset));
+      drawOpaqueBitmap(tile, p.x + p.visualOffsetX, p.y - railing, p.visualWidth, visualHeight + railing, bounds);
+      return;
     }
+    // Sans plafond, couper les chaînes de suspension au ras du tablier.
+    const trim = environment === 4 && key === "beam" ? 0.45
+      : [1, 2, 6].includes(environment) ? inset : 0;
+    const crop = Math.round(trim * bounds.h);
+    const height = sill ? p.h : Math.min(SIDE_GROUND_Y - p.y, Math.round(visualHeight * (1 - trim)));
+    const top = p.y - Math.round((sill ? p.h : visualHeight) * (inset - trim));
+    drawTiledWorldSprite(tile, p.x, top, p.w, height, {
+      x: bounds.x, y: bounds.y + crop, w: bounds.w, h: bounds.h - crop,
+    });
   }
 
   function modularAnimationReady(animationSet, animation) {
@@ -9405,18 +9458,6 @@
     if (/tanto|jitte|hachiwari|wakizashi|short|dagger/.test(text)) return "short";
     if (/chaine|fleau|menotte|ancre|kusari|chigiriki|manriki|chain/.test(text)) return "chain";
     return "blade";
-  }
-
-  function weaponScaleForKind(kind) {
-    return {
-      blade: 1,
-      short: 0.72,
-      pole: 1.18,
-      heavy: 1.05,
-      chain: 0.95,
-      guard: 0.8,
-      fan: 0.82,
-    }[kind] || 1;
   }
 
   function drawWeaponImage(image, options) {
@@ -9472,6 +9513,20 @@
     return rig;
   }
 
+  // L'arc lumineux de l'attaque du Shōgun fait partie du PNG. Le contour
+  // y détecte une main fantôme. Positions des six poignets par vue.
+  const SHOGUN_ATTACK_HAND_X = {
+    side: [0.172, 0.339, 0.297, 0.156, 0.531, 0.120],
+    front: [0.299, 0.382, 0.340, 0.229, 0.528, 0.257],
+    "front-left": [0.299, 0.368, 0.340, 0.229, 0.472, 0.264],
+    "front-right": [0.361, 0.458, 0.396, 0.285, 0.535, 0.326],
+    left: [0.111, 0.326, 0.264, 0.097, 0.493, 0.069],
+    right: [0.889, 0.688, 0.736, 0.896, 0.556, 0.924],
+    back: [0.715, 0.625, 0.681, 0.785, 0.507, 0.757],
+    "back-left": [0.653, 0.562, 0.632, 0.708, 0.472, 0.681],
+    "back-right": [0.715, 0.625, 0.681, 0.785, 0.535, 0.757],
+  };
+
   function enemyWeaponRig(enemy, animation, frame, fps = false) {
     // Les rigs calculés sur les planches latérales restent exacts pour les
     // profils FPS gauche/droite. En face/dos, les réutiliser décale l'arme
@@ -9487,17 +9542,25 @@
     const directionalFpsRig = fps
       ? enemy?.modularEntry?.fpsWeaponRig?.directions?.[enemy?.viewDirection]
       : null;
-    if (directionalFpsRig) {
-      return weaponRigFrame(directionalFpsRig, animation, frame);
+    const bank = directionalFpsRig || (fps && enemy?.modularEntry?.fpsWeaponRig)
+      || enemy?.modularEntry?.weaponRig;
+    const rig = weaponRigFrame(bank, animation, frame);
+    if (!rig || animation !== "attack" || enemy.modularEntry.id !== "new-cyber-shogun-zero") {
+      return rig;
     }
-    if (fps && enemy?.modularEntry?.fpsWeaponRig) {
-      return weaponRigFrame(
-        enemy.modularEntry.fpsWeaponRig,
-        animation,
-        frame,
-      );
-    }
-    return weaponRigFrame(enemy?.modularEntry?.weaponRig, animation, frame);
+    const view = directionalFpsRig ? enemy.viewDirection : "side";
+    const x = SHOGUN_ATTACK_HAND_X[view];
+    if (!x) return rig;
+    const y = directionalFpsRig
+      ? [0.411, 0.578, 0.672, 0.740, 0.755, 0.740]
+      : [0.333, 0.484, 0.599, 0.672, 0.708, 0.672];
+    const index = frame % 6;
+    return {
+      ...rig,
+      primaryHand: [x[index], y[index]],
+      facing: view === "right" || view.startsWith("back") ? 1 : -1,
+      pitch: [-0.88, -0.74, -0.25, 0.24, -0.08, 0.18][index],
+    };
   }
 
   function playerRosterEntry() {
@@ -9505,13 +9568,36 @@
       entry.category === "player" && entry.id === "akio");
   }
 
+  // Les planches d'Akio sans arme ont des cadrages différents de ceux du
+  // rig historique. Points mesurés au creux des poings dans le cadre rendu.
+  const AKIO_GRIPS = {
+    side: { // 96 × 80
+      idle: [[50, 47], [50, 47], [50, 46], [50, 47], [50, 47], [50, 47]],
+      move: [[59, 36], [76, 50], [84, 40], [54, 41], [85, 49], [57, 37]],
+      attack: [[39, 50], [44, 44], [86, 40], [91, 35], [79, 57], [37, 50]],
+      hurt: [[42, 37], [27, 45], [29, 44], [54, 36], [45, 37], [39, 39]],
+    },
+    fps: { // 280 × 188
+      idle: [[131, 74], [135, 47], [134, 47], [131, 53], [132, 60], [131, 55]],
+      move: [[139, 40], [135, 75], [135, 99], [136, 98], [140, 44], [135, 81]],
+      attack: [[141, 78], [152, 46], [172, 41], [70, 40], [59, 97], [141, 72]],
+      hurt: [[143, 65], [94, 64], [116, 67], [134, 56], [131, 55], [133, 56]],
+    },
+  };
+
   function playerFrameWeaponRig(animation, frame, view = "side") {
     const playerEntry = playerRosterEntry();
-    return weaponRigFrame(
+    const rig = weaponRigFrame(
       view === "fps" ? playerEntry?.fpsWeaponRig : playerEntry?.weaponRig,
       animation,
       frame,
     );
+    const grip = AKIO_GRIPS[view]?.[animation]?.[frame];
+    if (!grip || !rig) return rig;
+    const primaryHand = view === "fps"
+      ? [grip[0] / FPS_VIEWMODEL_RECT.width, grip[1] / FPS_VIEWMODEL_RECT.height]
+      : [grip[0] / 96, grip[1] / 80];
+    return { ...rig, primaryHand };
   }
 
   function weaponLayerForFrame(entry, rig, view = "side") {
@@ -9535,26 +9621,43 @@
   }
 
   function normalizedWeaponRotation(image, weapon, view) {
+    // L'axe principal d'un bitmap ne distingue pas la pointe du pommeau.
+    const reverse = ["kunai", "bo-shuriken"].includes(weapon.id);
     const sourceRotation = weaponVisualMetrics(image).sourceRotation || 0;
-    return -sourceRotation + playerWeaponPoseOffset(weapon, view);
+    return (reverse ? Math.PI : 0) - sourceRotation + playerWeaponPoseOffset(weapon, view);
   }
 
-  function playerWeaponAnchor(image, weapon, declaredAnchor) {
-    const family = weaponFamilyKey(weapon);
-    const sourceRotation = weaponVisualMetrics(image).sourceRotation || 0;
-    if (family === "fan") return [0.5, 0.9];
-    if (family === "throwing") return [0.5, 0.5];
-    if (family === "bow") return declaredAnchor || [0.62, 0.5];
-    if (Math.abs(sourceRotation) > 0.28) {
-      return sourceRotation < 0 ? [0.14, 0.86] : [0.14, 0.14];
-    }
-    return declaredAnchor || [0.16, 0.5];
-  }
+
+  // Prises dans les PNG complets. Pour les silhouettes asymétriques, l'axe
+  // du manche diffère de l'axe principal de tous les pixels (chaîne, arc…).
+  const ENEMY_WEAPON_GRIPS = {
+    "metro-car-door": { anchor: [0.905, 0.504], angle: 0 },
+    "chaines-menottes-nuno": { anchor: [0.81, 0.478], angle: 0 },
+    "ancre-riviere-numa": { anchor: [0.631, 0.411] },
+    "fleau-cloche-enjin": { angle: 0 },
+    "encensoir-spores-kinoko": { anchor: [0.68, 0.06], angle: 0, hanging: true, scale: 0.5 },
+    "kikuchi-yari": { anchor: [0.227, 0.771] },
+    "kama-yari": { anchor: [0.24, 0.756] },
+    "su-yari": { anchor: [0.24, 0.753] },
+    "naginata-lourde": { anchor: [0.188, 0.822] },
+    ono: { anchor: [0.25, 0.718] },
+    masakari: { anchor: [0.24, 0.717] },
+    otsuchi: { anchor: [0.30, 0.696] },
+    bajozutsu: { anchor: [0.112, 0.696], angle: 0, scale: 0.6 },
+    "tanegashima-teppo": { anchor: [0.22, 0.445], angle: 0 },
+    chigiriki: { anchor: [0.34, 0.573], angle: -0.81 },
+    kusarigama: { angle: -1.28, scale: 0.78 },
+    manrikigusari: { anchor: [0.092, 0.82], angle: 0 },
+    uchine: { anchor: [0.245, 0.496], angle: -0.37 },
+    "yumi-daikyu": { angle: 0, upright: true, scale: 1.18 },
+  };
 
   function enemyWeaponAnchor(image, enemy, kind) {
     if (Array.isArray(enemy.weaponAsset?.enemyAnchor)) {
       return enemy.weaponAsset.enemyAnchor;
     }
+    const grip = ENEMY_WEAPON_GRIPS[enemy.weaponAsset?.id];
+    if (grip?.anchor) return grip.anchor;
     if (Array.isArray(enemy.weaponAsset?.anchor)) {
       return enemy.weaponAsset.anchor;
     }
@@ -9615,6 +9718,7 @@
     const rig = attachmentRig || enemyWeaponRig(enemy, animation, frame, fps);
     if (rig?.layer === "hidden" || rig?.scale <= 0) return;
     const kind = weaponKind(enemy.weaponAsset);
+    const grip = ENEMY_WEAPON_GRIPS[enemy.weaponAsset?.id];
     const presentation = ENEMY_WEAPON_PRESENTATION[kind]
       || ENEMY_WEAPON_PRESENTATION.blade;
     const directionProfile = fps
@@ -9624,7 +9728,25 @@
     const massiveMount = attachmentRig
       ? null
       : MASSIVE_EQUIPMENT_MOUNTS[enemy.weaponAsset?.id]?.[context];
-    const rigPrimary = attachmentRig?.anchor || rig?.primaryHand;
+    let rigPrimary = attachmentRig?.anchor || rig?.primaryHand;
+    let rigSecondary = rig?.secondaryHand;
+    if (rigPrimary && rigSecondary && spriteDimensions?.croppedSet) {
+      // Les mains sont repérées avant le recadrage des géants. Le collier
+      // d'Aka-Ushi, lui, est déjà positionné sur la silhouette visible.
+      const set = spriteDimensions.croppedSet;
+      const crop = opaqueAnimationFrameBounds(set, animation, frame);
+      if (crop) {
+        const image = set[animation];
+        const start = Math.round(frame * image.naturalWidth / 6);
+        const width = Math.round((frame + 1) * image.naturalWidth / 6) - start;
+        const project = ([x, y]) => [
+          (x * width + start - crop.x) / crop.w,
+          (y * image.naturalHeight - crop.y) / crop.h,
+        ];
+        rigPrimary = project(rigPrimary);
+        rigSecondary = project(rigSecondary);
+      }
+    }
     const mountX = massiveMount?.x ?? (
       rigPrimary
         ? (rigPrimary[0] - 0.5) * dimensions.width / spriteSize
@@ -9640,11 +9762,16 @@
         ? rig.scale * (fps ? 0.56 : 1)
         : mount.scale * directionProfile.scale
     );
-    const maxDimension = spriteSize
-      * mountScale
-      * (massiveMount ? 1 : weaponScaleForKind(kind))
-      * (massiveMount ? 1 : presentation.scale);
+    const fixed = massiveMount || attachmentRig;
+    let maxDimension = spriteSize * mountScale
+      * (fixed ? 1 : grip?.scale ?? presentation.scale);
     const anchor = massiveMount?.anchor || enemyWeaponAnchor(weapon, enemy, kind);
+    if (grip?.hanging || grip?.upright) {
+      // L'encensoir pend au maillon supérieur. Comme la branche basse du
+      // yumi, il doit rester au-dessus des pieds, même en garde basse.
+      const clearance = spriteSize * (-mountY - (fps || spriteDimensions?.croppedSet ? 0 : 0.06));
+      maxDimension = Math.min(maxDimension, Math.max(1, clearance) / (1 - anchor[1]));
+    }
     const attacking = animation === "attack";
     const attackPhase = attacking
       ? clamp(1 - enemy.attack / Math.max(0.01, enemy.attackDuration || 0.68), 0, 1)
@@ -9660,23 +9787,33 @@
     const defaultRotation = Number.isFinite(enemy.weaponAsset?.defaultRotation)
       ? enemy.weaponAsset.defaultRotation * Math.PI / 180
       : 0;
-    const sourceRotation = weaponVisualMetrics(weapon).sourceRotation || 0;
-    ctx.rotate(
-      defaultRotation
-      - sourceRotation
-      + (massiveMount?.rotation ?? (
-        (rig ? rig.angle : mount.rotation)
-        + presentation.rotation
-        + (rig ? 0 : directionProfile.rotation)
-      ))
-      + (attacking && !rig ? attackPhase * mount.arc : 0),
-    );
-    if (kind === "guard" && !massiveMount) ctx.scale(0.82, 1.05);
-    drawWeaponImage(weapon, {
-      anchor,
-      maxDimension,
-      widthBias: kind === "pole" ? 1.08 : 1,
-    });
+    const upright = grip?.upright || grip?.hanging || kind === "fan";
+    const sourceRotation = grip?.angle ?? (upright ? 0 : weaponVisualMetrics(weapon).sourceRotation);
+    if (fixed) {
+      ctx.rotate(massiveMount?.rotation ?? attachmentRig.angle);
+    } else if (rigPrimary && rigSecondary) {
+      // Les mains s'inversent entre repos et attaque. La direction de la
+      // lame vient de la vue, son inclinaison de la ligne des poignets.
+      const direction = fps && enemy.modularEntry?.fpsDirections?.[enemy.viewDirection]
+        ? enemy.viewDirection : "left";
+      const facing = rig.facing ?? (direction.endsWith("left") ? -1 : 1);
+      const dx = (rigPrimary[0] - rigSecondary[0]) * dimensions.width;
+      const dy = (rigPrimary[1] - rigSecondary[1]) * dimensions.height;
+      const pitch = rig.pitch ?? Math.atan2(
+        dy * (dx * facing < 0 ? -1 : 1),
+        Math.max(Math.abs(dx), spriteSize * 0.14),
+      );
+      const sourceFacing = !grip?.upright && anchor[0] > 0.6 ? -1 : 1;
+      ctx.scale(facing, 1);
+      ctx.rotate(clamp(pitch + presentation.rotation, upright ? -0.18 : -0.8, upright ? 0.18 : 0.28));
+      ctx.scale(sourceFacing, 1);
+      ctx.rotate(defaultRotation - sourceRotation);
+    } else {
+      ctx.rotate(defaultRotation - sourceRotation + mount.rotation
+        + presentation.rotation + directionProfile.rotation
+        + (attacking ? attackPhase * mount.arc : 0));
+    }
+    drawWeaponImage(weapon, { anchor, maxDimension });
     drawWeaponGripOverlay(spriteSize, fps, kind);
     ctx.restore();
   }
@@ -9726,123 +9863,141 @@
     return { main, link, terminal };
   }
 
-  function drawRepeatedFlexibleLink(image, start, control, end, segments, size) {
-    if (!bitmapReady(image)) return false;
-    for (let index = 1; index < segments; index += 1) {
-      const t = index / segments;
+  function drawRepeatedFlexibleLink(image, start, control, end, size) {
+    const span = Math.max(
+      Math.hypot(control.x - start.x, control.y - start.y),
+      Math.hypot(end.x - control.x, end.y - control.y),
+    );
+    // Le maillon est vertical dans le fichier. Même sur le tronçon le plus
+    // rapide de la courbe, deux œillets successifs doivent se chevaucher.
+    const segments = Math.max(1, Math.ceil(2 * span / (size * 0.7)));
+    for (let index = 0; index < segments; index += 1) {
+      const t = (index + 0.5) / segments;
       const mt = 1 - t;
       const x = mt * mt * start.x + 2 * mt * t * control.x + t * t * end.x;
       const y = mt * mt * start.y + 2 * mt * t * control.y + t * t * end.y;
-      const dx = 2 * mt * (control.x - start.x) + 2 * t * (end.x - control.x);
-      const dy = 2 * mt * (control.y - start.y) + 2 * t * (end.y - control.y);
+      const dx = mt * (control.x - start.x) + t * (end.x - control.x);
+      const dy = mt * (control.y - start.y) + t * (end.y - control.y);
       ctx.save();
       ctx.translate(x, y);
-      ctx.rotate(Math.atan2(dy, dx));
-      drawWeaponImage(image, {
-        anchor: [0.5, 0.5],
-        maxDimension: size,
-      });
+      ctx.rotate(Math.atan2(dy, dx) - Math.PI / 2);
+      drawWeaponImage(image, { anchor: [0.5, 0.5], maxDimension: size });
       ctx.restore();
     }
-    return true;
   }
 
-  function drawFlexiblePlayerWeapon(weapon, view, animation, scale = 1) {
+  function drawFlexiblePlayerWeapon(weapon, view, animation, scale, rotation, mountY) {
     const parts = flexibleComponentParts(weapon, view)
       || flexibleComponentParts(weapon, "side");
-    if (!parts) return false;
+    if (!parts?.main.socket) return false;
     const mainImage = playerComponentBitmap(parts.main);
     const linkImage = playerComponentBitmap(parts.link);
     const terminalImage = playerComponentBitmap(parts.terminal);
     if (![mainImage, linkImage, terminalImage].every(bitmapReady)) return false;
 
-    const attackProgress = game.attackTimer > 0
+    const { main, terminal } = parts;
+    const fps = view === "fps";
+    const unit = (fps ? 4.8 : 1) * scale;
+    const size = main.size * unit;
+    const angle = rotation - main.axis;
+    const bounds = opaqueBoundsForImage(mainImage);
+    const ratio = size / Math.max(bounds?.w || mainImage.naturalWidth, bounds?.h || mainImage.naturalHeight);
+    const dx = (main.socket[0] - main.anchor[0]) * mainImage.naturalWidth * ratio;
+    const dy = (main.socket[1] - main.anchor[1]) * mainImage.naturalHeight * ratio;
+    const start = {
+      x: dx * Math.cos(angle) - dy * Math.sin(angle),
+      y: dx * Math.sin(angle) + dy * Math.cos(angle),
+    };
+    const progress = animation === "attack"
       ? clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 1)
       : 0;
-    const swing = Math.sin(attackProgress * Math.PI);
-    const fps = view === "fps";
-    const reach = (fps ? 118 : 40) * scale;
-    const lift = (fps ? 58 : 18) * scale;
-    const start = { x: (fps ? 18 : 7) * scale, y: (fps ? -2 : 0) * scale };
+    const swing = Math.sin(progress * Math.PI);
+    const reach = (weapon.id === "nunchaku-ryukyu" ? 7 : 31) * unit;
+    // Le poids retombe vers le sol indépendamment de l'angle de la lame.
     const end = {
-      x: start.x + reach * (0.58 + swing * 0.42),
-      y: start.y + lift * (animation === "attack" ? 0.95 - swing * 1.7 : 0.52),
+      x: start.x + reach * (0.32 + swing * 0.68),
+      y: start.y + reach * (0.76 - swing),
     };
+    if (!fps) end.y = Math.min(end.y, -mountY - terminal.size * unit);
     const control = {
       x: (start.x + end.x) / 2,
-      y: Math.max(start.y, end.y) + (fps ? 36 : 13) * scale * (1 - swing * 0.78),
+      y: (start.y + end.y) / 2 + reach * 0.34 * (1 - swing),
     };
 
+    drawRepeatedFlexibleLink(linkImage, start, control, end, 3.8 * unit);
     ctx.save();
-    drawWeaponImage(mainImage, {
-      anchor: Array.isArray(parts.main.anchor) ? parts.main.anchor : [0.22, 0.62],
-      maxDimension: (fps ? 178 : 42) * scale,
-    });
-    drawRepeatedFlexibleLink(
-      linkImage,
-      start,
-      control,
-      end,
-      fps ? 16 : 11,
-      (fps ? 13 : 4.2) * scale,
-    );
+    ctx.rotate(angle);
+    drawWeaponImage(mainImage, { anchor: main.anchor, maxDimension: size });
+    ctx.restore();
+    ctx.save();
     ctx.translate(end.x, end.y);
-    ctx.rotate(Math.atan2(end.y - control.y, end.x - control.x) + Math.PI * 0.08);
-    drawWeaponImage(terminalImage, {
-      anchor: Array.isArray(parts.terminal.anchor) ? parts.terminal.anchor : [0.5, 0.5],
-      maxDimension: (fps ? 72 : 18) * scale,
-    });
+    ctx.rotate(Math.atan2(end.y - control.y, end.x - control.x) - terminal.axis);
+    drawWeaponImage(terminalImage, { anchor: terminal.anchor, maxDimension: terminal.size * unit });
     ctx.restore();
     return true;
   }
 
-  function drawPlayerWeapon(animation, frame) {
-    const weapon = currentPlayerWeapon();
-    const equippedWeapon = playerWeaponBitmap(weapon, "side");
+  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY) {
+    const fps = view === "fps";
     const meta = playerWeaponMeta(weapon);
+    const family = weaponFamilyKey(weapon);
+    const rotation = angle + (fps ? meta.fpsRotation : meta.sideRotation);
+    const renderScale = scale * (fps ? meta.profile.fpsScale : meta.profile.sideScale);
+    ctx.translate(mountX, mountY);
+    if (!fps) {
+      // De profil, laisser les quelques pixels du poing devant la poignée.
+      ctx.beginPath();
+      ctx.rect(-W, -H, 2 * W, 2 * H);
+      ctx.moveTo(2.2, 0);
+      ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+      ctx.clip("evenodd");
+    }
+    if (family === "flexible" && drawFlexiblePlayerWeapon(
+      weapon, view, animation, renderScale, rotation, mountY,
+    )) return true;
+    if (!bitmapReady(image)) return false;
+
+    let orientation = rotation + normalizedWeaponRotation(image, weapon, view);
+    if (family === "bow") {
+      orientation = fps ? 0.12 : 0;
+    } else if (family === "firearm") {
+      orientation = fps ? Math.atan2(H / 2 - mountY, W / 2 - mountX) : 0;
+    } else if (family === "fan") {
+      orientation = rotation + Math.PI / 2 - (weapon.id === "tessen-ouvert" ? 0.35 : 0);
+    }
+    ctx.rotate(orientation);
+    // Une lame diagonale est plus longue que son rectangle englobant.
+    const axis = weaponVisualMetrics(image).sourceRotation;
+    let length = (fps ? 268 : 49) * renderScale;
+    if (family === "throwing") length = fps ? 75 : 14;
+    if (family === "fan") length = fps ? 137 : 27;
+    if (weapon.id === "tanto" || weapon.id === "bajozutsu") length = fps ? 115 : 21;
+    if (weapon.id === "yumi-hankyu") length = fps ? 201 : 42;
+    if (fps && family === "firearm") length = Math.min(length, 166);
+    drawWeaponImage(image, {
+      anchor: meta.anchor,
+      maxDimension: length * Math.max(Math.abs(Math.cos(axis)), Math.abs(Math.sin(axis))),
+    });
+    return true;
+  }
+
+  function drawPlayerWeapon(animation, frame) {
+    const firing = game.rangedViewTimer > 0;
+    const weapon = firing ? arsenalWeaponById(game.lastRangedWeaponId) : currentPlayerWeapon();
+    if (!weapon || (firing && !["bow", "firearm"].includes(weaponFamilyKey(weapon)))) return false;
     const rig = playerFrameWeaponRig(animation, frame, "side");
     if (rig?.layer === "hidden" || rig?.scale <= 0) return false;
-    const fallbackMount = SIDE_PLAYER_WEAPON_MOUNTS[animation]?.[frame]
+    const fallback = SIDE_PLAYER_WEAPON_MOUNTS[animation]?.[frame]
       || SIDE_PLAYER_WEAPON_MOUNTS.idle[0];
-    const [fallbackX, fallbackY, fallbackRotation, fallbackScale] = fallbackMount;
-    const mountX = rig ? (rig.primaryHand[0] - 0.5) * 96 : fallbackX;
-    const mountY = rig ? (rig.primaryHand[1] - 1) * 80 : fallbackY;
-    const rotation = rig?.angle ?? fallbackRotation;
-    const scale = rig?.scale ?? fallbackScale;
-    const family = weaponFamilyKey(weapon);
-    const rigidOrientation = bitmapReady(equippedWeapon)
-      ? normalizedWeaponRotation(equippedWeapon, weapon, "side")
-      : playerWeaponPoseOffset(weapon, "side");
     ctx.save();
-    ctx.translate(mountX, mountY);
-    ctx.rotate(
-      rotation
-      + meta.sideRotation
-      + (family === "flexible" ? 0 : rigidOrientation),
+    const drawn = drawHeldWeapon(
+      weapon, playerWeaponBitmap(weapon, "side"), "side", animation,
+      rig?.angle ?? fallback[2], rig?.scale ?? fallback[3],
+      rig ? (rig.primaryHand[0] - 0.5) * 96 : fallback[0],
+      rig ? (rig.primaryHand[1] - 1) * 80 : fallback[1],
     );
-    const renderScale = scale * meta.profile.sideScale;
-    let drewFlexible = false;
-    if (
-      family === "flexible"
-      && drawFlexiblePlayerWeapon(weapon, "side", animation, renderScale)
-    ) {
-      drewFlexible = true;
-    } else {
-      if (!bitmapReady(equippedWeapon)) {
-        ctx.restore();
-        return false;
-      }
-      drawWeaponImage(equippedWeapon, {
-        anchor: playerWeaponAnchor(equippedWeapon, weapon, meta.anchor),
-        maxDimension: 54 * renderScale,
-        widthBias: ["polearm", "staff", "capture"].includes(family) ? 1.14 : 1.08,
-      });
-    }
-    if (drewFlexible || bitmapReady(equippedWeapon)) {
-      drawWeaponGripOverlay(44 * renderScale, false, family);
-    }
     ctx.restore();
-    return true;
+    return drawn;
   }
 
   function drawProceduralHeldWeapon(attacking) {
@@ -9897,57 +10052,34 @@
   }
 
   function drawFpsWeaponSprite(image, animation, frame, weapon) {
-    const meta = playerWeaponMeta(weapon);
-    const family = weaponFamilyKey(weapon);
-    const rigidOrientation = bitmapReady(image)
-      ? normalizedWeaponRotation(image, weapon, "fps")
-      : playerWeaponPoseOffset(weapon, "fps");
     const rig = playerFrameWeaponRig(animation, frame, "fps");
     if (rig?.layer === "hidden" || rig?.scale <= 0) return true;
-    const fallbackMount = FPS_PLAYER_WEAPON_MOUNTS[animation]?.[frame]
+    const fallback = FPS_PLAYER_WEAPON_MOUNTS[animation]?.[frame]
       || FPS_PLAYER_WEAPON_MOUNTS.idle[0];
-    const [
-      fallbackX,
-      fallbackY,
-      fallbackRotation,
-      fallbackScale,
-      fallbackAlpha,
-    ] = fallbackMount;
-    const mountX = rig?.primaryHand?.[0] ?? fallbackX;
-    const mountY = rig?.primaryHand?.[1] ?? fallbackY;
-    const rotation = rig?.angle ?? fallbackRotation;
-    const scale = rig?.scale ?? fallbackScale;
-    const alpha = rig ? 1 : fallbackAlpha;
+    const [u, v] = rig?.primaryHand ?? fallback;
+    const mountX = Math.round(FPS_VIEWMODEL_RECT.x + FPS_VIEWMODEL_RECT.width * u);
+    const mountY = Math.round(FPS_VIEWMODEL_RECT.y + FPS_VIEWMODEL_RECT.height * v);
+    const alpha = rig ? 1 : fallback[4];
     if (alpha <= 0) return true;
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(
-      Math.round(FPS_VIEWMODEL_RECT.x + FPS_VIEWMODEL_RECT.width * mountX),
-      Math.round(FPS_VIEWMODEL_RECT.y + FPS_VIEWMODEL_RECT.height * mountY),
+    ctx.globalAlpha *= alpha;
+    const drawn = drawHeldWeapon(
+      weapon, image, "fps", animation,
+      (rig?.angle ?? fallback[2]) + FPS_KATANA_HAND_ALIGNMENT, rig?.scale ?? fallback[3],
+      mountX, mountY,
     );
-    ctx.rotate(
-      rotation
-      + FPS_KATANA_HAND_ALIGNMENT
-      + meta.fpsRotation
-      + (family === "flexible" ? 0 : rigidOrientation),
-    );
-    const renderScale = scale * meta.profile.fpsScale;
-    const drewFlexible = family === "flexible"
-      && drawFlexiblePlayerWeapon(weapon, "fps", animation, renderScale);
-    if (!drewFlexible) {
-      if (!bitmapReady(image)) {
-        ctx.restore();
-        return false;
-      }
-      drawWeaponImage(image, {
-        anchor: playerWeaponAnchor(image, weapon, meta.anchor),
-        maxDimension: 272 * renderScale,
-        widthBias: ["polearm", "staff", "capture"].includes(family) ? 1.16 : 1.04,
-      });
-    }
-    drawWeaponGripOverlay(118 * renderScale, true, family);
     ctx.restore();
-    return true;
+    // En gros plan, seules les parties opaques des poings recouvrent le
+    // manche. Il reste visible entre les doigts et au-delà des poignets.
+    if (drawn && rig?.layer !== "behind-body") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mountX, mountY, 28, 0, Math.PI * 2);
+      ctx.clip();
+      drawFpsPlayerBody({ animation, frame });
+      ctx.restore();
+    }
+    return drawn;
   }
 
   function drawFpsSelectedWeapon() {
@@ -9988,38 +10120,38 @@
       return true;
     }
 
-    const equippedWeapon = playerWeaponBitmap(weapon, "side");
-    if (!bitmapReady(equippedWeapon)) return false;
-    const meta = playerWeaponMeta(weapon);
+    if (!bitmapReady(selectedFpsWeapon)) return false;
     const progress = game.attackTimer > 0
       ? clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 1)
       : 0;
     const swing = Math.sin(progress * Math.PI);
+    const x = W * 0.76 - swing * 58;
+    const y = H * 0.86 - swing * 32;
     ctx.save();
-    ctx.translate(W * (0.76 - swing * 0.12), H * (0.87 - swing * 0.08));
-    ctx.rotate(
-      -0.84
-      + meta.fpsRotation
-      + normalizedWeaponRotation(equippedWeapon, weapon, "fps")
-      - swing * 0.82
-      + progress * 0.24,
-    );
-    drawWeaponImage(equippedWeapon, {
-      anchor: playerWeaponAnchor(equippedWeapon, weapon, meta.anchor),
-      maxDimension: 410 + swing * 58,
-      widthBias: 1.05,
-    });
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(W * 0.7 - swing * 58, H * 0.86 - swing * 32);
+    ctx.translate(x, y);
     ctx.rotate(-0.18 - swing * 0.35);
     ctx.fillStyle = "#27151b";
-    ctx.fillRect(-22, 4, 74, 24);
+    ctx.fillRect(-69, -4, 74, 24);
     ctx.fillStyle = "#b98661";
-    ctx.fillRect(38, -1, 18, 18);
+    ctx.fillRect(-13, -13, 26, 26);
+    ctx.restore();
+    ctx.save();
+    drawHeldWeapon(weapon, selectedFpsWeapon, "fps", animation,
+      -0.84 - swing * 0.82 + progress * 0.24, 1, x, y);
     ctx.restore();
     return true;
+  }
+
+  function playerShotPose(weapon, view) {
+    // Une visée stable évite de balayer le viseur avec le canon pendant
+    // les six poses de taille. Seuls les projectiles lancés suivent le geste.
+    const family = weaponFamilyKey(weapon || {});
+    let frame = 4;
+    if (view === "side" && family === "bow") frame = 2;
+    if (view === "fps" && family === "throwing") {
+      frame = Math.floor(clamp(1 - game.rangedViewTimer / 0.2, 0, 0.999) * 6);
+    }
+    return { animation: "attack", frame };
   }
 
   function drawAnimationSprite(animationSet, animation, frame, x, y, width, height) {
@@ -10072,7 +10204,7 @@
       ? "death"
       : (game.hurtTimer > 0
         ? "hurt"
-        : (game.attackTimer > 0 ? "attack" : (moving ? "move" : "idle")));
+        : (game.attackTimer > 0 || game.rangedViewTimer > 0 ? "attack" : (moving ? "move" : "idle")));
     if (modularAnimationReady(bitmapAssets.akioModular, animation)) {
       let frame;
       if (animation === "death") {
@@ -10087,6 +10219,8 @@
           0,
           0.999,
         ) * 6));
+      } else if (game.rangedViewTimer > 0) {
+        frame = playerShotPose(arsenalWeaponById(game.lastRangedWeaponId), "side").frame;
       } else if (animation === "attack") {
         frame = Math.min(5, Math.floor(clamp(
           1 - game.attackTimer / Math.max(0.01, game.attackDuration),
@@ -10153,12 +10287,13 @@
       const renderProfile = e.massiveProfile?.renderProfile
         || e.massiveProfile?.render
         || {};
-      const renderWidth = massive
+      const sheet = modularEnemy[animation];
+      let renderWidth = massive
         ? Math.min(
             W * clamp(renderProfile.targetWidthRatio || 0.5, 0.34, 0.56),
             W * clamp(renderProfile.maxWidthRatio || 0.55, 0.4, 0.6),
           )
-        : size;
+        : size * sheet.naturalWidth / (6 * sheet.naturalHeight);
       let renderHeight = massive
         ? Math.min(
             H * clamp(renderProfile.targetHeightRatio || 0.49, 0.36, 0.58),
@@ -10189,17 +10324,21 @@
           (game.elapsed * 1000 + e.seed * 53) / (animation === "move" ? 110 : 175),
         ) % 6;
       }
-      const frameBounds = massive
-        ? opaqueAnimationFrameBounds(modularEnemy, animation, frame)
-        : null;
+      // Les six cellules partagent la même ligne de pieds. Mesurer une
+      // seule fois la marge de la planche, indépendamment des accessoires.
+      const frameBounds = opaqueAnimationFrameBounds(modularEnemy, animation, massive ? frame : 0);
       if (massive && frameBounds && renderProfile.preserveSourceAspect !== false) {
         renderHeight = Math.min(
           H * clamp(renderProfile.maxHeightRatio || 0.56, 0.4, 0.62),
           renderWidth * frameBounds.h / Math.max(1, frameBounds.w),
         );
+        renderWidth = renderHeight * frameBounds.w / Math.max(1, frameBounds.h);
       }
+      const bottomMargin = massive || !frameBounds ? 0 : Math.round(
+        renderHeight * (1 - (frameBounds.y + frameBounds.h) / sheet.naturalHeight),
+      );
       ctx.save();
-      ctx.translate(x + e.w / 2, y + e.h + SIDE_ENEMY_BASELINE_OFFSET);
+      ctx.translate(x + e.w / 2, y + e.h + bottomMargin);
       // Les masters ennemis regardent vers la gauche, contrairement à Akio.
       ctx.scale(e.facing < 0 ? 1 : -1, 1);
       if (animation === "hurt") {
@@ -10220,7 +10359,7 @@
         drawEnemyWeapon(
           e,
           animation,
-          { width: renderWidth, height: renderHeight },
+          { width: renderWidth, height: renderHeight, croppedSet: massive ? modularEnemy : null },
           false,
           frame,
         );
@@ -10250,7 +10389,7 @@
         drawEnemyWeapon(
           e,
           animation,
-          { width: renderWidth, height: renderHeight },
+          { width: renderWidth, height: renderHeight, croppedSet: massive ? modularEnemy : null },
           false,
           frame,
         );
@@ -10392,11 +10531,25 @@
   function drawPlayerProjectile(projectile) {
     const weapon = arsenalWeaponById(projectile.weaponId);
     const image = playerWeaponBitmap(weapon, "side");
-    const family = weaponFamilyKey(weapon);
+    const family = weaponFamilyKey(weapon || {});
+    // Le point physique reste celui de performRanged. Le dessin part du
+    // poing ou du canon, puis rejoint la trajectoire à la sortie du geste.
+    const facing = Math.sign(projectile.vx || 1);
+    const age = Math.max(0, 1.8 - projectile.life);
+    let x = projectile.x;
+    let y = projectile.y;
+    if (age < 0.25) {
+      const pose = playerShotPose(weapon, "side");
+      const [u, v] = playerFrameWeaponRig(pose.animation, pose.frame)?.primaryHand || [0.5, 0.75];
+      const barrel = family === "firearm" ? (weapon.id === "bajozutsu" ? 18 : 51) : 0;
+      const travel = 10 + Math.abs(projectile.vx) * age;
+      x += facing * Math.max(0, (u - 0.5) * 96 + barrel - travel);
+      y += ((v - 1) * 80 + 18) * (1 - age / 0.25);
+    }
     if (family === "bow") {
       ctx.save();
-      ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
-      ctx.scale(Math.sign(projectile.vx || 1), 1);
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.scale(facing, 1);
       ctx.fillStyle = "#d9c397";
       ctx.fillRect(-10, -1, 20, 2);
       ctx.fillStyle = "#c8d0ce";
@@ -10410,29 +10563,30 @@
     }
     if (family === "firearm") {
       ctx.save();
-      ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.scale(facing, 1);
       ctx.fillStyle = "#fff3b0";
       ctx.fillRect(-4, -2, 8, 4);
       ctx.fillStyle = "#d47635";
-      ctx.fillRect(-8 * Math.sign(projectile.vx || 1), -1, 5, 2);
+      ctx.fillRect(-8, -1, 5, 2);
       ctx.restore();
       return;
     }
     if (!bitmapReady(image)) {
-      drawOfuda(projectile.x, projectile.y, Math.sign(projectile.vx));
+      drawOfuda(x, y, facing);
       return;
     }
     const spins = ["throwing", "fan"].includes(family)
       || /shuriken|makibishi/.test(String(weapon?.id || ""));
     const angle = spins
-      ? game.elapsed * 1000 * 0.018 * Math.sign(projectile.vx || 1)
+      ? game.elapsed * 1000 * 0.018 * facing
       : (projectile.vx < 0 ? Math.PI : 0);
     ctx.save();
-    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
+    ctx.translate(Math.round(x), Math.round(y));
     ctx.rotate(angle);
     drawWeaponImage(image, {
       anchor: [0.5, 0.5],
-      maxDimension: family === "bow" ? 24 : 18,
+      maxDimension: 15,
     });
     ctx.restore();
   }
@@ -11071,7 +11225,7 @@
         const height = H / depth;
         const left = center - width / 2;
         ctx.save();
-        if (clipBillboardToDepth(left, width, depth, 0)) {
+        if (clipBillboardToDepth(left, width, depth)) {
           const fade = Math.min(1, (depth - 0.55) * 2, (9 - depth) / 5);
           const pulse = ember ? Math.sin(time * 5 + seed) * 0.09 : 0;
           ctx.globalAlpha = fade * (0.79 + pulse + Math.sin(time * 1.5 + seed) * 0.08);
@@ -11301,7 +11455,7 @@
     const corrected = Math.max(0.12, distance * Math.cos(angle));
     const projection = H / corrected;
     const screenX = W / 2 + Math.tan(angle) * (W / 2) / Math.tan(FOV / 2);
-    const groundY = H / 2 + projection / 2;
+    const groundY = H / 2 + Math.round(projection / 2);
     const height = clamp(projection * worldHeight, 8, H * 2.2);
     return {
       corrected,
@@ -11313,15 +11467,16 @@
     };
   }
 
-  function clipBillboardToDepth(left, width, corrected, tolerance = 0.22) {
-    const firstRay = clamp(Math.floor(left / 2), 0, 319);
-    const lastRay = clamp(Math.ceil((left + width) / 2), 0, 319);
+  function clipBillboardToDepth(left, width, corrected) {
+    const firstRay = Math.max(0, Math.floor(left / 2));
+    const lastRay = Math.min(game.fps.zBuffer.length - 1, Math.ceil((left + width) / 2) - 1);
+    if (firstRay > lastRay) return false;
     let visible = false;
     let start = -1;
     ctx.beginPath();
     // Fusionner les colonnes contiguës, en gardant la précision du z-buffer.
     for (let ray = firstRay; ray <= lastRay + 1; ray++) {
-      if (ray <= lastRay && corrected <= game.fps.zBuffer[ray] + tolerance) {
+      if (ray <= lastRay && corrected <= game.fps.zBuffer[ray]) {
         if (start < 0) start = ray;
       } else if (start >= 0) {
         ctx.rect(start * 2, -2, (ray - start) * 2, H + 4);
@@ -11464,7 +11619,7 @@
   function drawFpsLantern(distance, angle) {
     const { screenX, groundY, height, corrected } = projectFpsEntity(distance, angle, 0.62);
     ctx.save();
-    if (clipBillboardToDepth(screenX - height, height * 2, corrected, 0.02)) {
+    if (clipBillboardToDepth(screenX - height, height * 2, corrected)) {
       ctx.translate(Math.round(screenX), Math.round(groundY));
       ctx.scale(height / 32, height / 32);
       const time = game.settings?.reducedMotion ? 0 : game.elapsed;
@@ -11489,17 +11644,10 @@
   }
 
   // Petit coffret laqué au sol, dessiné dans le même espace que les acteurs.
-  function drawFpsCache(mission) {
-    const item = mission.detour;
-    if (!item || game.takenPickupIds.has(item.id)) return;
-    const p = mission.player;
-    const dx = item.x - p.x, dy = item.y - p.y;
-    const distance = Math.hypot(dx, dy);
-    const angle = normalizeAngle(Math.atan2(dy, dx) - p.angle);
-    if (Math.abs(angle) > FOV * 0.72 || !lineOfSight(mission, p.x, p.y, item.x, item.y)) return;
+  function drawFpsCache(distance, angle) {
     const { screenX, groundY, height, corrected } = projectFpsEntity(distance, angle, 0.38);
     ctx.save();
-    if (clipBillboardToDepth(screenX - height, height * 2, corrected, 0.02)) {
+    if (clipBillboardToDepth(screenX - height, height * 2, corrected)) {
       ctx.translate(Math.round(screenX), Math.round(groundY));
       ctx.scale(height / 24, height / 24);
       const bob = game.settings?.reducedMotion ? 0 : Math.sin(game.elapsed * 2.4) * 1.3;
@@ -11550,29 +11698,33 @@
     // Les personnages et objets occultent le voile, les armes et le HUD
     // conservent leur contraste, même sous la source la plus proche.
     drawFpsAtmosphere(interior);
-    if (!game.duel) drawFpsAltar(mission);
-    drawFpsCache(mission);
-    const lanterns = mission.lanterns.filter(item => !game.takenPickupIds.has(item.id)
-      && lineOfSight(mission, p.x, p.y, item.x, item.y));
-    const visible = mission.enemies
-      .filter(isEnemyVisible)
-      .concat(lanterns)
-      .map((e) => ({ e, dist: Math.hypot(e.x - p.x, e.y - p.y), angle: normalizeAngle(Math.atan2(e.y - p.y, e.x - p.x) - p.angle) }))
-      .filter((o) => Math.abs(o.angle) < FOV * 0.72)
-      .sort((a, b) => b.dist - a.dist);
-    for (const obj of visible) {
-      if (lanterns.includes(obj.e)) drawFpsLantern(obj.dist, obj.angle);
-      else drawFpsEnemy(obj.e, obj.dist, obj.angle);
+    // Même profondeur perpendiculaire pour les objets, les acteurs et les
+    // murs. La découpe par colonne conserve les bords encore visibles.
+    const objects = mission.enemies.filter(isEnemyVisible);
+    if (!game.duel) objects.push(mission.altar);
+    if (mission.detour && !game.takenPickupIds.has(mission.detour.id)) objects.push(mission.detour);
+    for (const item of mission.lanterns) {
+      if (!game.takenPickupIds.has(item.id)) objects.push(item);
+    }
+    const visible = objects.map(e => {
+      const dx = e.x - p.x, dy = e.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      const angle = normalizeAngle(Math.atan2(dy, dx) - p.angle);
+      return { e, dist, angle, depth: dist * Math.cos(angle) };
+    }).filter(o => o.depth >= 0.12).sort((a, b) => b.depth - a.depth);
+    for (const { e, dist, angle } of visible) {
+      if (e === mission.altar) drawFpsAltar(mission, dist, angle);
+      else if (e === mission.detour) drawFpsCache(dist, angle);
+      else if (mission.lanterns.includes(e)) drawFpsLantern(dist, angle);
+      else drawFpsEnemy(e, dist, angle);
     }
 
     drawFpsParticles(mission.particles);
     if (game.rangedViewTimer > 0) {
-      const rangedProgress = clamp(1 - game.rangedViewTimer / 0.2, 0, 0.999);
-      drawFpsPlayerBody({
-        animation: "attack",
-        frame: Math.min(5, Math.floor(rangedProgress * 6)),
-      });
-      drawFpsRangedProjectile();
+      const weapon = arsenalWeaponById(game.lastRangedWeaponId);
+      const pose = playerShotPose(weapon, "fps");
+      drawFpsPlayerBody(pose);
+      drawFpsRangedProjectile(weapon, pose);
     } else {
       drawFpsWeapon();
     }
@@ -11589,11 +11741,12 @@
       maxHeightRatio: 0.62,
       maxWidthRatio: 0.56,
     };
-    const worldHeight = massiveBoss ? 1.65 : (enemy.boss ? 1.55 : 1.14);
+    // La plus haute silhouette de boss occupe 102 des 128 px du cadre.
+    const worldHeight = massiveBoss ? 0.99 : (enemy.boss ? 1.25 : 1.14);
     const targetPixelWidth = W * (profile.targetWidthRatio || 0.48);
     const targetPixelHeight = H * (profile.targetHeightRatio || 0.52);
     const massiveAspect = targetPixelWidth / Math.max(1, targetPixelHeight);
-    const aspect = massiveBoss ? massiveAspect : (enemy.boss ? 0.78 : 0.76);
+    const aspect = massiveBoss ? massiveAspect : 96 / 128;
     const projection = projectFpsEntity(distance, angle, worldHeight, aspect);
 
     const spriteIndex = enemy.spriteIndex ?? (enemy.boss ? 5 : 0);
@@ -11612,23 +11765,18 @@
     const projectedHeight = massiveBoss
       ? Math.min(projection.height, maxMassiveHeight)
       : projection.height;
-    const projectedWidth = massiveBoss
-      ? Math.min(projectedHeight * aspect, maxMassiveWidth)
-      : projection.width;
     // Les deux profils historiques gardent leurs PNG. Le corps et ses
     // accessoires partagent la même échelle par pose et le même point au sol.
     const lateral = viewFacing.direction === "left" || viewFacing.direction === "right";
-    const profileScale = lateral && hasDedicatedDirectionalBank
+    const profileScale = !massiveBoss && lateral && hasDedicatedDirectionalBank
       ? enemy.modularEntry.fpsWeaponRig?.lateralRenderScales?.[animation]?.[frame] ?? 1
       : 1;
-    const renderWidth = projectedWidth * reactionScale * profileScale;
-    const renderHeight = projectedHeight * reactionScale * profileScale;
-    const renderLeft = projection.screenX - renderWidth / 2;
-    const renderTop = projection.groundY - renderHeight;
-    if (renderLeft > W || renderLeft + renderWidth < 0) return;
-
+    let renderHeight = Math.round(projectedHeight * reactionScale * profileScale);
     ctx.save();
-    const clipWidth = massiveBoss ? renderWidth * 1.12 : renderHeight * 1.04;
+    // Les lances et les faucilles peuvent dépasser du cadre du corps.
+    const clipWidth = massiveBoss
+      ? maxMassiveWidth + renderHeight * 1.35
+      : renderHeight * (enemy.weaponAsset ? 2 : 1.04);
     const clipLeft = projection.screenX - clipWidth / 2;
     if (!clipBillboardToDepth(clipLeft, clipWidth, projection.corrected)) {
       ctx.restore();
@@ -11642,6 +11790,14 @@
       viewFacing.direction,
     );
     const modularEnemy = fpsEnemy || animationSetForEnemy(enemy, spriteIndex);
+    // Le géant est déjà recadré à sa silhouette. Adapter ses deux axes
+    // ensemble pour conserver la forme de la pose sous le plafond.
+    const crop = massiveBoss && opaqueAnimationFrameBounds(modularEnemy, animation, frame);
+    const renderAspect = crop ? crop.w / crop.h : aspect;
+    if (massiveBoss) renderHeight = Math.min(renderHeight, Math.floor(maxMassiveWidth / renderAspect));
+    const renderWidth = Math.round(renderHeight * renderAspect);
+    const renderLeft = projection.screenX - renderWidth / 2;
+    const renderTop = projection.groundY - renderHeight;
     const shadowWidth = renderWidth * (massiveBoss ? 0.62 : 0.42);
     ctx.fillStyle = "rgba(0, 0, 0, .48)";
     ctx.fillRect(
@@ -11658,12 +11814,17 @@
         : drawAnimationSprite;
       const drawProjectedWeapon = () => {
         ctx.save();
-        ctx.translate(projection.screenX, projection.groundY);
+        // Réutiliser le rectangle arrondi du corps, même sur une largeur
+        // impaire où le centre de la cellule se trouve entre deux pixels.
+        ctx.translate(
+          hasDedicatedDirectionalBank ? Math.round(renderLeft) + renderWidth / 2 : projection.screenX,
+          Math.round(renderTop) + renderHeight,
+        );
         ctx.scale(renderMirror ? -1 : 1, 1);
         drawEnemyWeapon(
           enemy,
           animation,
-          { width: renderWidth, height: renderHeight },
+          { width: renderWidth, height: renderHeight, croppedSet: massiveBoss ? modularEnemy : null },
           true,
           frame,
         );
@@ -11884,15 +12045,9 @@
     ctx.restore();
   }
 
-  function drawFpsAltar(mission) {
-    const p = mission.player;
-    const dx = mission.altar.x - p.x;
-    const dy = mission.altar.y - p.y;
-    const distance = Math.hypot(dx, dy);
-    const angle = normalizeAngle(Math.atan2(dy, dx) - p.angle);
-    if (Math.abs(angle) > FOV * 0.7 || distance < 0.2) return;
-
-    const missionDef = currentMission().definition;
+  function drawFpsAltar(mission, distance, angle) {
+    if (distance < 0.2) return;
+    const missionDef = mission.definition;
     const altarAssetIndex = clamp(Number(missionDef.altarAssetIndex) || 0, 0, bitmapAssets.fpsAltars.length - 1);
     const scheme = currentFpsMaterialScheme();
     const eraObjective = scheme.atlasId === "contemporary" || scheme.atlasId === "cyber";
@@ -11900,15 +12055,16 @@
       ? fpsAtlasBitmap(scheme.atlasId)
       : bitmapAssets.fpsAltars[altarAssetIndex];
     const bounds = eraObjective
-      ? (bitmapReady(image) ? { w: 0.82, h: 1 } : null)
-      : opaqueBoundsForImage(image);
+      ? (bitmapReady(image) ? { w: 1, h: 1 } : null)
+      : opaqueGroundBoundsForImage(image);
     const aspect = bounds ? bounds.w / bounds.h : 0.9;
-    const worldHeight = eraObjective ? 1.08 : (altarAssetIndex === 0 ? 0.72 : 1.02);
+    const worldHeight = eraObjective ? 0.86 : (altarAssetIndex === 0 ? 0.72 : 0.97);
     const projection = projectFpsEntity(distance, angle, worldHeight, aspect);
     const left = projection.screenX - projection.width / 2;
 
     ctx.save();
-    if (!clipBillboardToDepth(left, projection.width, projection.corrected, 0.16)) {
+    const clipWidth = projection.width * (eraObjective ? 1.24 : 1);
+    if (!clipBillboardToDepth(projection.screenX - clipWidth / 2, clipWidth, projection.corrected)) {
       ctx.restore();
       return;
     }
@@ -11942,7 +12098,7 @@
           left - projection.width * 0.07,
           projection.top - projection.height * 0.025,
           projection.width * 1.14,
-          projection.height * 1.05,
+          projection.height * 1.025,
         );
         ctx.drawImage(
           image,
@@ -11966,9 +12122,10 @@
         drawOpaqueBitmap(
           image,
           left,
-          projection.top,
+          projection.groundY - Math.round(projection.height),
           projection.width,
           projection.height,
+          bounds,
         );
       }
     } else {
@@ -12028,35 +12185,32 @@
     ctx.restore();
   }
 
-  function drawFpsRangedProjectile() {
-    if (game.rangedViewTimer <= 0) return;
-    const weapon = arsenalWeaponById(game.lastRangedWeaponId);
+  function drawFpsRangedProjectile(weapon, pose) {
+    if (game.rangedViewTimer <= 0 || !weapon) return;
     const image = playerWeaponBitmap(weapon, "fps");
     const fallback = bitmapReady(image) ? image : playerWeaponBitmap(weapon, "side");
     if (!bitmapReady(fallback)) return;
     const progress = clamp(1 - game.rangedViewTimer / 0.2, 0, 1);
     const family = weaponFamilyKey(weapon);
-    ctx.save();
-    if (["bow", "firearm"].includes(family)) {
-      ctx.translate(W * 0.68, H * (0.79 + Math.sin(progress * Math.PI) * 0.025));
-      ctx.rotate(family === "bow" ? -0.18 : -0.08 + progress * 0.08);
-    } else {
-      ctx.translate(
-        W * (0.68 - progress * 0.18),
-        H * (0.82 - progress * 0.3),
-      );
-      ctx.rotate(
-        ["throwing", "fan"].includes(family)
-          ? progress * Math.PI * 5
-          : -0.3,
-      );
+    if (family === "bow" || family === "firearm") {
+      drawFpsWeaponSprite(fallback, pose.animation, pose.frame, weapon);
+      return;
     }
-    ctx.globalAlpha = 1 - progress * 0.42;
+    // Une arme lancée quitte la main de la première pose, puis file au viseur.
+    const hand = playerFrameWeaponRig("attack", 0, "fps")?.primaryHand
+      || FPS_PLAYER_WEAPON_MOUNTS.attack[0];
+    const startX = FPS_VIEWMODEL_RECT.x + FPS_VIEWMODEL_RECT.width * hand[0];
+    const startY = FPS_VIEWMODEL_RECT.y + FPS_VIEWMODEL_RECT.height * hand[1];
+    ctx.save();
+    ctx.translate(
+      startX + (W / 2 - startX) * progress,
+      startY + (H / 2 - startY) * progress,
+    );
+    ctx.rotate(progress * Math.PI * 5);
+    ctx.globalAlpha *= 1 - progress * 0.42;
     drawWeaponImage(fallback, {
       anchor: [0.5, 0.5],
-      maxDimension: ["bow", "firearm"].includes(family)
-        ? 120
-        : 34 - progress * 18,
+      maxDimension: 34 - progress * 18,
     });
     ctx.restore();
   }

@@ -1,0 +1,142 @@
+"use strict";
+// Mesurer les rectangles et les pixels réellement envoyés au Canvas, après
+// recadrage des marges transparentes et application de la perspective.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { chromium } = require("playwright");
+
+async function test() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH
+    || (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    // Les extrémités de certaines enceintes se prolongent hors du trajet
+    // jouable. Déplacer la caméra du test sans ajouter de commande au jeu.
+    await page.route(/\/game\.js(\?|$)/, async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace("window.KageGame =", `
+        window.probe = { get game() { return game; }, ctx, currentWorldProps, requestBitmap, drawModularWorldProp, drawSideDepthScene };
+        window.KageGame =`);
+      await route.fulfill({ response, body });
+    });
+    await page.goto(process.argv[2] || "http://127.0.0.1:8765/", { timeout: 90000 });
+    await page.waitForFunction(() => window.KageGame?.debug.assetStatus().roster.ready);
+    const result = await page.evaluate(async () => {
+      await KageGame.start();
+      KageGame.pause();
+      const { game, ctx, currentWorldProps, requestBitmap, drawModularWorldProp } = window.probe;
+      const check = (condition, msg) => { if (!condition) throw Error(msg); };
+      const canvas = document.createElement("canvas");
+      const sample = canvas.getContext("2d", { willReadFrequently: true });
+      const heights = {
+        "tonneau-provisions": [40, 46], "bound-rice-sheaf": [56, 68],
+        "armure-vide": [63, 74], "brasero-fer": [46, 58], "puits-pierre": [50, 60],
+      };
+      const files = new Set();
+      let joins = 0, wallsChecked = 0;
+      let count = 0, near = 0, targets = 0;
+      for (const id of KageLevels.campaignRuntime.linearRoute) {
+        const area = KageLevels.areas[id];
+        KageGame.debug.setSideArea(id);
+        const props = currentWorldProps();
+        check(props.length === area.props.length, id + " décor manquant");
+        const images = new Set(props.map(prop => prop.image));
+        await Promise.all(Array.from(images, image => requestBitmap(image).decode()));
+        const side = game.side;
+        const walls = document.createElement("canvas");
+        walls.width = area.width;
+        walls.height = 300;
+        const wallCtx = walls.getContext("2d");
+        wallCtx.imageSmoothingEnabled = false;
+        let panels = 0;
+        for (const prop of props) {
+          const label = id + "/" + prop.id;
+          files.add(prop.file);
+          count++;
+          const x = prop.x + prop.width / 2;
+          side.cameraX = Math.max(0, x - 320);
+          side.player.x = x - side.player.w / 2;
+          side.player.y = 300 - side.player.h;
+          const original = ctx.drawImage;
+          let rect, opacity;
+          ctx.drawImage = function(image, ...args) {
+            if (image === prop.image) { rect = args; opacity = this.globalAlpha; }
+            return original.call(this, image, ...args);
+          };
+          drawModularWorldProp(prop);
+          ctx.drawImage = original;
+          check(rect?.length === 8, label + " image absente");
+          const [sx, sy, sw, sh, dx, dy, w, h] = rect;
+          check(dy + h === prop.bottomY && Math.abs(dx + w / 2 - x) <= 0.75, label + " ancrage");
+          check(Math.abs(w - prop.width * prop.perspectiveScale) <= 0.5
+            && Math.abs(h - w * sh / sw) <= 0.5, label + " déformation");
+          const range = heights[prop.file];
+          if (range) check(h >= range[0] && h <= range[1], label + " hauteur " + h);
+          if (prop.baselineY > 300) {
+            check(opacity <= 0.4, label + " masque le joueur");
+            near++;
+          }
+          // Rejouer le même dessin à la résolution interne, sur fond transparent.
+          canvas.width = w * 2;
+          canvas.height = h * 2;
+          sample.imageSmoothingEnabled = false;
+          sample.drawImage(prop.image, sx, sy, sw, sh, 0, 0, w * 2, h * 2);
+          const base = sample.getImageData(0, h * 2 - 3, w * 2, 3).data;
+          check(base.some((v, i) => i % 4 === 3 && v >= 128), label + " flotte");
+          if (prop.objectiveTargetId) {
+            // Effacer du masque chaque décor peint après la cible par le vrai
+            // tri de la scène, dans la position défavorable (opacité pleine).
+            const opaque = () => {
+              const pixels = sample.getImageData(0, 0, canvas.width, canvas.height).data;
+              let n = 0;
+              for (let i = 3; i < pixels.length; i += 4) if (pixels[i] >= 128) n++;
+              return n;
+            };
+            const total = opaque();
+            sample.setTransform(2, 0, 0, 2, -dx * 2, -dy * 2);
+            sample.globalCompositeOperation = "destination-out";
+            let found = false;
+            ctx.drawImage = function(image, ...args) {
+              if (!images.has(image)) return;
+              if (image === prop.image && args[4] === dx) found = true;
+              else if (found) sample.drawImage(image, ...args);
+            };
+            window.probe.drawSideDepthScene(side);
+            ctx.drawImage = original;
+            check(found && opaque() >= total * 0.99, label + " objectif masqué");
+            targets++;
+          }
+          if (prop.depthBand === "back-architecture" && prop.depthBias <= -35) {
+            wallCtx.drawImage(prop.image, ...rect);
+            panels++;
+          }
+        }
+        if (!panels) continue;
+        wallsChecked++;
+        const band = wallCtx.getImageData(0, 268, area.width, 30).data;
+        joins += panels - 1;
+        // Même les bords biseautés et les chaînes de pluie doivent laisser
+        // au moins un appui opaque sur chaque colonne du bas de la façade.
+        for (let x = 0; x < area.width; x++) {
+          let solid = false;
+          for (let y = 0; y < 30 && !solid; y++) {
+            solid = band[(y * area.width + x) * 4 + 3] >= 128;
+          }
+          check(solid, id + " façade ouverte en " + x);
+        }
+      }
+      return { count, sources: files.size, near, targets, joins, wallsChecked };
+    });
+    assert.deepEqual(errors, []);
+    assert.ok(result.count >= 552 && result.sources >= 104 && result.targets >= 25);
+    // 187 panneaux sur neuf façades. Les deux autres shōji sont autonomes.
+    assert.ok(result.near >= 19 && result.wallsChecked >= 9);
+    assert.ok(result.joins + result.wallsChecked >= 187);
+    console.log("OK — ancrages, échelles, premiers plans, objectifs et murs", result);
+  } finally {
+    await browser.close();
+  }
+}
+test().catch(error => { console.error(error); process.exitCode = 1; });

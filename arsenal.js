@@ -122,38 +122,45 @@
     return `${SHINOBI_COMPONENT_ROOT}/${file}`;
   }
 
-  function componentPart(file, anchor = [0.5, 0.5]) {
+  // L'ancre vise la prise (ou l'œillet de l'extrémité libre). L'attache
+  // est le départ de la chaîne, distinct de la prise, dans le PNG entier.
+  // Taille en pixels de profil, axe en radians de la poignée vers la pointe.
+  function componentPart(file, anchor = [0.5, 0.5], size, axis, socket) {
     return Object.freeze({
       file,
       anchor: Object.freeze([...anchor]),
+      size,
+      axis,
+      socket: socket && Object.freeze([...socket]),
     });
   }
 
   function chainComponents(id, parts) {
+    const weight = componentPart(component("fundo-weight.png"), [0.5, 0.065], 8, Math.PI / 2);
     const recipeFiles = {
       chigiriki: {
-        handle: componentPart(`${MODULAR_WEAPON_ROOT}/ranged/jo.png`, [0.5, 0.5]),
-        weight: componentPart(component("fundo-weight.png"), [0.5, 0.12]),
+        handle: componentPart(`${MODULAR_WEAPON_ROOT}/ranged/jo.png`, [0.4, 0.58], 35, -0.44, [0.97, 0.085]),
+        weight,
       },
       kusarigama: {
-        blade: componentPart(component("kusarigama-kama.png"), [0.24, 0.84]),
-        weight: componentPart(component("fundo-weight.png"), [0.5, 0.12]),
+        blade: componentPart(component("kusarigama-kama.png"), [0.4, 0.8], 22, -1.02, [0.32, 0.9]),
+        weight,
       },
       manrikigusari: {
-        weightA: componentPart(component("fundo-weight.png"), [0.5, 0.12]),
-        weightB: componentPart(component("fundo-weight.png"), [0.5, 0.12]),
+        weightA: componentPart(component("fundo-weight.png"), [0.5, 0.55], 8, -Math.PI / 2, weight.anchor),
+        weightB: weight,
       },
       "kyoketsu-shoge": {
-        blade: componentPart(component("kyoketsu-shoge-blade.png"), [0.78, 0.2]),
-        ring: componentPart(component("kyoketsu-terminal-ring.png"), [0.5, 0.5]),
+        blade: componentPart(component("kyoketsu-shoge-blade.png"), [0.74, 0.27], 16, 2.26, [0.91, 0.11]),
+        ring: componentPart(component("kyoketsu-terminal-ring.png"), [0.5, 0.08], 10, Math.PI / 2),
       },
       "kusari-kunai": {
-        kunai: componentPart(component("kunai-ring.png"), [0.78, 0.18]),
-        weight: componentPart(component("fundo-weight.png"), [0.5, 0.12]),
+        kunai: componentPart(component("kunai-ring.png"), [0.68, 0.32], 16, 2.31, [0.87, 0.05]),
+        weight,
       },
       "nunchaku-ryukyu": {
-        handleA: componentPart(component("nunchaku-handle-a.png"), [0.5, 0.08]),
-        handleB: componentPart(component("nunchaku-handle-b.png"), [0.5, 0.08]),
+        handleA: componentPart(component("nunchaku-handle-a.png"), [0.3, 0.74], 16, -1.02, [0.83, 0.055]),
+        handleB: componentPart(component("nunchaku-handle-b.png"), [0.83, 0.055], 16, 2.12),
       },
     };
     const recipe = recipeFiles[id] || {};
@@ -181,14 +188,14 @@
     }
     if (!Array.isArray(entry.anchor)) {
       const profileAnchors = {
-        katana: [0.26, 0.52],
-        blade: [0.25, 0.76],
-        polearm: [0.24, 0.78],
-        heavy: [0.25, 0.77],
-        staff: [0.3, 0.66],
+        katana: [0.18, 0.52],
+        blade: [0.18, 0.82],
+        polearm: [0.18, 0.82],
+        heavy: [0.18, 0.81],
+        staff: [0.18, 0.82],
         flexible: [0.28, 0.56],
-        bow: [0.7, 0.46],
-        firearm: [0.3, 0.62],
+        bow: [0.84, 0.52],
+        firearm: [0.18, 0.52],
         throwing: [0.5, 0.5],
         fan: [0.5, 0.88],
       };
@@ -343,6 +350,7 @@
     }),
     weapon({
       id: "09-akatsuki",
+      anchor: Object.freeze([0.18, 0.73]),
       name: "Akatsuki",
       subtitle: "L’aube",
       category: "katana",
@@ -395,6 +403,7 @@
     }),
     weapon({
       id: "hachiwari",
+      anchor: Object.freeze([0.18, 0.8]),
       name: "Hachiwari",
       subtitle: "Brise-casque",
       category: "shortBlade",
@@ -463,6 +472,7 @@
     }),
     weapon({
       id: "odachi",
+      anchor: Object.freeze([0.18, 0.85]),
       name: "Ōdachi",
       subtitle: "Grande lame de campagne",
       category: "heavy",
@@ -514,6 +524,7 @@
     }),
     weapon({
       id: "tachi",
+      anchor: Object.freeze([0.18, 0.845]),
       name: "Tachi",
       subtitle: "Lame de cavalier",
       category: "katana",
@@ -531,6 +542,7 @@
     }),
     weapon({
       id: "tanto",
+      anchor: Object.freeze([0.24, 0.76]),
       name: "Tantō",
       subtitle: "Poignard de dernier recours",
       category: "shortBlade",
@@ -635,6 +647,7 @@
     }),
     weapon({
       id: "masakari",
+      anchor: Object.freeze([0.18, 0.78]),
       name: "Masakari",
       subtitle: "Hache de guerre",
       category: "heavy",
@@ -686,6 +699,7 @@
     }),
     weapon({
       id: "ono",
+      anchor: Object.freeze([0.18, 0.79]),
       name: "Ono",
       subtitle: "Hache de quarantaine",
       category: "heavy",
@@ -789,6 +803,7 @@
 
     weapon({
       id: "bajozutsu",
+      anchor: Object.freeze([0.12, 0.59]),
       name: "Bajōzutsu",
       subtitle: "Pistolet à mèche",
       category: "firearm",
@@ -808,6 +823,7 @@
     }),
     weapon({
       id: "bo",
+      anchor: Object.freeze([0.18, 0.79]),
       name: "Bō",
       subtitle: "Bâton long",
       category: "staff",
@@ -844,6 +860,7 @@
     }),
     weapon({
       id: "jo",
+      anchor: Object.freeze([0.4, 0.58]),
       name: "Jō",
       subtitle: "Bâton court",
       category: "staff",
@@ -918,6 +935,7 @@
     }),
     weapon({
       id: "tanegashima-teppo",
+      anchor: Object.freeze([0.16, 0.55]),
       name: "Tanegashima teppō",
       subtitle: "Arquebuse longue",
       category: "firearm",
@@ -937,6 +955,7 @@
     }),
     weapon({
       id: "tessen-ouvert",
+      anchor: Object.freeze([0.425, 0.88]),
       name: "Tessen ouvert",
       subtitle: "Éventail de guerre",
       category: "fan",
@@ -954,6 +973,7 @@
     }),
     weapon({
       id: "uchine",
+      anchor: Object.freeze([0.32, 0.45]),
       name: "Uchine",
       subtitle: "Trait à corde",
       category: "throwing",
@@ -1012,6 +1032,7 @@
 
     weapon({
       id: "kunai",
+      anchor: Object.freeze([0.68, 0.32]),
       name: "Kunai",
       subtitle: "Lame-outil de shinobi",
       category: "throwing",
@@ -1032,6 +1053,7 @@
     }),
     weapon({
       id: "hira-shuriken",
+      anchor: Object.freeze([0.32, 0.5]),
       name: "Hira-shuriken",
       subtitle: "Lame plate en étoile",
       category: "throwing",
@@ -1051,6 +1073,7 @@
     }),
     weapon({
       id: "bo-shuriken",
+      anchor: Object.freeze([0.78, 0.22]),
       name: "Bō-shuriken",
       subtitle: "Pointe de lancer",
       category: "throwing",

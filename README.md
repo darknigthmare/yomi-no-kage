@@ -13,6 +13,9 @@ dessins disponibles et les vérifications encore nécessaires pour la
 [version 1.0](GAME_DESIGN_ROADMAP.md). La commande `node tools/audit-completion.mjs`
 recalcule les compteurs par acte. [Voir les sept actes en 2D et en FPS](docs/parcours-2d-fps.jpg).
 
+L’[audit visuel](docs/AUDIT_VISUEL.md) détaille les contrôles des décors, des
+sols et des armes. [Comparer cinq scènes avant et après correction](docs/audit-raccords.jpg).
+
 ## État actuel
 
 | Système | Contenu présent |

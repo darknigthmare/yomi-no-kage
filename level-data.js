@@ -104,14 +104,20 @@
     const overlap = Math.max(2, Math.min(12, options.overlap ?? 6));
     const step = Math.max(32, moduleWidth - overlap);
     const props = [];
-    let index = 0;
-    for (let x = startX; x < endX; x += step) {
-      const remaining = endX - x;
+    // Répartir le recouvrement sur toute la façade. Rétrécir le dernier
+    // panneau réduirait aussi sa hauteur, jusque sous le toit voisin.
+    const span = endX - startX;
+    const count = Math.ceil(span / step);
+    // Les extrémités biseautées des tuiles laissent jusqu'à quatre pixels
+    // transparents. Les faire déborder au-delà des bords de la façade.
+    const bleed = 4;
+    for (let index = 0; index < count; index += 1) {
+      const x = startX - bleed + Math.round(index * (span + 2 * bleed - moduleWidth) / Math.max(1, count - 1));
       props.push({
         id: `${idPrefix}-${String(index + 1).padStart(2, "0")}`,
         file: files[index % files.length],
         x,
-        width: Math.max(48, Math.min(moduleWidth, remaining + overlap)),
+        width: moduleWidth,
         layer: "back",
         bottomY: options.bottomY ?? HORIZONTAL_GROUND_Y,
         depthBand: options.depthBand || "back-architecture",
@@ -121,7 +127,6 @@
         perspectiveScale: options.perspectiveScale ?? 1,
         groundAnchor: [0.5, 1],
       });
-      index += 1;
     }
     return props;
   }
@@ -859,9 +864,9 @@
           ...districtRoofline("main-roofline", [
             ["minka-tuiles-intacte", 18, 158],
             ["kura-entrepot-riz", 286, 138],
-            ["minka-chaume-brulee", 505, 156],
+            ["minka-chaume-brulee", 421, 156],
             ["minka-tuiles-intacte", 780, 152],
-            ["kura-entrepot-riz", 1050, 142],
+            ["kura-entrepot-riz", 928, 142],
             ["minka-chaume-brulee", 1325, 154],
             ["minka-tuiles-intacte", 1605, 156],
             ["kura-entrepot-riz", 1890, 142],
@@ -923,6 +928,7 @@
           {
             id: "contaminated-torii",
             linkId: "sanctuary-fps",
+            visual: "route-torii",
             x: 900,
             approachX: 852,
             interactionRange: 58,
@@ -1116,12 +1122,12 @@
         props: [
           ...districtRoofline("back-roofline", [
             ["kura-entrepot-riz", 20, 142],
-            ["minka-chaume-brulee", 300, 154],
+            ["minka-chaume-brulee", 417, 154],
             ["minka-tuiles-intacte", 585, 156],
             ["kura-entrepot-riz", 875, 142],
             ["minka-tuiles-intacte", 1150, 154],
             ["tour-guet-kurokawa-3q-arriere-plan", 1450, 70],
-            ["kura-entrepot-riz", 1725, 145],
+            ["kura-entrepot-riz", 1850, 145],
             ["minka-chaume-brulee", 2010, 156],
             ["minka-tuiles-intacte", 2290, 152],
           ]),
@@ -1142,7 +1148,8 @@
               "mur-gouttiere-chaine",
               "mur-planches-pluie",
             ],
-            130,
+            // Recouvrir les 17 % de vide sous la chaîne de pluie.
+            148,
           ),
           ...architectureRun(
             "back-burned-quarter",
@@ -1236,9 +1243,9 @@
           },
         ],
         pickups: [
-          { id: "back-yomogi", x: 650, y: 266, kind: "health", amount: 28 },
+          { id: "back-yomogi", x: 700, y: 266, kind: "health", amount: 28 },
           { id: "back-cinder", x: 1310, y: 266, kind: "yomiAsh", amount: 1 },
-          { id: "back-ofuda", x: 2050, y: 266, kind: "ammo", amount: 4 },
+          { id: "back-ofuda", x: 2090, y: 266, kind: "ammo", amount: 4 },
         ],
         encounters: [],
       },
@@ -1315,7 +1322,7 @@
           ...districtRoofline("market-roofline", [
             ["minka-tuiles-intacte", 20, 158],
             ["kura-entrepot-riz", 300, 142],
-            ["minka-chaume-brulee", 575, 156],
+            ["minka-chaume-brulee", 448, 156],
             ["minka-tuiles-intacte", 850, 158],
             ["tour-guet-kurokawa-3q-arriere-plan", 2180, 72],
             ["kura-entrepot-riz", 2380, 118],
@@ -1661,7 +1668,7 @@
           },
           {
             id: "court-final-gallery",
-            x: 2320,
+            x: 2268,
             y: 264,
             w: 90,
             h: 8,
@@ -1676,12 +1683,12 @@
           ...districtRoofline(
             "lower-court-skyline",
             [
-              ["tour-chateau", 120, 145],
-              ["tour-chateau", 690, 150],
-              ["tour-chateau", 1370, 150],
-              ["tour-chateau", 2190, 145],
+              ["tour-chateau", 120, 160],
+              ["tour-chateau", 690, 165],
+              ["tour-chateau", 1370, 165],
+              ["tour-chateau", 2190, 160],
             ],
-            { bottomY: 290, perspectiveScale: 0.84, depthBias: -65 },
+            { bottomY: 290, perspectiveScale: 0.9, depthBias: -65 },
           ),
           ...architectureRun(
             "lower-court-rampart",
@@ -1874,6 +1881,8 @@
             x: 1284,
             y: 230,
             w: 390,
+            // Laisser l'ouverture de l'archive libre autour de x = 1540.
+            supportXs: [1300, 1390, 1479, 1601, 1658],
             h: 8,
             visualHeight: 28,
             tile: "ledge",
@@ -2137,7 +2146,7 @@
             176,
             { overlap: 10, depthBias: -35 },
           ),
-          { id: "donjon-tower", file: "tour-chateau", x: 260, width: 220, layer: "back" },
+          { id: "donjon-alcove", file: "alcove-tatami", x: 225, width: 190, layer: "back" },
           { id: "donjon-stairs", file: "escalier-bois", x: 420, width: 150, layer: "world" },
           { id: "donjon-armor", file: "armure-vide", x: 1040, width: 42, layer: "world" },
           { id: "donjon-screen", file: "paravent-dechire", x: 2400, width: 98, layer: "front" },
@@ -2333,20 +2342,27 @@
       // Décaler les quelques accès voisins d'un portail ou d'une interaction.
       const x = ({
         "west-watch-balcony": 398,
-        "court-gate-roof": 1834,
+        "court-gate-roof": 1844,
         "court-east-beam": 1870,
+        "fields-mill-road-surface-05": 2057,
+        "fields-burning-granary-surface-01": 218,
         "cyber-catwalk": 1560,
         "castle-armory-surface-03": 1198,
         "city-castle-approach-surface-01": 194,
       })[platform.id] ?? (right ? platform.x + platform.w - 26 : platform.x + 8);
       const y = platform.y <= 216 ? 257 : Math.floor((300 + platform.y) / 2);
+      // Largeur opaque rapportée à la hauteur du palier au sol. Garder la
+      // marche de Tokyo en retrait des piliers de la station de métro.
+      const height = HORIZONTAL_GROUND_Y - y;
+      const ratio = [1.19, 1.58, 1.07, 1.31, 1.71, 2.25, 2.25][area.environmentIndex];
+      const width = area.environmentIndex === 3 && x === 178 ? 52 : Math.round(height * ratio);
       const step = {
         id: `${platform.id}-access`,
         accessTo: platform.id,
         x, y, w: 20, h: 6,
-        visualWidth: 64,
-        visualOffsetX: right ? 0 : -44,
-        visualHeight: HORIZONTAL_GROUND_Y - y,
+        visualWidth: width,
+        visualOffsetX: right ? 0 : 20 - width,
+        visualHeight: height,
         tile: "step",
         surface: ["wood", "stone", "castleStone", "concrete", "tech", "stone", "stone"][area.environmentIndex],
         collision: "oneWay",
@@ -2481,6 +2497,13 @@
           ? { mode: "ownerProp", propId: ownerPropId }
           : { mode: "platformTile", tile: platform.tile || "ledge" }
       );
+      // Un rebord fixé à la façade rend lisible la surface de collision,
+      // y compris quand une porte ou une trouée passe sous les pieds.
+      if (platform.visual === false && ownerPropId) {
+        platform.visual = true;
+        platform.tile = "ledge";
+        platform.visualSource.tile = platform.tile;
+      }
     }
 
     for (const prop of area.props || []) {
@@ -2836,7 +2859,7 @@
       props: [
         { id: "fields-wheel", file: "irrigation-water-wheel", x: 190, width: 150, layer: "back" },
         { id: "fields-cart", file: "farm-cart", x: 485, width: 176, layer: "world" },
-        { id: "fields-sheaf", file: "bound-rice-sheaf", x: 760, width: 90, layer: "world" },
+        { id: "fields-sheaf", file: "bound-rice-sheaf", x: 785, width: 40, layer: "world" },
         { id: "fields-bridge", file: "field-footbridge", x: 1020, width: 224, layer: "world" },
         { id: "fields-sluice", file: "irrigation-sluice", x: 1340, width: 112, layer: "world" },
         { id: "fields-hut", file: "field-hut", x: 1600, width: 250, layer: "back" },
@@ -2966,7 +2989,7 @@
         { id: "cyber-crate", file: "sealed-cargo-crate", x: 560, width: 140, layer: "world" },
         { id: "cyber-transit", file: "transit-access-gate", x: 980, width: 260, layer: "back" },
         { id: "cyber-vent", file: "ventilation-tower", x: 1330, width: 120, layer: "back" },
-        { id: "cyber-coolant", file: "coolant-pipe", x: 1550, width: 230, layer: "world" },
+        { id: "cyber-coolant", file: "coolant-pipe", x: 1455, width: 230, layer: "world" },
         { id: "cyber-drone-dock", file: "drone-charging-dock", x: 1890, width: 132, layer: "world" },
         { id: "cyber-shrine", file: "shrine-tech-altar", x: 2120, width: 260, layer: "back" },
         { id: "cyber-lantern", file: "cyber-shrine-lantern", x: 2444, width: 80, layer: "world" },
@@ -3037,7 +3060,7 @@
     "field-hut": 250,
     "irrigation-water-wheel": 150,
     "farm-cart": 176,
-    "bound-rice-sheaf": 90,
+    "bound-rice-sheaf": 40,
     "irrigation-sluice": 112,
     "field-footbridge": 224,
     scarecrow: 84,
@@ -3047,13 +3070,23 @@
     "burning-crop-pile": 100,
     "yomi-warp-torii": 140,
     "tour-guet-kurokawa": 82,
+    "barriere-village": 74,
+    "minka-tuiles-intacte": 175,
+    "tonneau-provisions": 36,
+    "charrette-cassee": 82,
+    "kura-entrepot-riz": 150,
+    "foyer-incendie": 52,
+    "tas-paille": 74,
+    "puits-pierre": 48,
+    "minka-chaume-brulee": 175,
+    "autel-route": 48,
     "porte-chateau": 190,
     "tour-chateau": 210,
     "mur-shoji": 176,
     "pilier-cedre": 54,
-    "brasero-fer": 54,
+    "brasero-fer": 34,
     "porte-laquee": 132,
-    "armure-vide": 68,
+    "armure-vide": 42,
     "ratelier-vide": 130,
     "paravent-dechire": 126,
     "escalier-bois": 180,
@@ -3302,7 +3335,7 @@
     // l'entrée FPS (largeur - 307). Déduire aussi la largeur du dernier
     // sprite avant de dériver les plateformes de leurs supports.
     const exitSpace = definition.boss ? 400 : 180;
-    const lastWidth = RUNTIME_PROP_WIDTHS[files.at(-1)] || 112;
+    const lastWidth = RUNTIME_PROP_WIDTHS[files.at(-1)];
     const availableWidth = definition.width - 150 - exitSpace - lastWidth;
     const step = files.length > 1 ? availableWidth / (files.length - 1) : 0;
     const props = files.map((file, index) => {
@@ -3311,8 +3344,8 @@
       return {
         id: `${definition.id}-prop-${String(index + 1).padStart(2, "0")}`,
         file,
-        x: Math.round(150 + index * step),
-        width: RUNTIME_PROP_WIDTHS[file] || 112,
+        x: definition.propX?.[file] ?? Math.round(150 + index * step),
+        width: RUNTIME_PROP_WIDTHS[file],
         layer: secondPlane ? "back" : "world",
         compositionRole: secondPlane ? "second-plane-anchor" : "gameplay-prop",
       };
@@ -3410,6 +3443,7 @@
     },
     {
       id: "bamboo-hollow-path",
+      propX: { "petit-torii": 941 },
       kit: "bamboo",
       label: "Chemin des tiges creuses",
       width: 3100,
@@ -3464,7 +3498,7 @@
       label: "Armurerie du clan Kurokawa",
       width: 3000,
       enemyIds: ["r15-oku-servant", "s08-gomon-jailer", "s15-teppo-corpsman", "mb-10-forgeron-hibana", "mb-12-gardien-masque-fer"],
-      propOrder: ["porte-chateau", "ratelier-vide", "armure-vide", "brasero-fer", "mur-shoji", "pilier-cedre", "escalier-bois", "porte-laquee", "paravent-dechire", "alcove-tatami", "racines-donjon", "tour-chateau"],
+      propOrder: ["porte-chateau", "ratelier-vide", "armure-vide", "brasero-fer", "mur-shoji", "pilier-cedre", "escalier-bois", "porte-laquee", "paravent-dechire", "alcove-tatami", "racines-donjon", "alcove-tatami"],
     },
     {
       id: "castle-yomi-rift",
@@ -3477,6 +3511,7 @@
     },
     {
       id: "modern-subway-station",
+      propX: { "utility-pole": 1270, "rainwater-pump": 1755 },
       kit: "modern",
       label: "Station de métro condamnée",
       width: 3100,
@@ -3485,6 +3520,7 @@
     },
     {
       id: "modern-quarantine-hospital",
+      propX: { "rainwater-pump": 1725 },
       kit: "modern",
       label: "Hôpital de quarantaine",
       width: 3200,
@@ -3517,6 +3553,7 @@
     },
     {
       id: "cyber-maglev-ruins",
+      propX: { "ventilation-tower": 1039, "drone-charging-dock": 1750, "vending-terminal": 2110 },
       kit: "cyber",
       label: "Ruines du maglev",
       width: 3300,
@@ -4221,7 +4258,7 @@
         },
         {
           propFile: "armure-vide",
-          width: 62,
+          width: 42,
           label: "Armure possédée",
           prompt: "E - APPOSER LE SCEAU",
           actionLabel: "ARMURE PURIFIEE",
@@ -4565,6 +4602,11 @@
     "cyber-maglev-ruins": "transit-access-gate",
     "cyber-yomi-datacenter": "metro-entrance",
   };
+  // Garder les retours devant un pan dégagé, à gauche des marches.
+  const routeEntryX = {
+    "kurokawa-back-street": 215, // avant le toit ouest de la minka
+    "castle-lower-court": 1080, // sous la tour
+  };
   const campaignRouteLinks = [];
   for (let index = 0; index < RUNTIME_CAMPAIGN_ZONES.length - 1; index += 1) {
     const fromEntry = RUNTIME_CAMPAIGN_ZONES[index];
@@ -4585,7 +4627,7 @@
     const forwardPortalId = `${linkId}-forward`;
     const backwardPortalId = `${linkId}-backward`;
     const forwardX = availableCampaignPortalX(fromArea, fromArea.maxX - 70, -1);
-    const backwardX = availableCampaignPortalX(toArea, toArea.minX + 70, 1);
+    const backwardX = availableCampaignPortalX(toArea, routeEntryX[toArea.id] ?? toArea.minX + 70, 1);
     const forward = {
       ...campaignPortal(
         forwardPortalId,

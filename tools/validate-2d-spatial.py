@@ -55,10 +55,10 @@ SUPPORTED_BACKDROP_PROFILES = {
     "castle-side-donjon",
 }
 
-# Wall coverage is measured on the playable horizontal span, not the nominal
-# file width.  Interiors need a substantially more continuous wall plane than
-# outdoor streets, where openings, gates, houses, and alleys are expected.
+# Village and castle wall runs must cover the entire camera span. Other areas
+# may leave openings between buildings along the playable route.
 WALL_RULES = {
+    "continuous": {"minimum_coverage": 1.0, "maximum_gap": 0.0},
     "outdoor": {"minimum_coverage": 0.42, "maximum_gap": 360.0},
     "building": {"minimum_coverage": 0.65, "maximum_gap": 220.0},
     "castle": {"minimum_coverage": 0.55, "maximum_gap": 260.0},
@@ -303,13 +303,15 @@ def alpha_metrics(path: Path) -> AlphaMetrics:
 
 
 def runtime_primary_ground_bounds(path: Path) -> tuple[int, int, int, int]:
-    """Mirror the runtime's principal alpha-band crop for file:// fallbacks."""
+    """Mirror opaqueGroundBoundsForImage, including separated gate leaves."""
     with Image.open(path) as source:
         image = source.convert("RGBA")
     width, height = image.size
     pixels = image.getchannel("A").load()
 
-    def strongest_band(counts: list[int]) -> tuple[int, int] | None:
+    def strongest_band(
+        counts: list[int], *, include_side_bands: bool = False
+    ) -> tuple[int, int] | None:
         bands: list[tuple[int, int, int]] = []
         start: int | None = None
         last_opaque: int | None = None
@@ -332,11 +334,17 @@ def runtime_primary_ground_bounds(path: Path) -> tuple[int, int, int, int]:
                 score = 0
         if not bands:
             return None
-        _, length, start = max(
+        best_score, length, start = max(
             bands,
             key=lambda band: (band[0], band[1], -band[2]),
         )
-        return start, start + length
+        end = start + length
+        if include_side_bands:
+            for score, length, left in bands:
+                if score * 4 >= best_score:
+                    start = min(start, left)
+                    end = max(end, left + length)
+        return start, end
 
     rows = [
         sum(
@@ -356,7 +364,7 @@ def runtime_primary_ground_bounds(path: Path) -> tuple[int, int, int, int]:
         )
         for x in range(width)
     ]
-    horizontal = strongest_band(columns)
+    horizontal = strongest_band(columns, include_side_bands=True)
     if horizontal is None:
         raise ValidationSetupError(f"no runtime alpha columns in {path}")
     x_start, x_end = horizontal
@@ -676,6 +684,8 @@ def merge_intervals(
 
 
 def validate_wall_coverage(zone: str, area: dict[str, Any]) -> list[Issue]:
+    issues: list[Issue] = []
+    continuous = area.get("chapterId") in {"village", "castle"}
     continuity_profile = area.get("continuityProfile")
     if continuity_profile:
         rule = CONTEXTUAL_CONTINUITY_RULES.get(str(continuity_profile))
@@ -697,7 +707,6 @@ def validate_wall_coverage(zone: str, area: dict[str, Any]) -> list[Issue]:
             and finite_number(prop.get("x"))
             and finite_number(prop.get("width"))
         )
-        issues: list[Issue] = []
         if len(back_centers) < rule["minimum_back_props"]:
             issues.append(
                 Issue(
@@ -732,15 +741,17 @@ def validate_wall_coverage(zone: str, area: dict[str, Any]) -> list[Issue]:
                     ),
                 )
             )
-        return issues
+        if not continuous:
+            return issues
 
-    zone_kind = str(area.get("zoneKind") or "outdoor")
+    zone_kind = "continuous" if continuous else str(area.get("zoneKind") or "outdoor")
     rule = WALL_RULES.get(zone_kind, WALL_RULES["outdoor"])
-    minimum = float(area.get("minX", 0))
-    maximum = float(area.get("maxX", area.get("width", 0)))
+    # The camera also sees the strips beyond the player's movement limits.
+    minimum = float(area.get("cameraMinX" if continuous else "minX", 0))
+    maximum = float(area.get("width" if continuous else "maxX", area.get("width", 0)))
     span = maximum - minimum
     if span <= 0:
-        return [
+        return issues + [
             Issue(
                 zone,
                 "walls.bounds",
@@ -750,26 +761,43 @@ def validate_wall_coverage(zone: str, area: dict[str, Any]) -> list[Issue]:
         ]
 
     intervals: list[tuple[float, float]] = []
+    run_widths: dict[str, float] = {}
     wall_count = 0
     for prop in area.get("props", []):
         if not is_wall_prop(prop):
             continue
+        if continuous and prop.get("depthBand") != "back-architecture":
+            continue  # A freestanding screen cannot close a gap in the facade.
         wall_count += 1
         x = prop.get("x")
         width = prop.get("width")
         scale = prop.get("perspectiveScale", 1)
-        if not all(finite_number(value) for value in (x, width, scale)):
+        subject = str(prop.get("id") or prop.get("file"))
+        if not all(finite_number(value) for value in (x, width, scale)) or min(width, scale) <= 0:
+            issues.append(Issue(zone, "walls.size", subject, "invalid position, width or scale"))
             continue
         rendered_width = float(width) * float(scale)
+        if continuous:
+            # architectureRun IDs use the same prefix for every panel in one run.
+            run = re.sub(r"-\d+$", "", subject)
+            expected = run_widths.setdefault(run, rendered_width)
+            if rendered_width != expected:
+                issues.append(Issue(
+                    zone, "walls.size", subject,
+                    f"rendered width {rendered_width:g}px differs from {expected:g}px in {run}",
+                ))
         rendered_x = float(x) - (rendered_width - float(width)) / 2
-        start = max(minimum, rendered_x)
-        end = min(maximum, rendered_x + rendered_width)
+        # Leave one pixel per side for the transparent crop padding at joints.
+        inset = 1 if continuous else 0
+        right = rendered_x + rendered_width
+        start = minimum if rendered_x <= minimum else rendered_x + inset
+        end = maximum if right >= maximum else right - inset
         if end > start:
             intervals.append((start, end))
 
     merged = merge_intervals(intervals)
     if not merged:
-        return [
+        return issues + [
             Issue(
                 zone,
                 "walls.missing",
@@ -791,7 +819,6 @@ def validate_wall_coverage(zone: str, area: dict[str, Any]) -> list[Issue]:
     widest_gap = max(gaps, key=lambda pair: pair[1] - pair[0], default=(minimum, minimum))
     widest_gap_size = widest_gap[1] - widest_gap[0]
 
-    issues: list[Issue] = []
     if coverage < rule["minimum_coverage"]:
         issues.append(
             Issue(
@@ -1014,6 +1041,14 @@ def validate(
                 continue
             if asset.path not in image_cache:
                 image_cache[asset.path] = alpha_metrics(asset.path)
+                if asset.path.stem == "transit-access-gate":
+                    left, _, right, _ = image_cache[asset.path].bbox
+                    x, _, width, _ = runtime_primary_ground_bounds(asset.path)
+                    if x > left or x + width < right:
+                        issues.append(Issue(
+                            zone, "ground.crop", subject,
+                            "runtime crop must include both leaves of the transit gate",
+                        ))
             metrics = image_cache[asset.path]
             stats["sprites"] = len(image_cache)
             issues.extend(validate_ground_sprite(zone, prop, metrics))
