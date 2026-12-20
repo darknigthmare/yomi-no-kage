@@ -29,6 +29,14 @@
     sparks: /damaged-power-relay|drone-charging-dock/,
     data: /vending-terminal|shrine-tech-altar/,
   };
+  // Centres et rayons en pixels du dessin recadré, hors marges transparentes.
+  // Les reflets reprennent les abscisses et la couleur des mêmes ampoules.
+  const lamps = {
+    "votive-lanterns": { w: 273, h: 391, color: "#ffe193", bulbs: [[61, 171, 42, 43], [228, 176, 30, 30]] },
+    "neon-kiosk": { w: 246, h: 390, color: "#78faff", bulbs: [[123, 170, 39, 43]] },
+    "holo-planter": { w: 370, h: 336, color: "#79fcff", bulbs: [[72, 241, 22, 4], [301, 241, 22, 4]] },
+    "battery-bank": { w: 327, h: 340, color: "#ff71c3", bulbs: [[65, 153, 17, 43], [135, 153, 17, 43], [206, 153, 17, 43]] },
+  };
 
   // Première surface exposée dans chaque colonne du monde. Le même profil
   // arrête les traits de pluie, porte les dépôts et borne les éclaboussures.
@@ -91,7 +99,7 @@
     const spacing = leak ? 183 : wet ? 12 : kind === "snow" ? 9 : 23;
     const sites = top ? contactSites(area, top, spacing, wet) : [];
     const pools = wet || leak
-      ? area.props.filter(p => /lantern|lanterne|vending|torii|generator|neon|foyer-incendie/.test(p.file))
+      ? area.props.filter(p => lamps[p.file] || /lantern|lanterne|vending|torii|generator|neon|foyer-incendie/.test(p.file))
       : [];
     const period = 16 + (seed % 5) * 2.3;
     const strike = 5 + (seed % 4) * 1.15;
@@ -231,13 +239,61 @@
       ctx.restore();
     }
 
+    function illuminate(ctx, lamp, left, base, w, h, phase, reflection = false) {
+      const alpha = ctx.globalAlpha;
+      ctx.fillStyle = lamp.color;
+      for (const [u, v, rx, ry] of lamp.bulbs) {
+        const x = left + Math.floor(w * u / lamp.w);
+        const dx = Math.max(1, Math.round(w * rx / lamp.w));
+        const power = alpha * (0.17 + 0.075 * Math.sin(time * 1.8 + phase + u));
+        if (reflection) {
+          for (let n = 0; n < 7; n++) {
+            const wave = Math.sin(n * 2 + time * 3 + phase + u);
+            const r = Math.round(dx * (1.2 - n * 0.1));
+            ctx.globalAlpha = power * (1 - n / 7) * (0.8 + wave * 0.2);
+            ctx.fillRect(x - r + Math.round(wave * n * 0.4), base + n, 2 * r + 1, 1);
+          }
+          continue;
+        }
+        const y = base - h + Math.floor(h * v / lamp.h);
+        const dy = Math.round(h * ry / lamp.h);
+        for (let j = -dy; j <= dy; j++) {
+          const falloff = 1 - (j / (dy + 1)) ** 2;
+          const r = Math.round(dx * Math.sqrt(falloff));
+          ctx.globalAlpha = power * falloff;
+          ctx.fillRect(x - r, y + j, 2 * r + 1, 1);
+        }
+      }
+    }
+
     // Dans le même repère et le même ordre de profondeur que le sprite.
     function propEffect(ctx, file, cx, base, sprite) {
-      if (!sources[kind]?.test(file)) return;
+      if (!lamps[file] && file !== "tea-bench" && !sources[kind]?.test(file)) return;
       const x = Math.round(cx);
       const { width: w, height: h } = sprite;
       const alpha = ctx.globalAlpha;
       ctx.save();
+      const left = Math.round(cx - w / 2);
+      if (lamps[file]) {
+        illuminate(ctx, lamps[file], left, base, w, h, cx);
+        ctx.restore();
+        return;
+      }
+      if (file === "tea-bench") {
+        // Le filet part du bec, à gauche de l'anse, et s'efface en montant.
+        const spout = left + Math.floor(w * 300 / 422);
+        const y = base - h + Math.floor(h * 42 / 207);
+        const rise = Math.max(5, Math.round(h * 0.4));
+        ctx.fillStyle = "#ffefda";
+        for (let i = 0; i < rise; i++) {
+          const t = i / rise;
+          const wave = Math.sin(7 * t - time * 2.4 + cx);
+          ctx.globalAlpha = alpha * (1 - t) * (0.35 + wave * 0.08);
+          ctx.fillRect(spout + Math.round(t * (wave * 2 + sway * 5 - 1)), y - i, 1, 1);
+        }
+        ctx.restore();
+        return;
+      }
       const spark = kind === "sparks";
       const data = kind === "data";
       for (let i = 0; i < 9; i++) {
@@ -287,9 +343,16 @@
     function splashes(ctx, cam) {
       // Le tablier se dessine après les décors lointains. Son reflet doit
       // rester visible même si la source est au fond de la rue.
-      for (const { file, x, width: w, bottomY = ground } of pools) {
+      for (const { file, x, width: w, bottomY = ground, perspectiveScale = 1 } of pools) {
         const center = Math.round(x + w * 0.5) - cam;
         if (center < -45 || center > width + 45) continue;
+        if (lamps[file]) {
+          const size = Math.round(w * perspectiveScale);
+          const cx = x + w / 2;
+          ctx.globalAlpha = 1;
+          illuminate(ctx, lamps[file], Math.round(cx - size / 2) - cam, bottomY, size, 0, cx, true);
+          continue;
+        }
         ctx.fillStyle = file.includes("torii") ? "#ec73bd"
           : file.includes("vending") ? "#75e9ff" : "#ffd498";
         for (let n = 0; n < 11; n++) {

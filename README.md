@@ -18,6 +18,12 @@ sols et des armes. [Comparer cinq scènes avant et après correction](docs/audit
 Le [comparatif des commandes tactiles](docs/commandes-tactiles.jpg) montre
 la place laissée au jeu en portrait et en paysage.
 
+Les comparatifs du [joug d’Aka-Ushi](docs/harnais-aka-ushi.jpg) et des
+[dix autres équipements](docs/equipements-geants.png) montrent les prises et
+les changements de perspective. Les [seize nouveaux accessoires](docs/objets-du-quotidien.jpg)
+rejoignent les rues et les chemins. Voir les [huit comparatifs 2D](docs/decors-2d.jpg)
+et les [sept comparatifs FPS](docs/decors-fps.jpg).
+
 ## État actuel
 
 | Système | Contenu présent |
@@ -29,7 +35,8 @@ la place laissée au jeu en portrait et en paysage.
 | Portails de campagne | 62 |
 | Objectifs | 28 |
 | Checkpoints | 28 |
-| Props placés | 552 |
+| Décors placés en 2D | 793, avec 120 modèles |
+| Accessoires FPS | 320 dans les intérieurs et 205 dans les arènes |
 | Plateformes | 264 |
 | Parcours facultatifs en hauteur | 14 vers des fragments, 5 vers des sauvetages |
 | Fragments du Yomi | 21, trois par acte |
@@ -273,7 +280,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/f2417dd62ffb0f3de6cac1f23f10e69a7f2c173a).
+charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -349,6 +356,11 @@ et ambiance. Chaque acte a son thème et son ambiance. Le volume d’ambiance
 règle la météo, celui des bruitages règle les pas, les réceptions et les signaux
 de duel. Huit matières ont un son de contact distinct. En FPS, les faisceaux de
 lumière et particules sont ancrés dans les salles et occultés par les murs.
+
+Pour vérifier les seize accessoires issus des deux planches du quotidien,
+lancer `node tools/build-daily-life-props.cjs --check` avec `pngjs` 7.
+L’option `--write` reconstruit les fichiers et les manifestes associés.
+Puis lancer `node tools/build-modular-catalog.mjs` pour actualiser le registre.
 
 ## Vérification locale
 

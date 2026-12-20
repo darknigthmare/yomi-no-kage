@@ -7,7 +7,7 @@
    * servies depuis un commit immuable en production. En local, les chemins restent
    * inchangés afin que l'édition et les validateurs travaillent sur les sources.
    */
-  const releaseRef = "f2417dd62ffb0f3de6cac1f23f10e69a7f2c173a";
+  const releaseRef = "3fa59c42636873fd8e6c51e4b2e56e0a02966a6f";
   const repositoryRoot = `https://raw.githubusercontent.com/darknigthmare/yomi-no-kage/${releaseRef}/`;
   const hostname = typeof location === "object" ? String(location.hostname || "") : "";
   const remoteAssets = /(^|\.)vercel\.app$/i.test(hostname);

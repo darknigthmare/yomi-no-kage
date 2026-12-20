@@ -17,7 +17,8 @@ route complète de la forêt de Kai au Shogun Zero :
 | Portails de campagne | 62 |
 | Objectifs | 28 |
 | Checkpoints | 28 |
-| Props placés | 552 |
+| Décors 2D | 793 placements, 120 modèles |
+| Accessoires FPS | 525 placements, 23 modèles, 38 lieux |
 | Plateformes | 264 |
 | Parcours en hauteur | 14 pour les fragments et 5 pour les sauvetages |
 | Caches FPS | 7 |

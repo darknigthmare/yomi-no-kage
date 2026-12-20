@@ -396,6 +396,24 @@
     startSpawnId: "prologue",
     canonManifest: "assets/modular/manifests/yomi-no-kage-canon.json",
     rosterManifest: "assets/modular/manifests/kai-kurokawa-deployment.json",
+    roadsideSprites: {
+      "jizo-moss": { pack: "kai-forest", width: 36 },
+      "mushroom-stump": { pack: "kai-forest", width: 50 },
+      "ema-rack": { pack: "bamboo-shrine", width: 78 },
+      "votive-lanterns": { pack: "bamboo-shrine", width: 40 },
+      "wicker-baskets": { pack: "tsuru-fields", width: 54 },
+      "drying-fish": { pack: "tsuru-fields", width: 76 },
+      "tea-bench": { pack: "daimyo-castle", width: 72 },
+      "sake-casks": { pack: "daimyo-castle", width: 57 },
+      "coin-lockers": { pack: "contemporary-japan", width: 71 },
+      "street-bench": { pack: "contemporary-japan", width: 79 },
+      "traffic-cones": { pack: "contemporary-japan", width: 54 },
+      "recycling-bins": { pack: "contemporary-japan", width: 47 },
+      "courier-bot": { pack: "cyberpunk-japan", width: 46 },
+      "holo-planter": { pack: "cyberpunk-japan", width: 52 },
+      "battery-bank": { pack: "cyberpunk-japan", width: 58 },
+      "neon-kiosk": { pack: "cyberpunk-japan", width: 55 },
+    },
     canon: {
       period: "Kan'ei 15 (1638)",
       geography: {
@@ -2567,6 +2585,15 @@
       }
     }
 
+    for (const [x, file, width] of ROADSIDE_DETAILS[area.id] || []) {
+      area.props.push({
+        id: `${area.id}-detail-${x}`, file, x,
+        width: width ?? KageLevels.roadsideSprites[file]?.width ?? RUNTIME_PROP_WIDTHS[file],
+        layer: "world", depthBand: "world-mid", depthBias: -8,
+        compositionRole: "roadside-detail",
+      });
+    }
+
     for (const prop of area.props || []) {
       const ownedPlatforms = (area.platforms || []).filter((platform) => platform.ownerPropId === prop.id);
       const gameplayOwned = ownedPlatforms.length > 0;
@@ -3177,6 +3204,155 @@
     "cyber-shrine-lantern": 62,
     "transit-access-gate": 260,
     "damaged-power-relay": 120,
+  };
+
+  // Petits décors ancrés au sol, à placer après la résolution des plateformes.
+  // Le troisième élément optionnel est la largeur entre deux pilotis.
+  const ROADSIDE_DETAILS = {
+    "kai-forest-pass": [
+      [38, "mushroom-stump"], [373, "jizo-moss"], [417, "jizo-moss"],
+      [656, "mushroom-stump"], [907, "wicker-baskets"], [1242, "jizo-moss"],
+      [1439, "votive-lanterns"], [1803, "wicker-baskets"], [1943, "tonneau-provisions"],
+      [2105, "mushroom-stump"], [2371, "jizo-moss"], [3196, "moss-stone-lantern"],
+    ],
+    "forest-abandoned-camp": [
+      [305, "sake-casks"], [522, "wicker-baskets"], [583, "tonneau-provisions"],
+      [774, "drying-fish"], [1008, "tea-bench"], [1726, "mushroom-stump"],
+      [2162, "jizo-moss"], [2240, "mushroom-stump"], [2484, "votive-lanterns"],
+    ],
+    "forest-root-sanctuary": [
+      [308, "votive-lanterns"], [562, "jizo-moss"], [667, "jizo-moss"],
+      [749, "ema-rack"], [942, "jizo-moss"], [1871, "mushroom-stump"],
+      [1936, "wicker-baskets"], [2188, "jizo-moss"], [2415, "votive-lanterns"],
+    ],
+    "shigure-bamboo-grove": [
+      [268, "jizo-moss"], [449, "votive-lanterns"], [822, "wicker-baskets"],
+      [1061, "jizo-moss", 31], [1169, "jizo-moss"], [1319, "votive-lanterns"],
+      [1379, "ema-rack", 70], [1891, "sake-casks"], [2043, "mushroom-stump"],
+      [2323, "votive-lanterns"], [2600, "jizo-moss"], [3106, "lanterne-pierre"],
+    ],
+    "bamboo-hollow-path": [
+      [301, "mushroom-stump"], [787, "jizo-moss"], [1053, "votive-lanterns"],
+      [1207, "mushroom-stump"], [1266, "jizo-moss"], [1677, "tea-bench"],
+      [2189, "wicker-baskets"],
+    ],
+    "bamboo-moon-clearing": [
+      [471, "tea-bench"], [559, "votive-lanterns"], [789, "jizo-moss"],
+      [1396, "wicker-baskets", 44], [1891, "ema-rack"], [2188, "votive-lanterns"],
+      [2378, "jizo-moss"], [2422, "jizo-moss"], [2632, "lanterne-pierre"],
+    ],
+    "tsuru-rice-fields": [
+      [45, "field-marker"], [351, "wicker-baskets"], [738, "bound-rice-sheaf"],
+      [875, "drying-fish"], [958, "wicker-baskets"], [1487, "tea-bench"],
+      [1895, "bound-rice-sheaf"], [1942, "bound-rice-sheaf"],
+      [2216, "mushroom-stump"], [3006, "wicker-baskets"],
+    ],
+    "fields-drowned-paddies": [
+      [307, "drying-fish"], [753, "wicker-baskets"], [914, "bound-rice-sheaf"],
+      [1032, "sake-casks"], [1292, "tonneau-provisions"], [1697, "drying-fish"],
+      [1779, "bound-rice-sheaf"], [2181, "field-marker", 48], [2375, "mushroom-stump", 40],
+    ],
+    "fields-mill-road": [
+      [482, "wicker-baskets"], [542, "wicker-baskets"], [1245, "bound-rice-sheaf"],
+      [1857, "tonneau-provisions"], [1915, "sake-casks"], [2401, "jizo-moss"],
+      [2613, "field-marker"],
+    ],
+    "fields-burning-granary": [
+      [581, "bound-rice-sheaf"], [755, "wicker-baskets"], [817, "tonneau-provisions"],
+      [1461, "bound-rice-sheaf"], [1742, "field-marker"], [1947, "mushroom-stump"],
+      [2155, "wicker-baskets"], [3061, "jizo-moss"],
+    ],
+    "kurokawa-main-street": [
+      [1296, "tonneau-provisions"], [1493, "wicker-baskets"], [1720, "tonneau-provisions"],
+      [1992, "jizo-moss"], [2098, "tea-bench"],
+    ],
+    "kurokawa-back-street": [
+      [32, "barriere-village"], [572, "wicker-baskets"], [994, "tonneau-provisions"],
+      [1515, "drying-fish"], [1596, "wicker-baskets"], [1833, "sake-casks"],
+      [1961, "tonneau-provisions"], [2374, "charrette-cassee"],
+    ],
+    "kurokawa-market-east": [
+      [32, "sake-casks"], [187, "wicker-baskets"], [470, "brasero-fer"],
+      [898, "wicker-baskets", 47], [1117, "tonneau-provisions"],
+      [1334, "drying-fish"], [1417, "wicker-baskets"],
+      [1589, "tea-bench"], [1683, "sake-casks"], [1771, "wicker-baskets"],
+      [2039, "brasero-fer"], [2381, "barriere-village"],
+    ],
+    "city-castle-approach": [
+      [264, "votive-lanterns"], [315, "votive-lanterns"], [497, "tea-bench"],
+      [801, "tonneau-provisions"], [918, "wicker-baskets"], [1170, "tonneau-provisions"],
+      [1233, "sake-casks"], [1740, "brasero-fer"], [1925, "wicker-baskets"],
+      [2091, "sake-casks"], [2162, "tonneau-provisions"], [2432, "jizo-moss"],
+    ],
+    "castle-lower-court": [
+      [1256, "mushroom-stump", 46], [2005, "tonneau-provisions"],
+    ],
+    "castle-residence": [
+      [51, "pilier-cedre"], [253, "tea-bench"], [407, "votive-lanterns"],
+      [774, "sake-casks"], [877, "brasero-fer"], [1015, "ema-rack", 64],
+      [1225, "tonneau-provisions"], [1398, "tea-bench"], [1610, "votive-lanterns"],
+      [2261, "sake-casks"], [2333, "tonneau-provisions"],
+    ],
+    "castle-armory": [
+      [531, "armure-vide"], [656, "brasero-fer"], [744, "sake-casks"],
+      [886, "armure-vide"], [999, "tonneau-provisions"], [1329, "brasero-fer"],
+      [1419, "armure-vide"], [2086, "wicker-baskets"],
+    ],
+    "castle-donjon": [
+      [45, "pilier-cedre"], [186, "brasero-fer"], [592, "votive-lanterns", 35],
+      [679, "tonneau-provisions"], [738, "tea-bench", 66], [825, "sake-casks"], [952, "brasero-fer"],
+      [1151, "sake-casks"], [1269, "votive-lanterns", 34], [1319, "tea-bench", 69],
+      [1620, "votive-lanterns", 33], [1692, "brasero-fer"], [1822, "jizo-moss"], [1970, "brasero-fer"],
+    ],
+    "castle-yomi-rift": [
+      [316, "armure-vide"], [588, "votive-lanterns"], [769, "ema-rack"],
+      [1215, "jizo-moss"], [1265, "jizo-moss"], [1310, "jizo-moss"],
+      [2040, "brasero-fer"], [2193, "barriere-rituelle"], [3165, "votive-lanterns"],
+    ],
+    "tokyo-contemporary-rift": [
+      [24, "street-bench"], [1274, "recycling-bins", 41], [1418, "traffic-cones", 46],
+      [1956, "traffic-cones"], [2231, "recycling-bins"], [2556, "street-bench"],
+      [3198, "recycling-bins"],
+    ],
+    "modern-subway-station": [
+      [461, "recycling-bins"], [527, "street-bench"], [1206, "traffic-cones"],
+      [1693, "recycling-bins"], [1850, "traffic-cones"], [2180, "coin-lockers"],
+    ],
+    "modern-quarantine-hospital": [
+      [335, "traffic-cones"], [760, "street-bench", 71], [1819, "recycling-bins"],
+      [1953, "coin-lockers"], [2059, "recycling-bins"], [2472, "street-bench"],
+      [2807, "traffic-cones"],
+    ],
+    "modern-metropolitan-lab": [
+      [592, "traffic-cones"], [1100, "recycling-bins"], [1244, "coin-lockers"],
+      [1342, "recycling-bins"], [1550, "street-bench"], [1861, "traffic-cones"],
+      [2627, "vending-machine"],
+    ],
+    "neo-edo-cyber-rift": [
+      [29, "holo-planter"], [273, "neon-kiosk"], [481, "courier-bot"],
+      [2045, "battery-bank"], [2391, "courier-bot"], [3068, "holo-planter"],
+      [3139, "courier-bot"], [3397, "neon-kiosk"],
+    ],
+    "cyber-neon-market": [
+      [244, "holo-planter"], [316, "neon-kiosk"], [576, "courier-bot", 30],
+      [1065, "courier-bot", 40], [1519, "courier-bot"], [2497, "holo-planter"],
+      [2696, "neon-kiosk"], [2807, "courier-bot"],
+    ],
+    "cyber-maglev-ruins": [
+      [575, "battery-bank"], [1887, "courier-bot"], [2022, "street-bench"],
+      [2193, "courier-bot"], [2371, "battery-bank"], [2534, "neon-kiosk"],
+      [2610, "courier-bot"],
+    ],
+    "cyber-yomi-datacenter": [
+      [549, "battery-bank"], [1271, "courier-bot"], [1524, "battery-bank"],
+      [1965, "holo-planter"], [2041, "neon-kiosk"], [2192, "battery-bank"],
+      [2268, "battery-bank"], [3044, "courier-bot"], [3104, "battery-bank"],
+    ],
+    "cyber-shogun-core": [
+      [327, "holo-planter"], [519, "neon-kiosk"], [599, "holo-planter"],
+      [1393, "battery-bank"], [1456, "courier-bot"], [1673, "cyber-shrine-lantern"],
+      [2224, "battery-bank"], [2456, "energy-barrier-post"], [3048, "holo-planter"],
+    ],
   };
 
   const RUNTIME_PLATFORM_TOPS = {

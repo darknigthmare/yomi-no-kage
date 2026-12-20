@@ -476,7 +476,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=akio-v5"))
+  fetch(assetUrl("assets/modular/catalog.json?v=decors-v6"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

@@ -47,6 +47,27 @@ const views = ids => {
   const ready = total - missing;
   return { ready, total, missing, percent: percentage(ready, total) };
 };
+// Union des largeurs sur la portion praticable, sans les murs et les
+// bâtiments lointains. Deux objets superposés ne comptent qu'une fois.
+function roadsideCoverage(areas) {
+  let length = 0, empty = 0, longGaps = 0, longest = 0, placements = 0;
+  for (const area of areas) {
+    let cursor = Math.max(0, area.minX);
+    const end = Math.min(area.width, area.maxX);
+    length += end - cursor;
+    const props = area.props.filter(p => p.depthBias > -35).sort((a, b) => a.x - b.x);
+    placements += props.length;
+    for (const { x, width } of [...props, { x: end, width: 0 }]) {
+      const gap = Math.max(0, Math.min(end, x) - cursor);
+      if (gap >= 128) longGaps++;
+      longest = Math.max(longest, gap);
+      empty += gap;
+      cursor = Math.max(cursor, x + width);
+      if (cursor >= end) break;
+    }
+  }
+  return { length, placements, percent: percentage(length - empty, length), longGaps, longest };
+}
 const totals = areas => ({
   zones: areas.length,
   objectives: areas.flatMap(a => a.objectives).length,
@@ -61,6 +82,8 @@ const totals = areas => ({
   rescueRoutes: areas.filter(a => a.rescueRoute?.length).length,
   landscapes: areas.filter(a => a.scenery).length,
   props: areas.flatMap(a => a.props).length,
+  propModels: new Set(areas.flatMap(a => a.props.map(p => p.file))).size,
+  roadside: roadsideCoverage(areas),
   portals: areas.flatMap(a => a.portals).filter(p => p.id.startsWith("campaign-")).length,
 });
 const acts = Object.values(levels.campaignActs).sort((a, b) => a.order - b.order).map(act => {
@@ -229,6 +252,8 @@ if (process.argv.includes("--json")) {
   console.log(`Chasse aux géants — ${report.hunts.length} arènes réutilisées, ${hunts.size} géants, ${format(report.huntViews)} vues dessinées.`);
   console.log(`Missions et épreuves du refuge — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
+  const { props, propModels, roadside } = report.route;
+  console.log(`Décors 2D — ${props} placements, ${propModels} modèles. Hors fonds, ${roadside.placements} objets couvrent ${roadside.percent.toLocaleString("fr-FR")} % de la route. ${roadside.longGaps} intervalles libres d’au moins 128 px, maximum ${roadside.longest} px.`);
   console.log(`Akio — ${playerPoses.side} poses en 2D et ${playerPoses.fps} en FPS, dont ${playerActions.side.length} et ${playerActions.fps.length} actions spécialisées respectivement.`);
   console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments (${report.route.highRouteJumps} sauts) et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches et ${report.shortcuts} raccourcis FPS.`);
   console.log(`Dōjō — ${report.playableWeapons} entrées jouables, dont ${report.startingWeapons} au départ. Le catalogue graphique recense ${equipment} sprites d’équipement.`);

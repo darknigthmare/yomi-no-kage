@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "akio-v5";
+  const ASSET_VERSION = "decors-v6";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -241,31 +241,7 @@
     left: Object.freeze({ x: 0, y: 0, rotation: 0, scale: 1 }),
     right: Object.freeze({ x: 0, y: 0, rotation: 0, scale: 1 }),
   });
-  const MASSIVE_EQUIPMENT_MOUNTS = Object.freeze({
-    "joug-tranchant-aka-ushi": Object.freeze({
-      // Le joug est une pièce d'armure centrée sur les épaules, pas une arme
-      // tenue à la main. Son ancre correspond au creux du collier et il doit
-      // donc passer devant le torse dans les deux projections.
-      side: Object.freeze({
-        // Aka-Ushi regarde à gauche dans le master : son cou se trouve
-        // en avant du centre de la masse du corps.
-        x: -0.2,
-        y: -0.64,
-        rotation: 0,
-        scale: 1.1,
-        anchor: Object.freeze([0.5, 0.52]),
-        layer: "front-body",
-      }),
-      fps: Object.freeze({
-        x: 0,
-        y: -0.6,
-        rotation: 0,
-        scale: 0.64,
-        anchor: Object.freeze([0.5, 0.52]),
-        layer: "front-body",
-      }),
-    }),
-  });
+  const AKA_USHI_YOKE = "joug-tranchant-aka-ushi";
 
   function fallbackWeaponEntry(id) {
     const katanaIndex = KATANA_IDS.indexOf(String(id));
@@ -9392,15 +9368,26 @@
         const x = Math.max(0, Math.floor(minX * inverse) - pad);
         const y = Math.max(0, Math.floor(minY * inverse) - pad);
         const right = Math.min(frameWidth, Math.ceil((maxX + 1) * inverse) + pad);
-        const bottom = Math.min(
-          image.naturalHeight,
-          Math.ceil((maxY + 1) * inverse) + pad,
-        );
+        // À l'échelle native, la dernière ligne opaque est connue exactement.
+        // Une marge transparente sous le sabot le fait flotter une fois agrandi.
+        const bottom = Math.min(image.naturalHeight,
+          Math.ceil((maxY + 1) * inverse) + (scale < 1 ? pad : 0));
+        let leftFoot = maxX, rightFoot = minX;
+        const footTop = maxY - Math.floor((maxY - minY) * 0.06);
+        for (let row = footTop; row <= maxY; row++) {
+          for (let col = minX; col <= maxX; col++) {
+            if (pixels[(row * sampleWidth + col) * 4 + 3] < 18) continue;
+            leftFoot = Math.min(leftFoot, col);
+            rightFoot = Math.max(rightFoot, col);
+          }
+        }
         bounds = {
           x: sourceX + x,
           y,
           w: Math.max(1, right - x),
           h: Math.max(1, bottom - y),
+          footCenter: ((leftFoot + rightFoot + 1) * inverse / 2 - x) / (right - x),
+          footSpan: (rightFoot + 1 - leftFoot) * inverse / (right - x),
         };
       }
     } catch (_) {
@@ -9507,6 +9494,9 @@
     for (const {file, image} of set) {
       if (image && !worldPropImages.has(file)) worldPropImages.set(file, image);
     }
+  }
+  for (const [file, { pack }] of Object.entries(window.KageLevels?.roadsideSprites || {})) {
+    worldPropImages.set(file, loadBitmap(`assets/modular/environments/${pack}/props/${file}.png`));
   }
 
   function worldPropImageByFile(file) {
@@ -9697,6 +9687,22 @@
     const image = weaponBitmapForEnemy(enemy);
     if (!hazard?.active || !bitmapReady(image)) return false;
     const width = Math.max(72, Number(hazard.width) || 120);
+    if (hazard.weaponId === AKA_USHI_YOKE) {
+      // Une fois arraché le joug repose à plat, les pointes vers la route.
+      // Conserver toute la largeur du piège et raccourcir son axe de fuite.
+      const bounds = opaqueGroundBoundsForImage(image);
+      if (!bounds) return false;
+      const bottom = hazard.bottomY || SIDE_GROUND_Y;
+      const height = Math.round(width * 0.24);
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 12, 21, .46)";
+      ctx.beginPath();
+      ctx.ellipse(hazard.x, bottom - height * 0.37, width / 2, height * 0.38, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawOpaqueBitmap(image, hazard.x - width / 2, bottom - height, width, height, bounds);
+      ctx.restore();
+      return true;
+    }
     return drawGroundedWorldSprite(
       image,
       hazard.x - width / 2,
@@ -10148,6 +10154,165 @@
     hurt: [-0.25, -0.37, -0.49, -0.51, -0.42, -0.34],
   };
 
+  // Paumes des géants au repos, en marche, en attaque puis à l'impact.
+  // Une paire x,y par image, ou une seule si le gant reste au même endroit.
+  // La pointe accompagne le mouvement du personnage, indépendamment du
+  // second bras (parade, balancier de marche ou bras dissimulé).
+  const GIANT_HANDS = {
+    "new-modern-metro-colossus": {
+      side: [[47,101], [79,79,71,91,60,92,71,92,67,91,71,91], [29,107,31,104,26,42,30,111,27,111,34,98], [46,71,53,76,45,75,27,76,39,80,40,78]],
+      left: [[47,103], [84,84,74,95,60,93,76,95,72,93,75,95], [28,110,29,106,19,43,29,115,22,113,36,99], [46,79,51,82,41,81,20,74,38,86,39,78]],
+      front: [[66,106,66,103,66,101,66,106,66,107,66,106], [72,99,66,111,70,105,68,101,72,105,68,104], [61,116,66,102,49,49,57,116,66,117,65,101], [69,91,74,95,64,104,73,98,69,105,62,107]],
+      "front-left": [[52,110,53,106,56,104,52,110,52,111,52,110], [75,97,60,106,62,100,63,98,62,106,58,106], [43,117,40,109,32,55,36,119,34,120,42,114], [44,89,45,89,44,106,39,97,45,109,45,111]],
+      "back-left": [[27,107,26,103,26,99,27,107,27,109,27,107], [20,106,23,105,26,104,21,104,25,109,25,104], [21,115,23,102,28,58,22,118,20,116,22,108], [22,78,26,75,22,96,22,84,22,107,26,109]],
+      back: [[68,100,68,97,71,100,69,99,68,100,68,100], [25,99,24,100,26,100,24,102,27,94,25,99], [74,114,72,94,49,51,73,116,72,113,72,98], [68,99,74,84,68,99,73,91,71,100,71,100]],
+    },
+    "giant-01-kurogane-warder": {
+      side: [[60,75], [61,74,60,74,62,74,56,74,55,74,55,74], [81,45,13,61,16,40,16,105,20,24,69,90], [49,81,19,58,43,66,73,53,55,67,62,70]],
+      left: [[71,76], [70,76,69,76,72,76,56,76,55,76,55,76], [83,78,10,90,13,74,13,118,13,58,70,108], [49,100,21,82,42,98,81,72,53,73,67,95]],
+      front: [[70,100,70,98,70,96,70,100,70,101,70,100], [72,98,73,95,70,91,72,100,72,96,69,89], [68,98,63,82,69,91,63,118,70,99,68,96], [68,95,68,96,59,114,66,106,69,99,69,99]],
+      "front-left": [[63,101,63,97,64,96,63,101,63,101,63,101], [59,99,60,97,60,92,58,101,56,99,60,93], [62,97,57,89,26,81,49,120,32,72,64,102], [60,95,43,90,53,109,64,99,61,103,63,103]],
+      "back-left": [[29,100], [24,96,26,90,30,85,22,97,26,96,27,89], [23,95,24,78,31,66,20,117,24,93,24,94], [28,98,27,92,26,110,28,103,26,98,27,98]],
+      back: [[70,99], [69,99,69,96,68,94,69,100,71,98,68,93], [72,100,75,79,67,68,75,112,74,77,70,101], [70,96,68,106,68,115,70,111,69,102,68,101]],
+    },
+    "giant-03-take-mori": {
+      side: [[53,73,53,73,53,72,53,72,53,72,53,72], [52,73], [69,61,75,52,13,39,23,101,47,105,34,108], [56,81,56,81,56,81,76,46,71,64,49,94]],
+      left: [[59,74], [55,80], [69,84,80,83,11,73,23,111,43,115,32,119], [55,96,55,96,55,96,76,69,78,79,47,104]],
+      front: [[63,98,63,96,65,94,67,100,63,100,63,98], [57,94,65,92,64,93,67,93,64,84,66,82], [76,99,72,77,66,94,66,101,69,107,60,119], [50,94,52,97,49,106,76,93,70,100,61,116]],
+      "front-left": [[55,98,54,94,53,93,55,98,55,100,55,98], [53,96,55,94,55,92,55,94,55,96,55,94], [72,92,76,80,62,95,66,99,56,111,50,115], [61,94,55,99,52,102,69,87,65,95,41,115]],
+      "back-left": [[35,99,34,97,31,84,31,84,31,93,32,98], [26,94,27,89,32,94,30,92,27,95,30,90], [19,94,20,76,20,80,26,116,29,64,29,116], [32,99,32,99,32,99,24,90,30,106,30,112]],
+      back: [[64,99,65,101,65,98,65,98,65,100,64,99], [67,98,66,98,64,94,62,98,67,98,64,96], [74,102,78,83,66,88,70,113,65,72,67,114], [67,98,67,98,67,98,73,91,64,114,65,115]],
+    },
+    "giant-04-enjin-bozu": {
+      side: [[56,79], [62,66,69,68,67,68,67,68,67,68,67,68], [59,63,19,55,23,29,29,108,29,108,29,108], [53,64,62,66,62,66,21,36,23,30,40,105]],
+      left: [[62,82], [74,72,79,78,79,78,79,78,79,78,79,78], [67,86,12,84,16,54,27,119,25,119,25,119], [59,73,62,78,62,78,17,63,17,54,41,113]],
+      front: [[69,98], [69,94,64,83,69,96,69,94,69,95,69,96], [69,90,31,81,69,91,60,117,60,117,60,117], [69,90,73,94,73,94,76,78,69,103,61,116]],
+      "front-left": [[59,99], [65,95,65,97,60,95,65,95,65,95,65,95], [69,93,23,83,63,95,40,119,36,115,36,118], [62,86,65,88,65,88,20,76,27,83,43,117]],
+      "back-left": [[31,99,31,99,30,93,30,79,31,79,31,99], [26,98,25,91,25,92,25,99,27,90,28,99], [23,82,23,82,25,71,20,117,23,117,24,116], [30,94,23,94,23,94,20,77,31,74,30,114]],
+      back: [[67,98,67,94,67,94,66,80,66,80,67,98], [66,92,64,91,66,92,66,93,66,92,66,92], [69,91,66,92,66,90,60,117,60,117,60,117], [69,90,73,94,73,92,71,74,67,103,64,116]],
+    },
+    "giant-05-numa-no-oyakata": {
+      side: [[53,81], [46,82,60,74,45,79,54,78,54,82,52,81], [19,46,24,55,26,74,47,83,41,23,42,110], [74,69,55,63,68,34,41,76,44,79,27,64]],
+      left: [[56,83], [45,89,67,79,44,84,59,80,60,88,56,85], [18,79,24,86,20,95,46,100,37,42,39,117], [81,87,56,86,76,51,37,91,36,96,23,89]],
+      front: [[68,99], [70,94,71,97,69,94,67,95,65,95,70,95], [67,81,73,97,62,95,71,100,69,69,63,116], [71,93,72,89,73,83,59,96,57,99,51,102]],
+      "front-left": [[58,102,58,99,58,98,58,102,58,102,58,102], [54,102,69,93,49,103,50,94,44,95,53,102], [49,88,54,95,46,98,57,102,54,71,48,115], [67,92,55,97,65,83,49,100,47,102,39,104]],
+      "back-left": [[30,102], [28,96,35,96,28,98,32,94,31,101,29,100], [23,83,26,86,25,96,35,107,24,74,30,116], [32,96,28,90,25,79,29,101,32,104,33,106]],
+      back: [[68,101,68,101,68,101,68,100,68,101,68,101], [68,98,71,98,66,99,68,98,68,95,68,98], [69,79,66,81,69,96,73,106,65,70,71,116], [73,98,74,91,73,84,68,99,65,102,68,104]],
+    },
+    "giant-06-kinoko-haha": {
+      side: [[45,80], [50,79,42,80,42,78,42,79,45,80,44,80], [60,84,53,82,61,79,64,78,20,110,24,111], [79,64,76,64,77,68,33,72,36,65,51,80]],
+      left: [[44,82], [49,96,39,90,39,95,46,95,46,94,46,96], [61,99,53,99,63,96,66,93,17,118,22,118], [83,83,76,85,79,87,35,75,35,70,40,89]],
+      front: [[59,99,59,95,59,92,59,99,59,99,59,99], [59,99,59,94,59,93,59,99,59,98,59,93], [58,101,67,94,66,91,72,77,61,111,58,101], [60,93,77,84,76,75,76,95,60,102,57,101]],
+      "front-left": [[50,105,47,98,47,98,50,105,50,105,50,105], [49,102,50,101,50,98,47,102,47,102,48,102], [50,106,55,95,62,92,66,94,25,114,37,107], [55,101,75,86,75,80,50,101,47,103,46,106]],
+      "back-left": [[30,100,32,100,25,98,25,101,24,101,25,102], [26,96,27,94,25,94,24,96,24,96,27,94], [21,90,18,82,18,78,17,70,24,94,25,93], [31,93,20,82,18,70,25,94,21,100,22,98]],
+      back: [[70,102], [70,99,70,99,71,99,70,99,70,99,70,99], [72,102,77,81,74,70,79,69,73,88,69,104], [69,106,78,75,78,71,73,94,70,105,70,103]],
+    },
+    "giant-09-ganseki-otoko": {
+      side: [[65,87,65,84,65,84,65,80,65,85,65,86], [60,75,55,77,69,75,69,79,46,75,62,78], [17,30,13,53,25,75,66,22,58,24,57,79], [34,52,34,52,34,52,68,75,61,64,50,74]],
+      left: [[78,89,78,88,78,88,78,81,78,89,78,89], [66,85,61,88,79,81,79,86,46,86,71,88], [16,57,13,84,23,93,71,63,57,62,55,101], [28,60,28,60,28,60,78,93,69,82,51,88]],
+      front: [[70,104,70,101,70,98,70,98,70,104,70,103], [69,94,66,98,66,97,66,98,68,98,70,96], [71,103,73,102,70,102,65,67,65,95,65,95], [39,80,39,80,39,80,73,101,63,91,56,96]],
+      "front-left": [[64,104,67,99,62,100,64,94,64,104,64,104], [65,97,50,98,64,95,49,100,49,98,61,99], [65,101,76,95,58,98,61,69,50,79,50,96], [33,84,33,84,33,84,67,102,57,96,48,99]],
+      "back-left": [[26,105,26,99,26,93,26,88,26,104,26,105], [26,98,28,99,26,98,26,98,27,99,26,98], [33,107,18,78,28,106,26,70,26,73,42,96], [35,81,35,81,35,81,31,95,35,91,39,101]],
+      back: [[71,103,71,101,71,95,71,92,71,103,71,104], [68,93,67,92,67,92,68,93,68,93,68,93], [69,72,74,77,69,96,71,71,69,103,69,105], [62,83,62,84,64,84,71,100,66,91,64,100]],
+    },
+    "giant-10-yomi-no-kanrei": {
+      side: [[57,73,57,73,49,62,57,73,50,63,57,73], [64,65,64,65,66,65,64,65,64,65,66,65], [16,43,17,43,19,33,18,40,38,98,38,109], [39,53,39,53,73,44,56,65,49,67,63,74]],
+      left: [[66,74,67,74,51,64,62,73,51,64,65,74], [47,70,46,71,57,76,50,71,45,70,50,72], [10,72,12,72,10,58,14,68,36,111,38,117], [34,48,34,48,78,72,55,66,48,70,75,79]],
+      front: [[71,86,72,84,72,80,72,76,71,84,71,86], [76,86,64,83,63,77,61,85,61,87,74,88], [73,90,72,90,73,90,74,89,77,88,61,115], [37,73,37,73,77,65,77,86,76,90,67,98]],
+      "front-left": [[59,90,57,90,48,86,58,89,48,86,58,90], [46,91,42,91,49,94,45,92,48,92,42,92], [30,73,16,72,13,65,17,74,39,107,46,114], [37,70,37,70,75,70,58,85,56,87,54,92]],
+      "back-left": [[24,86,24,83,24,87,26,85,24,88,24,87], [22,88,22,86,24,86,22,85,20,86,22,89], [18,68,18,73,16,67,18,72,37,107,32,116], [33,77,33,77,20,71,28,82,26,84,23,92]],
+      back: [[73,94,74,92,75,94,73,94,73,92,73,94], [69,90,68,90,69,90,68,89,69,90,71,90], [75,96,77,86,77,70,77,70,73,102,68,115], [65,79,65,79,77,68,75,90,74,93,70,101]],
+    },
+  };
+
+  function giantHandRig(rig, hands, view, animation, index) {
+    const right = view.endsWith("right");
+    const poses = hands[right ? view.replace("right", "left") : view];
+    const hand = poses?.[["idle", "move", "attack", "hurt"].indexOf(animation)];
+    if (!hand) return rig;
+    const i = hand.length === 2 ? 0 : index * 2;
+    const x = right ? 96 - hand[i] : hand[i];
+    return {
+      ...rig,
+      primaryHand: [x / 96, hand[i + 1] / 128],
+      facing: view.endsWith("left") || view === "side" ? -1 : 1,
+      layer: view.startsWith("back") ? "behind-body" : "front-body",
+      reach: view === "front" || view === "back" ? 0.66 : view.includes("-") ? 0.84 : 1,
+    };
+  }
+
+  // Coordonnées dans la cellule entière, sur une grille 96 × 128 comme
+  // les planches FPS. Le recadrage des géants intervient après la pose.
+  // Nuno porte deux bracelets indépendants. Une seule paire de coordonnées
+  // indique que l'autre bras est caché derrière le corps ou le bras proche.
+  const NUNO_WRISTS = {
+    side: {
+      idle: [[59,79,34,78], [59,78,34,78], [59,82,35,79], [57,86,34,78], [59,78,34,78], [57,84,36,78]],
+      move: [[63,83,29,81], [33,82], [32,83], [31,82], [34,84], [30,85]],
+      attack: [[80,75,25,76], [78,77,26,78], [25,77], [37,85,32,28], [54,81,27,31], [40,102,29,92]],
+      hurt: [[37,51], [40,56], [40,57], [53,56,35,57], [67,81,31,61], [76,98,40,52]],
+    },
+    left: {
+      idle: [[70,80,22,82], [70,80,22,82], [70,83,22,82], [68,87,22,82], [70,80,22,82], [67,86,23,83]],
+      move: [[71,90,20,94], [26,93], [26,94], [24,94], [25,93], [19,102]],
+      attack: [[82,94,20,98], [83,95,20,97], [24,95], [33,96,18,40], [55,91,16,45], [45,108,27,108]],
+      hurt: [[34,51], [38,56], [37,57], [50,57,29,59], [71,98,26,85], [77,112,37,88]],
+    },
+    front: {
+      idle: [[67,96,27,96], [68,94,27,94], [68,93,27,93], [67,96,27,96], [67,98,27,98], [67,96,27,96]],
+      move: [[71,94,26,94], [68,94,26,89], [70,92,27,87], [70,94,29,96], [65,94,28,95], [67,92,24,90]],
+      attack: [[76,94,19,94], [75,91,21,91], [67,95,30,95], [67,99,24,64], [68,90,24,65], [64,106,32,106]],
+      hurt: [[59,81,36,81], [60,85,37,85], [59,84,36,84], [71,85,23,85], [71,85,21,83], [69,91,24,85]],
+    },
+    "front-left": {
+      idle: [[67,96,29,96], [67,93,29,95], [67,94,29,95], [67,96,29,96], [67,98,29,98], [67,96,29,96]],
+      move: [[72,92,28,93], [37,94], [37,92], [35,94], [34,94], [36,91]],
+      attack: [[79,89,23,89], [78,90,23,91], [52,94,27,92], [56,96,34,69], [55,85,28,71], [48,103,23,106]],
+      hurt: [[48,85], [50,86], [51,87], [63,90,28,84], [77,91,31,85], [70,103,34,85]],
+    },
+    "back-left": {
+      idle: [[32,99]],
+      move: [[29,99], [32,100], [34,97], [27,99], [34,100], [29,96]],
+      attack: [[29,96], [42,103], [29,89], [34,100], [34,97], [25,106]],
+      hurt: [[39,85], [38,84], [39,86], [35,86], [58,90,32,87], [56,103]],
+    },
+    back: {
+      idle: [[70,99,26,99]],
+      move: [[28,99], [31,99], [30,97], [29,97], [31,95], [29,96]],
+      attack: [[76,98,18,98], [75,94,19,94], [67,83,29,83], [63,69,32,99], [61,67,30,87], [71,111,25,111]],
+      hurt: [[36,78], [36,80], [38,79], [68,87,27,87], [69,92,26,93], [69,99,27,97]],
+    },
+  };
+
+  function giantAccessoryRig(rig, id, view, animation, index) {
+    const right = view.endsWith("right");
+    const art = right ? view.replace("right", "left") : view;
+    const point = (x, y) => [(right ? 96 - x : x) / 96, y / 128];
+    if (id === "giant-08-nuno-kyojin") {
+      const poses = NUNO_WRISTS[art]?.[animation];
+      if (!poses) return rig;
+      const [x, y, u, v] = poses[index] || poses[0];
+      return {
+        ...rig, primaryHand: point(x, y), secondaryHand: point(u ?? x, v ?? y),
+        layer: "front-body", cuffs: true,
+      };
+    }
+    // Le bouclier de Shiro suit le sommet des élytres. La tête et les
+    // antennes bougent indépendamment et faussent le centre du recadrage.
+    const profile = art === "left" || art === "side";
+    const axial = art === "front" || art === "back";
+    const raised = animation === "hurt" && index < 3;
+    const strike = animation === "attack" && index === 2;
+    const x = axial ? 48 : profile ? (raised ? 61 : strike ? 59 : 54) : 51;
+    const y = art === "side" ? (raised ? 39 : strike ? 75 : 65)
+      : profile ? (raised ? 70 : strike ? 98 : 91) : raised ? 84 : 94;
+    const tilt = profile && raised ? 0.79 : axial ? 0 : 0.2;
+    return {
+      ...rig, primaryHand: point(x, y), layer: "front-body",
+      shell: { facing: right ? -1 : 1, tilt, axial, width: axial ? 0.57 : 0.56 },
+    };
+  }
+
   function enemyWeaponRig(enemy, animation, frame, fps = false) {
     // Les rigs calculés sur les planches latérales restent exacts pour les
     // profils FPS gauche/droite. En face/dos, les réutiliser décale l'arme
@@ -10166,6 +10331,13 @@
     const bank = directionalFpsRig || (fps && enemy?.modularEntry?.fpsWeaponRig)
       || enemy?.modularEntry?.weaponRig;
     const rig = weaponRigFrame(bank, animation, frame);
+    const hands = GIANT_HANDS[enemy.modularEntry?.id];
+    if (rig && hands && rig.layer !== "hidden") {
+      return giantHandRig(rig, hands, directionalFpsRig ? enemy.viewDirection : "side", animation, frame % 6);
+    }
+    if (rig && rig.layer !== "hidden" && ["giant-07-shiro-kabuto", "giant-08-nuno-kyojin"].includes(enemy.modularEntry?.id)) {
+      return giantAccessoryRig(rig, enemy.modularEntry.id, directionalFpsRig ? enemy.viewDirection : "side", animation, frame % 6);
+    }
     if (rig && directionalFpsRig) {
       const { id } = enemy.modularEntry;
       const view = enemy.viewDirection;
@@ -10276,11 +10448,17 @@
   // Prises dans les PNG complets. Pour les silhouettes asymétriques, l'axe
   // du manche diffère de l'axe principal de tous les pixels (chaîne, arc…).
   const ENEMY_WEAPON_GRIPS = {
-    "metro-car-door": { anchor: [0.905, 0.504], angle: 0 },
+    // Pour les armes de géants, taille rapportée à la hauteur du corps
+    // et partie visible sous la prise à l'inclinaison de garde.
+    "metro-car-door": { anchor: [0.905, 0.504], angle: 0, size: 0.58, below: 0.2, guard: -0.41 },
+    "poutre-massue-kurogane": { anchor: [0.145, 0.85], angle: -0.83, size: 0.69, below: 0.13, guard: -0.2 },
+    "belier-bambou-take-mori": { anchor: [0.625, 0.38], angle: -0.82, size: 0.63, below: 0.2, guard: -0.11 },
+    "marteau-carriere-ganseki": { anchor: [0.151, 0.825], angle: -1.06, size: 0.7, below: 0.19, guard: -0.32 },
+    "nodachi-geant-yomi": { angle: -0.738, size: 0.77, below: 0.14, guard: -0.2 },
     "chaines-menottes-nuno": { anchor: [0.81, 0.478], angle: 0 },
-    "ancre-riviere-numa": { anchor: [0.631, 0.411] },
-    "fleau-cloche-enjin": { angle: 0 },
-    "encensoir-spores-kinoko": { anchor: [0.68, 0.06], angle: 0, hanging: true, scale: 0.5 },
+    "ancre-riviere-numa": { anchor: [0.631, 0.411], angle: -0.9, size: 0.56, below: 0.35, guard: -0.49 },
+    "fleau-cloche-enjin": { anchor: [0.795, 0.755], angle: 0, size: 0.59, below: 0.24, guard: -0.12 },
+    "encensoir-spores-kinoko": { anchor: [0.68, 0.06], angle: 0, hanging: true, scale: 0.5, size: 0.3, below: 0.95, guard: 0 },
     "kikuchi-yari": { anchor: [0.227, 0.771] },
     "kama-yari": { anchor: [0.24, 0.756] },
     "su-yari": { anchor: [0.24, 0.753] },
@@ -10325,7 +10503,105 @@
     ctx.fillRect(-Math.ceil(size * 0.25), -Math.ceil(size * 0.2), size, Math.max(1, size - 1));
   }
 
-  function drawEnemyWeapon(enemy, animation, spriteDimensions, fps = false, frame = 0) {
+  function drawNunoCuffs(weapon, dimensions, primary, secondary, view, animation, frame) {
+    const h = dimensions.height;
+    const dx = (secondary[0] - primary[0]) * dimensions.width;
+    const dy = (secondary[1] - primary[1]) * h;
+    const profile = view === "side" || view === "left" || view === "right";
+    const rear = view.startsWith("back");
+    const size = h * (profile ? 0.19 : rear ? 0.16 : 0.21);
+    // Chaîne souple entre les deux fers, derrière le corps dans les vues
+    // de dos. La flèche de la courbe reste limitée par le sol.
+    if (!rear && (dx || dy)) {
+      const clearance = (1 - Math.max(primary[1], secondary[1])) * h;
+      const sag = Math.max(0, Math.min(h * 0.18, clearance - size * 0.2));
+      const links = Math.max(3, Math.round(Math.hypot(dx, dy, 2 * sag) / (size * 0.23)));
+      for (let i = 0; i < links; i++) {
+        const t = (i + 0.5) / links;
+        const x = t * dx, y = t * dy + 4 * t * (1 - t) * sag;
+        const angle = Math.atan2(dy + 4 * (1 - 2 * t) * sag, dx);
+        ctx.beginPath();
+        ctx.ellipse(x, y, size * 0.18, size * (i % 2 ? 0.07 : 0.025), angle, 0, Math.PI * 2);
+        ctx.strokeStyle = "#19151b";
+        ctx.lineWidth = size * 0.11;
+        ctx.stroke();
+        ctx.strokeStyle = i % 2 ? "#716b69" : "#b7ad9f";
+        ctx.lineWidth = size * 0.04;
+        ctx.stroke();
+      }
+    }
+    // Seulement la paroi avant des deux anneaux du PNG 309 × 201, pour
+    // laisser passer les avant-bras dans l'ouverture.
+    const reach = profile && animation === "move" && frame > 0;
+    const crossed = animation === "hurt" && frame < 4;
+    const facing = view.endsWith("right") ? -1 : 1;
+    function cuff(x, y, back) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(facing * (crossed ? 1.15 : reach ? 0.84 : back ? 0.2 : profile ? 0.21 : -0.13));
+      drawWeaponImage(weapon, {
+        crop: back ? [5, 50, 121, 51] : [175, 65, 128, 52],
+        anchorSpace: "crop", anchor: [0.5, 0.5],
+        maxDimension: size * (back && profile ? 0.65 : 1),
+      });
+      ctx.restore();
+    }
+    if (dx || dy) cuff(dx, dy, true);
+    cuff(0, 0, false);
+  }
+
+  // Le joug traverse le garrot. La moitié éloignée passe derrière le bœuf,
+  // la moitié proche s'appuie sur le cordage. Les lames restent verticales
+  // quand la traverse se raccourcit en perspective.
+  function drawAkaUshiYoke(weapon, neck, dimensions, view, animation, frame, behind) {
+    const pose = neck?.animations?.[animation]?.[frame % 6];
+    if (!pose?.scale) return;
+    const [x, y] = neck.directionalAnchors?.[view]?.[animation]?.[frame % 6] || pose.anchor;
+    const h = dimensions.height;
+    const unit = h * pose.scale / 416;
+    ctx.save();
+    if (view.endsWith("right")) ctx.scale(-1, 1);
+    ctx.translate((x - 0.5) * dimensions.width, (y - 1) * h);
+    ctx.scale(unit, unit);
+    if (view === "side" || view === "left" || view === "right") {
+      // De profil, on ne voit que la ferrure de bout, sa lame et l'anneau.
+      // L'autre extrémité est entièrement occultée par l'encolure.
+      ctx.rotate((y - 0.16) * 1.6);
+      ctx.drawImage(weapon, 238, 50, 93, 140, -16, -24, 40, 140);
+      ctx.drawImage(weapon, 321, 19, 95, 237, 17, -28, 79, 237);
+      ctx.drawImage(weapon, 326, 46, 9, 63, -21, -28, 15, 70);
+    } else if (view === "front" || view === "back") {
+      // La tête masque la mortaise centrale. De dos, le corps entier
+      // occulte la traverse, seules ses extrémités peuvent dépasser.
+      if (behind || view === "back") {
+        ctx.drawImage(weapon, 0, 0, 416, 256, -225, -80, 450, 256);
+      } else {
+        for (const sign of [-1, 1]) {
+          ctx.save();
+          ctx.scale(sign, 1);
+          ctx.drawImage(weapon, 292, 0, 124, 256, 91, -80, 134, 256);
+          ctx.restore();
+        }
+      }
+    } else {
+      // En trois quarts, le côté proche change entre l'avant et l'arrière.
+      // L'inclinaison porte sur le bois, les deux fers pendent sous l'axe.
+      if (view.startsWith("back") !== behind) ctx.scale(-1, 1);
+      ctx.translate(0, 18);
+      const rise = behind ? -0.10 : 0.32;
+      const span = behind ? 0.70 : 0.85;
+      ctx.save();
+      ctx.transform(span, rise, 0, 1, 0, 0);
+      ctx.drawImage(weapon, 208, 49, 126, 141, 0, -26, 126, 141);
+      ctx.restore();
+      ctx.drawImage(weapon, 321, 19, 95, 237, 113 * span, 115 * rise - 56, 95 * span, 237);
+      // Fermer la coupe de la traverse avec la ligature rouge du modèle.
+      if (!behind) ctx.drawImage(weapon, 326, 46, 9, 63, -7, -29, 15, 62);
+    }
+    ctx.restore();
+  }
+
+  function drawEnemyWeapon(enemy, animation, spriteDimensions, fps = false, frame = 0, behind = false) {
     const detachablePart = enemy.massiveProfile?.detachableParts
       ?.find((part) => part.separateSprite);
     const detachableId = detachablePart?.weaponId;
@@ -10353,6 +10629,11 @@
           width: Math.max(1, Number(spriteDimensions?.width) || 1),
           height: Math.max(1, Number(spriteDimensions?.height) || 1),
         };
+    if (enemy.weaponAsset?.id === AKA_USHI_YOKE) {
+      drawAkaUshiYoke(weapon, enemy.modularEntry?.attachmentRigs?.neckRig, dimensions,
+        fps ? enemy.viewDirection : "side", animation, frame, behind);
+      return;
+    }
     const spriteSize = dimensions.height;
     const context = fps ? "fps" : "side";
     const mount = WEAPON_MOUNTS[context][animation] || WEAPON_MOUNTS[context].idle;
@@ -10370,14 +10651,10 @@
       ? (ENEMY_FPS_DIRECTIONAL_WEAPON[enemy.viewDirection]
         || ENEMY_FPS_DIRECTIONAL_WEAPON.left)
       : { x: 0, y: 0, rotation: 0, scale: 1 };
-    const massiveMount = attachmentRig
-      ? null
-      : MASSIVE_EQUIPMENT_MOUNTS[enemy.weaponAsset?.id]?.[context];
     let rigPrimary = attachmentRig?.anchor || rig?.primaryHand;
     let rigSecondary = rig?.secondaryHand;
     if (rigPrimary && rigSecondary && spriteDimensions?.croppedSet) {
-      // Les mains sont repérées avant le recadrage des géants. Le collier
-      // d'Aka-Ushi, lui, est déjà positionné sur la silhouette visible.
+      // Les mains sont repérées avant le recadrage des géants.
       const set = spriteDimensions.croppedSet;
       const crop = opaqueAnimationFrameBounds(set, animation, frame);
       if (crop) {
@@ -10392,28 +10669,26 @@
         rigSecondary = project(rigSecondary);
       }
     }
-    const mountX = massiveMount?.x ?? (
-      rigPrimary
-        ? (rigPrimary[0] - 0.5) * dimensions.width / spriteSize
-        : (mount.x + directionProfile.x)
-    );
-    const mountY = massiveMount?.y ?? (
-      rigPrimary
-        ? (rigPrimary[1] - 1) * dimensions.height / spriteSize
-        : (mount.y + directionProfile.y)
-    );
-    const mountScale = massiveMount?.scale ?? (
-      rig
-        ? rig.scale * (fps ? 0.56 : 1)
-        : mount.scale * directionProfile.scale
-    );
-    const fixed = massiveMount || attachmentRig;
+    const mountX = rigPrimary
+      ? (rigPrimary[0] - 0.5) * dimensions.width / spriteSize
+      : mount.x + directionProfile.x;
+    const mountY = rigPrimary
+      ? rigPrimary[1] - 1
+      : mount.y + directionProfile.y;
+    const mountScale = rig
+      ? rig.scale * (fps ? 0.56 : 1)
+      : mount.scale * directionProfile.scale;
+    const fixed = attachmentRig;
     // Les profils ont moins de marge transparente que les diagonales.
     // Recaler la main dans la cellule corrigée, mais mesurer la lame à
     // distance de caméra égale, avant la correction du cadre latéral.
     let maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * mountScale
       * (fixed ? 1 : grip?.scale ?? presentation.scale);
-    const anchor = massiveMount?.anchor || enemyWeaponAnchor(weapon, enemy, kind);
+    const anchor = enemyWeaponAnchor(weapon, enemy, kind);
+    const giantGrip = !fixed && rig?.reach && grip?.size;
+    if (giantGrip) {
+      maxDimension = spriteSize * Math.min(grip.size, Math.max(0.01, -mountY) / grip.below);
+    }
     if (grip?.hanging || grip?.upright) {
       // L'encensoir pend au maillon supérieur. Comme la branche basse du
       // yumi, il doit rester au-dessus des pieds, même en garde basse.
@@ -10437,8 +10712,19 @@
       : 0;
     const upright = grip?.upright || grip?.hanging || kind === "fan";
     const sourceRotation = grip?.angle ?? (upright ? 0 : weaponVisualMetrics(weapon).sourceRotation);
+    if (!fixed && rig?.cuffs) {
+      drawNunoCuffs(weapon, dimensions, rigPrimary, rigSecondary, fps ? enemy.viewDirection : "side", animation, frame);
+      ctx.restore();
+      return;
+    }
     if (fixed) {
-      ctx.rotate(massiveMount?.rotation ?? attachmentRig.angle);
+      ctx.rotate(attachmentRig.angle);
+    } else if (rig?.shell) {
+      ctx.scale(rig.shell.facing, 1);
+      ctx.rotate(rig.shell.tilt);
+      ctx.scale(1, rig.shell.axial ? 0.34 : 0.66);
+      ctx.rotate(1.02 + (rig.shell.axial ? (enemy.viewDirection === "front" ? -1 : 1) * Math.PI / 2 : 0));
+      maxDimension = dimensions.width * rig.shell.width;
     } else if (rigPrimary && rigSecondary) {
       // Les mains s'inversent entre repos et attaque. La direction de la
       // lame vient de la vue, son inclinaison de la ligne des poignets.
@@ -10452,8 +10738,22 @@
         Math.max(Math.abs(dx), spriteSize * 0.14),
       );
       const sourceFacing = !grip?.upright && anchor[0] > 0.6 ? -1 : 1;
+      if (giantGrip && rig.layer === "front-body" && !upright) {
+        // Le gant de la planche recouvre le manche. Laisser visible sa
+        // partie centrale, sans déplacer le point de contact de l'arme.
+        ctx.beginPath();
+        ctx.rect(-spriteSize, -spriteSize, 2 * spriteSize, 2 * spriteSize);
+        ctx.ellipse(0, 0, spriteSize * 0.028, spriteSize * 0.033, 0, 0, Math.PI * 2);
+        ctx.clip("evenodd");
+      }
       ctx.scale(facing, 1);
-      ctx.rotate(clamp(pitch + presentation.rotation, upright ? -0.18 : -0.8, upright ? 0.18 : 0.28));
+      if (giantGrip) {
+        const swing = attacking && !upright && mountY < -0.36 ? [-0.08, -0.32, -0.44, 0.09, 0.1, 0][frame % 6] : 0;
+        ctx.rotate(grip.guard + swing);
+        ctx.scale(rig.reach, 1);
+      } else {
+        ctx.rotate(clamp(pitch + presentation.rotation, upright ? -0.18 : -0.8, upright ? 0.18 : 0.28));
+      }
       ctx.scale(sourceFacing, 1);
       ctx.rotate(defaultRotation - sourceRotation);
     } else {
@@ -10462,7 +10762,7 @@
         + (attacking ? attackPhase * mount.arc : 0));
     }
     drawWeaponImage(weapon, { anchor, maxDimension });
-    drawWeaponGripOverlay(spriteSize, fps, kind);
+    if (!rig?.shell && !giantGrip) drawWeaponGripOverlay(spriteSize, fps, kind);
     ctx.restore();
   }
 
@@ -11164,14 +11464,18 @@
         // involontaire de gonflement à chaque impact.
         ctx.scale(ENEMY_HURT_RENDER_SCALE, ENEMY_HURT_RENDER_SCALE);
       }
+      if (massive && frameBounds?.footSpan) {
+        // Éviter de centrer l'ombre sur les cornes ou les bras tendus.
+        const center = (frameBounds.footCenter - 0.5) * renderWidth;
+        const span = Math.max(0.28, frameBounds.footSpan) * renderWidth;
+        ctx.fillStyle = "rgba(16, 8, 24, .26)";
+        ctx.fillRect(Math.round(center - span * 0.54), -2, Math.round(span * 1.08), 5);
+        ctx.fillRect(Math.round(center - span * 0.48), -1, Math.round(span * 0.96), 3);
+      }
       if (e.flash > 0) ctx.filter = "brightness(2.2) saturate(.2)";
       const frameRig = enemyWeaponRig(e, animation, frame, false);
-      const massiveEquipmentLayer = MASSIVE_EQUIPMENT_MOUNTS[
-        e.weaponAsset?.id
-      ]?.side?.layer;
-      const equipmentBehindBody = massiveEquipmentLayer
-        ? massiveEquipmentLayer === "behind-body"
-        : weaponLayerForFrame(e.modularEntry, frameRig, "side") === "behind-body";
+      const equipmentBehindBody = e.weaponAsset?.id !== AKA_USHI_YOKE
+        && weaponLayerForFrame(e.modularEntry, frameRig, "side") === "behind-body";
       if (dying && animation !== "death") ctx.globalAlpha *= clamp((e.deathTimer || 0) / ENEMY_DEATH_DURATION, 0, 1);
       if (!dying && equipmentBehindBody) {
         drawEnemyWeapon(
@@ -11986,6 +12290,7 @@
     interior.edges = mission.map.map((row, y) =>
       Array.from(row, (_, x) => (!open(x - 1, y) ? 1 : 0) | (!open(x + 1, y) ? 2 : 0)
         | (!open(x, y - 1) ? 4 : 0) | (!open(x, y + 1) ? 8 : 0)));
+    interior.props = fpsWallProps(interior);
     interior.wallTiles = mission.map.map((row, mapY) =>
       Array.from(row, (_, mapX) => fpsWallTileIndex({ mapX, mapY }, scheme)));
     fpsInterior = interior;
@@ -11994,6 +12299,137 @@
 
   function fpsCellLit(x, y) {
     return (x + y) % 3 === 1;
+  }
+
+  // Largeurs projetées en unités de hauteur de mur. Même détourage et
+  // mêmes proportions que dans la zone extérieure correspondante.
+  const FPS_PROP_SETS = {
+    roots: [["infected-root-cluster", 0.53], ["moss-stone-lantern", 0.28], ["stacked-logs", 0.58], ["racines-contaminees", 0.54]],
+    shrine: [["lanterne-pierre", 0.28], ["bambous-coupes", 0.42], ["bassin-purification", 0.54], ["racines-contaminees", 0.47]],
+    granary: [["straw-bales", 0.58], ["bound-rice-sheaf", 0.32], ["tonneau-provisions", 0.39], ["tas-paille", 0.52]],
+    store: [["tonneau-provisions", 0.38], ["brasero-fer", 0.32], ["stacked-logs", 0.57], ["bambous-coupes", 0.39]],
+    keep: [["brasero-fer", 0.33], ["armure-vide", 0.46], ["ratelier-vide", 0.6], ["racines-donjon", 0.55]],
+    lab: [["emergency-generator", 0.52], ["rainwater-pump", 0.56], ["quarantine-barrier", 0.61]],
+    station: [["vending-machine", 0.42], ["emergency-generator", 0.52], ["quarantine-barrier", 0.6]],
+    relay: [["sealed-cargo-crate", 0.49], ["damaged-power-relay", 0.51], ["cyber-shrine-lantern", 0.28], ["coolant-pipe", 0.6]],
+  };
+  const FPS_FURNISHINGS = {
+    "contaminated-sanctuary": "roots", "kurokawa-donjon": "keep", "kurokawa-sick-house": "store",
+    "market-road-shrine": "shrine", "daimyo-archive": "keep", "forest-root-heart": "roots",
+    "bamboo-moon-sanctum": "shrine", "fields-granary-cellar": "granary", "city-firewatch-vault": "store",
+    "castle-yomi-threshold": "keep", "modern-lab-containment": "lab", "cyber-yomi-mainframe": "relay",
+    "rescue-watchfire": "store", "rescue-wind": "shrine", "rescue-mill": "granary",
+    "rescue-platform": "station", "rescue-relay": "relay",
+    pine: "roots", flower: "shrine", ember: "store", bolt: "keep", moon: "keep", snake: "store",
+    mask: "shrine", rice: "granary", flag: "shrine", fan: "keep", lotus: "keep", web: "roots",
+    lance: "keep", abyss: "roots", rail: "relay",
+  };
+
+  function fpsWallProps({ mission, edges, cells, shortcut }) {
+    const def = mission.definition;
+    const kit = FPS_PROP_SETS[FPS_FURNISHINGS[def.crest || mission.id]];
+    if (!kit) return [];
+    // Utiliser les emplacements de départ, même après un combat ou une
+    // collecte. L'ouverture de la traverse ne doit déplacer aucun objet.
+    const [sx, sy, angle] = def.start;
+    const gate = def.detour?.shortcut;
+    const reserved = [def.start, def.altar, def.boss, def.partner,
+      ...mission.lanterns.map(l => [l.x, l.y]),
+      ...(def.doorCells || []).map(([x, y]) => [x + 0.5, y + 0.5])].filter(Boolean);
+    if (def.detour) reserved.push([def.detour.x, def.detour.y]);
+    const base = { map: def.map || MAPS[mission.mapIndex] };
+    const candidates = [];
+    for (const cell of cells) {
+      const row = Math.floor(cell.y), col = Math.floor(cell.x);
+      if (gate && Math.abs(gate.x - col) <= 1 && Math.abs(gate.y - row) <= 1) continue;
+      let mask = edges[row][col];
+      // Garder les seuils entre deux pièces libres.
+      if (mask === 3 && !edges[row - 1][col] && !edges[row + 1][col]) continue;
+      if (mask === 12 && !edges[row][col - 1] && !edges[row][col + 1]) continue;
+      // Aux angles saillants des piliers, la maçonnerie n'occupe qu'une diagonale.
+      if (!mask) {
+        const up = edges[row - 1][col] & 3, down = edges[row + 1][col] & 3;
+        if (!up && !down) continue;
+        mask = up ? up | 4 : down | 8;
+      }
+      if (reserved.some(([u, v]) => Math.hypot(cell.x - u, cell.y - v) < 1.25)) continue;
+      const x = cell.x + ((mask & 1) ? -0.26 : (mask & 2) ? 0.26 : 0);
+      const y = cell.y + ((mask & 4) ? -0.26 : (mask & 8) ? 0.26 : 0);
+      if (def.enemies.some(([u, v]) => Math.hypot(x - u, y - v) < 0.95)) continue;
+      const dx = x - sx, dy = y - sy;
+      const forward = dx * Math.cos(angle) + dy * Math.sin(angle);
+      const side = dy * Math.cos(angle) - dx * Math.sin(angle);
+      // Privilégier les bords du champ de vision, hors de l'axe du sabre.
+      const entry = forward > 1 && forward < 8 && Math.abs(side) < forward * 0.51
+        && lineOfSight(base, sx, sy, x, y);
+      const corner = !edges[row][col] ? -0.85 : (x !== cell.x && y !== cell.y ? 0.38 : 0);
+      const bonus = entry ? 3 - forward / 6 + (Math.abs(side) > forward * 0.1 ? 1 : 0) : 0;
+      candidates.push({ x, y, score: cell.phase + bonus + corner });
+    }
+    const props = [];
+    const limit = Math.ceil((cells.length - (shortcut ? 1 : 0)) / 11);
+    for (const { x, y } of candidates.sort((a, b) => b.score - a.score)) {
+      if (props.length >= limit) break;
+      if (props.some(p => Math.hypot(p.x - x, p.y - y) < 2.45)) continue;
+      const [file, width] = kit[props.length % kit.length];
+      props.push({ x, y, file, width, image: worldPropImageByFile(file) });
+    }
+    return props;
+  }
+
+  // Trier les accessoires avec les adversaires et les objectifs. Un objet
+  // au premier plan s'estompe devant une cible, comme les paravents en 2D.
+  function drawFpsSceneObjects(interior, player, objects = [], mission = null) {
+    const cos = Math.cos(player.angle), sin = Math.sin(player.angle);
+    const focal = W / (2 * Math.tan(FOV / 2));
+    const visible = [];
+    for (const e of objects) {
+      const dx = e.x - player.x, dy = e.y - player.y;
+      const depth = dx * cos + dy * sin;
+      if (depth < 0.12) continue;
+      const side = dy * cos - dx * sin;
+      visible.push({ e, depth, center: W / 2 + side * focal / depth,
+        dist: Math.hypot(dx, dy), angle: Math.atan2(side, depth) });
+    }
+    for (const prop of interior?.props || []) {
+      const dx = prop.x - player.x, dy = prop.y - player.y;
+      const depth = dx * cos + dy * sin;
+      if (depth < 0.6 || depth > 9) continue;
+      const center = Math.round(W / 2 + (dy * cos - dx * sin) * focal / depth);
+      const w = Math.round(H * prop.width / depth);
+      if (center + w / 2 < 0 || center - w / 2 > W) continue;
+      visible.push({ prop, depth, center, w });
+    }
+    visible.sort((a, b) => b.depth - a.depth);
+    for (let i = 0; i < visible.length; i++) {
+      const { prop, depth, center, w, e, dist, angle } = visible[i];
+      if (!prop) {
+        if (e === mission.altar) drawFpsAltar(mission, dist, angle);
+        else if (e === mission.detour) drawFpsCache(dist, angle);
+        else if (mission.lanterns.includes(e)) drawFpsLantern(dist, angle);
+        else drawFpsEnemy(e, dist, angle);
+        continue;
+      }
+      const ground = H / 2 + Math.round(H / (2 * depth));
+      ctx.save();
+      if (clipBillboardToDepth(center - w / 2, w, depth) && bitmapReady(prop.image)) {
+        let opacity = 1;
+        for (let j = 0; j < i; j++) {
+          const target = visible[j];
+          if (!target.e || target.center < 0 || target.center >= W
+              || target.depth > game.fps.zBuffer[Math.floor(target.center / 2)]) continue;
+          const gap = Math.abs(center - target.center) - w / 2;
+          opacity = Math.min(opacity, 0.35 + 0.65 * clamp(gap * target.depth / (H * 0.2), 0, 1));
+        }
+        ctx.globalAlpha = opacity * Math.min(1, (depth - 0.6) * 2, (9 - depth) / 4);
+        ctx.fillStyle = "#05030985";
+        const shade = Math.ceil(w * 0.08);
+        ctx.fillRect(center - w / 2, ground - shade, w, shade * 1.4);
+        ctx.fillRect(center - w * 0.42, ground - shade / 2, w * 0.84, shade);
+        drawGroundedWorldSprite(prop.image, center - w / 2, ground, w);
+      }
+      ctx.restore();
+    }
   }
 
   // Chaque source correspond au caisson de plafond et à sa tache au sol.
@@ -12593,18 +13029,7 @@
     for (const item of mission.lanterns) {
       if (!game.takenPickupIds.has(item.id)) objects.push(item);
     }
-    const visible = objects.map(e => {
-      const dx = e.x - p.x, dy = e.y - p.y;
-      const dist = Math.hypot(dx, dy);
-      const angle = normalizeAngle(Math.atan2(dy, dx) - p.angle);
-      return { e, dist, angle, depth: dist * Math.cos(angle) };
-    }).filter(o => o.depth >= 0.12).sort((a, b) => b.depth - a.depth);
-    for (const { e, dist, angle } of visible) {
-      if (e === mission.altar) drawFpsAltar(mission, dist, angle);
-      else if (e === mission.detour) drawFpsCache(dist, angle);
-      else if (mission.lanterns.includes(e)) drawFpsLantern(dist, angle);
-      else drawFpsEnemy(e, dist, angle);
-    }
+    drawFpsSceneObjects(interior, p, objects, mission);
 
     drawFpsParticles(mission.particles);
     if (game.rangedViewTimer > 0) {
@@ -12721,14 +13146,18 @@
     // Les marges transparentes des profils changent la taille de la planche,
     // mais l'ombre et l'arme gardent la même échelle à profondeur égale.
     const actorHeight = profileScale === 1 ? renderHeight : Math.round(projectedHeight * reactionScale);
-    const shadowWidth = massiveBoss ? renderWidth * 0.62 : Math.round(actorHeight * aspect) * 0.42;
+    const shadowWidth = massiveBoss
+      ? renderWidth * Math.max(0.28, crop?.footSpan ?? 0.62)
+      : Math.round(actorHeight * aspect) * 0.42;
+    const shadowCenter = projection.screenX
+      + ((crop?.footCenter ?? 0.5) - 0.5) * renderWidth * (renderMirror ? -1 : 1);
     const shadowDepth = Math.max(2, Math.round(actorHeight * 0.05));
     // Trois bandes centrées sur les pieds dessinent un ovale sans flou.
     ctx.fillStyle = "rgba(0, 0, 0, .2)";
     for (let i = 0; i < 3; i++) {
       const w = Math.round(shadowWidth * (1 - i * 0.2));
       const h = Math.round(shadowDepth * (0.4 + i * 0.3));
-      ctx.fillRect(Math.round(projection.screenX - w / 2), Math.round(projection.groundY - h / 2), w, h);
+      ctx.fillRect(Math.round(shadowCenter - w / 2), Math.round(projection.groundY - h / 2), w, h);
     }
 
     if (enemy.flash > 0) ctx.filter = "brightness(2.25) saturate(.28)";
@@ -12739,7 +13168,7 @@
       const drawEnemyAnimation = massiveBoss
         ? drawCroppedAnimationSprite
         : drawAnimationSprite;
-      const drawProjectedWeapon = () => {
+      const drawProjectedWeapon = (behind) => {
         ctx.save();
         // Réutiliser le rectangle arrondi du corps, même sur une largeur
         // impaire où le centre de la cellule se trouve entre deux pixels.
@@ -12755,23 +13184,22 @@
             weaponHeight: actorHeight },
           true,
           frame,
+          behind,
         );
         ctx.restore();
       };
       const frameRig = enemyWeaponRig(enemy, animation, frame, true);
-      const massiveEquipmentLayer = MASSIVE_EQUIPMENT_MOUNTS[
-        enemy.weaponAsset?.id
-      ]?.fps?.layer;
-      const equipmentBehindBody = massiveEquipmentLayer
-        ? massiveEquipmentLayer === "behind-body"
+      const yoke = enemy.weaponAsset?.id === AKA_USHI_YOKE;
+      const equipmentBehindBody = yoke ? viewFacing.direction === "back"
         : weaponLayerForFrame(enemy.modularEntry, frameRig, "fps") === "behind-body";
+      const yokeFarEnd = yoke && !["left", "right"].includes(viewFacing.direction);
       const legacyRearView = !hasDedicatedDirectionalBank
         && ["back-left", "back", "back-right"].includes(viewFacing.direction);
       if (
         requested !== "death"
-        && (legacyRearView || equipmentBehindBody)
+        && (legacyRearView || equipmentBehindBody || yokeFarEnd)
       ) {
-        drawProjectedWeapon();
+        drawProjectedWeapon(true);
       }
       if (massiveBoss) {
         if (hasDedicatedDirectionalBank) {
@@ -12826,7 +13254,7 @@
         && !legacyRearView
         && !equipmentBehindBody
       ) {
-        drawProjectedWeapon();
+        drawProjectedWeapon(false);
       }
       drawDuelWindup(enemy, projection.screenX, renderTop, renderHeight);
       ctx.restore();

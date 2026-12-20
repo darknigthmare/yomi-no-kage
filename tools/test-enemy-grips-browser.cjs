@@ -111,7 +111,9 @@ async function audit() {
         enemy.detachablePartAttached = true;
         continue;
       }
-      const [u, v] = c.weaponRig.animations.idle[frame].primaryHand;
+      // Le poing du Colosse au repos est sous la manche du bras proche.
+      const [u, v] = c.weaponId === "metro-car-door"
+        ? [47 / 96, 101 / 128] : c.weaponRig.animations.idle[frame].primaryHand;
       const start = Math.round(frame * image.width / 6);
       const end = Math.round((frame + 1) * image.width / 6);
       const hand = matrix.transformPoint({

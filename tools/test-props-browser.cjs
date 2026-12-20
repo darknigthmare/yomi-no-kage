@@ -17,7 +17,8 @@ async function test() {
     await page.route(/\/game\.js(\?|$)/, async route => {
       const response = await route.fetch();
       const body = (await response.text()).replace("window.KageGame =", `
-        window.probe = { get game() { return game; }, ctx, currentWorldProps, requestBitmap, drawModularWorldProp, drawSideDepthScene };
+        window.probe = { get game() { return game; }, ctx, currentWorldProps, requestBitmap,
+          drawModularWorldProp, drawSideDepthScene, currentSidePortals, SIDE_DOOR_ART, drawPlatform };
         window.KageGame =`);
       await route.fulfill({ response, body });
     });
@@ -61,12 +62,14 @@ async function test() {
         }
       }
       let joins = 0, wallsChecked = 0;
-      let count = 0, near = 0, targets = 0;
+      let count = 0, near = 0, targets = 0, details = 0;
       for (const id of KageLevels.campaignRuntime.linearRoute) {
         const area = KageLevels.areas[id];
         KageGame.debug.setSideArea(id);
         const props = currentWorldProps();
         check(props.length === area.props.length, id + " décor manquant");
+        const doors = window.probe.currentSidePortals().filter(p => !p.hideWorldPortal && !p.rescue);
+        check(props.some(p => p.compositionRole === "roadside-detail"), id + " sans décor de proximité");
         const images = new Set(props.map(prop => prop.image));
         await Promise.all(Array.from(images, image => requestBitmap(image).decode()));
         const side = game.side;
@@ -99,6 +102,30 @@ async function test() {
           check(rect?.length === 8, label + " image absente");
           checkContours(surface, label);
           const [sx, sy, sw, sh, dx, dy, w, h] = rect;
+          if (prop.compositionRole === "roadside-detail") {
+            details++;
+            check(prop.baselineY === 300 && prop.depthBias < 0
+              && prop.colliderProfile.type === "visualOnly", label + " gêne le passage");
+            // Tester l'encombrement réel du sprite après détourage. Les façades
+            // sont en retrait et peuvent servir de fond aux petits accessoires.
+            const overlaps = (x, width) => dx < x + width && dx + w > x;
+            check(!props.some(q => q !== prop && q.depthBias > -35 && overlaps(q.x, q.width)), label + " superposé");
+            check(!doors.some(q => {
+              const width = window.probe.SIDE_DOOR_ART[q.visual]?.width || 104;
+              return overlaps(q.x - width / 2, width);
+            }), label + " devant une porte");
+            check(!Object.values(area.spawns).some(q => overlaps(q.x, side.player.w)), label + " sur Akio");
+            check(!area.checkpoints.some(q => overlaps(q.x - 30, 60)), label + " sur un foyer");
+            check(!area.enemies.some(q => q.y + (q.h || 24) > dy && overlaps(q.x, q.w || 20)), label + " sur un ennemi");
+            check(!area.pickups.some(q => q.y + 12 > dy && overlaps(q.x - 12, 24)), label + " sur un objet");
+            // Inclure les pieds des pilotis dessinés sous le tablier.
+            const fill = ctx.fillRect;
+            ctx.fillRect = (x, y, width, height) => {
+              check(y + height <= dy || !overlaps(x, width), label + " sous un appui en " + x);
+            };
+            for (const platform of area.platforms) window.probe.drawPlatform(platform);
+            ctx.fillRect = fill;
+          }
           check(dy + h === prop.bottomY && Math.abs(dx + w / 2 - x) <= 0.75, label + " ancrage");
           check(Math.abs(w - prop.width * prop.perspectiveScale) <= 0.5
             && Math.abs(h - w * sh / sw) <= 0.5, label + " déformation");
@@ -158,11 +185,12 @@ async function test() {
           check(solid, id + " façade ouverte en " + x);
         }
       }
-      return { count, sources: files.size, near, targets, joins, wallsChecked,
+      for (const file of Object.keys(KageLevels.roadsideSprites)) check(files.has(file), file + " inutilisé");
+      return { count, sources: files.size, near, targets, details, joins, wallsChecked,
         contours: contours.size, packs: [...packs].sort(), correctedPixels };
     });
     assert.deepEqual(errors, []);
-    assert.ok(result.count >= 552 && result.sources >= 104 && result.targets >= 25);
+    assert.ok(result.count >= 793 && result.sources >= 120 && result.targets >= 25 && result.details >= 241);
     // 187 panneaux sur neuf façades. Les deux autres shōji sont autonomes.
     assert.ok(result.near >= 19 && result.wallsChecked >= 9);
     assert.ok(result.joins + result.wallsChecked >= 187);

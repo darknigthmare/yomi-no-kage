@@ -6,9 +6,30 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### Objets du quotidien
+
+[Seize nouveaux accessoires](objets-du-quotidien.jpg) · [Huit comparatifs 2D](decors-2d.jpg) · [Sept comparatifs FPS](decors-fps.jpg)
+
+Les colonnes reprennent la même caméra et la même pose. À gauche, les ajouts sont masqués. On retrouve les séchoirs dans les rizières, les tonneaux de saké et les bancs de thé au marché, les consignes dans les stations et les bornes lumineuses à Neo-Edo. Le filet de vapeur part du bec de la théière. Huit sources lumineuses suivent les lanternes, les jardinières, les batteries et les bornes, avec des reflets par temps humide. Le mode de réduction des mouvements coupe ces animations.
+
+| Mesure sur les 28 zones 2D | Avant | Après |
+|---|---:|---:|
+| Placements | 552 | 793 |
+| Modèles distincts | 104 | 120 |
+| Objets hors fonds | 336 | 577 |
+| Longueur de route couverte hors fonds | 51,44 % | 65,71 % |
+| Intervalles libres de 128 px ou plus | 151 | 63 |
+| Intervalle libre maximal | 784 px | 396 px |
+
+`node tools/audit-completion.mjs` mesure l’union des largeurs sur les 84 690 px praticables. Il exclut les murs et les façades lointaines selon leur profondeur (`depthBias` ≤ −35). Les intervalles libres comprennent aussi les aires de combat, les réceptions de saut et les abords des portes. Sur les 241 nouveaux placements, 184 utilisent les nouveaux dessins et 57 réemploient les objets du lieu.
+
+En FPS, les huit ensembles de mobilier emploient 23 modèles. Les 320 placements des 17 intérieurs et les 205 des 21 arènes restent à distance des entrées, des objectifs et des raccourcis. Le jeu projette l’ombre au pied de l’objet et découpe le dessin colonne par colonne derrière les murs. Au premier plan, un meuble qui recouvre une cible s’atténue. Le mobilier reste décoratif et laisse passer les personnages et les tirs.
+
+### Appuis et passages
+
 | Point vérifié | Observation et correction | Contrôle |
 |---|---|---|
-| Échelle | Une largeur par défaut de 112 px s’appliquait aussi bien au tonneau qu’à une maison. Sur l’avenue du château, leur largeur passe respectivement à 36 et 175 px. Dans les quatre rizières, la hauteur des gerbes passe de 140 à 62 px. | 552 placements, 104 sprites, 28 zones |
+| Échelle | Une largeur par défaut de 112 px s’appliquait aussi bien au tonneau qu’à une maison. Sur l’avenue du château, leur largeur passe respectivement à 36 et 175 px. Dans les quatre rizières, la hauteur des gerbes passe de 140 à 62 px. | 793 placements, 120 sprites, 28 zones |
 | Raccord au sol | Le moteur arrondit la hauteur avant de soustraire celle-ci à la ligne du sol. Le validateur conserve les deux montants des portiques de transit. | Vérification du point d’ancrage, des proportions et de la présence de pixels opaques dans les trois dernières lignes du rendu interne |
 | Façades | Les fins de séquence rétrécissaient, parfois jusqu’à 40 px de haut pour un shōji de 146 px. Le recouvrement est réparti entre les modules. Dans la ruelle, les panneaux passent derrière les chaînes de pluie. | 187 panneaux, 178 raccords sur neuf façades. Les deux autres shōji sont des supports indépendants. |
 | Plateformes | 104 surfaces présentaient un vide d’au moins 5 px sous les pieds. Les rebords suivent les collisions, les pilotis s’arrêtent sur le premier support et les longues traverses conservent leurs extrémités. | 264/264 largeurs continues. Sauts hors combat à 33 et 16,67 ms, quatorze détours à fragments et cinq accès de sauvetage |
@@ -20,6 +41,20 @@ Les [sept nouveaux parcours](parcours-hauts.jpg) totalisent 32 sauts. Le contrô
 Dans la forêt, les rizières, Tokyo et Neo-Edo, le moteur atténue les franges violettes ou vertes près des pixels transparents. Sur 48 images de décor corrigées, le test relève 51 596 pixels au moins à demi opaques dont la dominante colorée a diminué de 16 niveaux ou plus. La transparence reste identique pour chaque pixel de ces images. Le test du contact au sol utilise la surface effectivement dessinée.
 
 ## Armes et perspective FPS
+
+### Le joug d’Aka-Ushi
+
+[Comparer le profil en jeu et les huit angles FPS](harnais-aka-ushi.jpg)
+
+Une traverse de face couvrait le museau en 2D et se retrouvait sur la croupe en vue arrière. Les cordes rouges peintes sur le cou donnent maintenant le repère de la ferrure. Les deux profils FPS suivent le dessin latéral. Les six autres directions disposent de 144 points mesurés sur le garrot. En trois quarts, le moteur dessine la moitié éloignée du joug, puis le corps, puis la ferrure proche. Les lames pendent sous la traverse inclinée. De dos, le corps cache le centre de la traverse.
+
+Le contrôle Chromium couvre les deux profils 2D et les huit directions FPS, au repos, en marche, en attaque et après un coup. Sur les 240 poses, il mesure 192 attaches sur les cordages et teste le dégagement de la tête ou du dos sur 48 vues axiales. Après rupture, les 240 poses perdent le joug et le piège est couché au sol. Le joug reste absent sur les 60 images de mort.
+
+### Autres équipements massifs
+
+[Comparer dix prises et orientations](equipements-geants.png)
+
+Le bélier de Take-Mori pointe dans le sens de l’attaque. La carapace de Shiro suit son dos et les deux fers de Nuno entourent les poignets, reliés par une chaîne. Les contrôles des neuf autres géants et du Colosse du métro portent sur 2 400 poses et 2 533 points de contact. Le test vérifie les prises sur les pixels opaques, le sens du bélier et la hauteur des lames par rapport aux pieds.
 
 [Comparer les six arènes des Serments de minuit et les silhouettes sous six angles](serments-de-minuit.jpg)
 
@@ -78,7 +113,7 @@ python3 tools/validate-2d-spatial.py
 node campaign-objective-runtime-smoke-test.js
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
-for test in props platforms doors parallax akio-actions akio-grips enemy-grips fps-depth bitmap-loading input controls; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips aka-ushi giant-equipment fps-depth bitmap-loading input controls; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

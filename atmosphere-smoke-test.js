@@ -147,4 +147,28 @@ for (const [climate, file] of [["embers", "brasero-fer"], ["data", "vending-term
   scene.advance(0.2, () => {});
   assert.notDeepEqual(at(300), marks);
 }
-console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, vent, 5 émissions locales, dépôts et ruissellements.");
+// Points relevés sur les PNG à leur taille de jeu, depuis le coin supérieur gauche.
+for (const [file, width, height, anchors] of [
+  ["tea-bench", 72, 35, [[51, 7]]],
+  ["votive-lanterns", 40, 57, [[8, 24], [33, 25]]],
+  ["neon-kiosk", 55, 87, [[27, 37]]],
+  ["holo-planter", 52, 47, [[10, 33], [42, 33]]],
+  ["battery-bank", 58, 60, [[11, 27], [23, 27], [36, 27]]],
+]) {
+  const prop = { file, width, x: 120, bottomY: 300 };
+  const scene = KageAtmosphere.create({ ...terrace, props: [prop], scenery: { weather: "rain" } }, 300, 640);
+  const at = base => sample(scene, "propEffect", file, 120 + width / 2, base, { width, height });
+  const marks = at(300);
+  assert.ok(marks.length && marks.every(m => m[5] < 0.45), file);
+  assert.deepEqual(at(284), marks.map(([x, y, ...rest]) => [x, y - 16, ...rest]));
+  const color = marks[0][4];
+  const pools = sample(scene, "front", 42).filter(m => m[4] === color);
+  assert.equal(pools.length, file === "tea-bench" ? 0 : anchors.length * 7);
+  for (const [u, v] of anchors) {
+    assert.ok(marks.some(([x, y, w]) => x + (w - 1) / 2 === 120 + u && y === 300 - height + v), file);
+    if (pools.length) assert.ok(pools.some(([x, y, w]) => x + (w - 1) / 2 === 120 + u - 42 && y === 300), file);
+  }
+  scene.advance(0.45, () => {});
+  assert.notDeepEqual(at(300), marks, file);
+}
+console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, vent, 5 émissions locales, théière, 8 lumières, reflets, dépôts et ruissellements.");
