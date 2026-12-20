@@ -147,34 +147,50 @@ async function testTouch(browser, url) {
       assert.equal(await page.isChecked("#largeTouch"), true);
     }
     await page.evaluate(() => KageGame.start());
-    await page.evaluate(() => KageGame.debug.setMode("fps"));
-    for (const [width, height] of [[320, 600], [375, 812], [568, 320], [812, 375]]) {
-      await page.setViewportSize({ width, height });
-      const result = await page.evaluate(() => {
-        const controls = [...document.querySelectorAll(".touch-button,.icon-button,#touch-look")];
-        const blocked = controls.filter((el) => {
-          const { x, y, width, height } = el.getBoundingClientRect();
-          return !el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-        });
-        const area = (name) => document.querySelector(name).getBoundingClientRect();
-        return {
-          count: controls.length,
-          blocked: blocked.map((el) => el.id || el.dataset.action || el.dataset.input),
-          mirrored: area(".movement").left > area(".actions").left,
-          heavy: area("#touch-heavy").width,
-        };
-      });
-      assert.ok(result.count >= 16);
-      assert.deepEqual(result.blocked, [], `Zone tactile inaccessible à ${width} × ${height}`);
-      assert.equal(result.mirrored, mirrored);
-      if (width > 500) assert.equal(result.heavy, mirrored ? 52 : 44);
-      await page.tap("#pause-button");
-      assert.equal(await page.evaluate(() => KageGame.getState().status), "paused");
-      await page.tap("#resume-button");
+    for (const mode of ["side", "fps"]) {
+      if (mode === "fps") await page.evaluate(() => KageGame.debug.setMode("fps"));
+      for (const [width, height] of [[320, 600], [375, 812], [390, 844], [568, 320], [640, 360], [812, 375]]) {
+        await page.setViewportSize({ width, height });
+        const label = `${mode} ${width} × ${height}, gaucher ${mirrored}`;
+        const result = await page.evaluate(inspectTouch);
+        assert.equal(result.count, mode === "fps" ? 16 : 15, label);
+        assert.deepEqual(result.blocked, [], `Zone tactile inaccessible · ${label}`);
+        assert.deepEqual(result.overlap, [], `Scène masquée · ${label}`);
+        assert.equal(result.mirrored, mirrored, label);
+        assert.ok(result.heavy >= 44, label);
+        if (width > height) assert.equal(result.heavy, mirrored ? 52 : 44, label);
+        await page.tap("#pause-button");
+        assert.equal(await page.evaluate(() => KageGame.getState().status), "paused");
+        await page.tap("#resume-button");
+      }
     }
   }
   assert.deepEqual(errors, []);
-  console.log("OK — commandes tactiles en FPS sur quatre formats simulés, configuration classique et inversée agrandie.");
+  console.log("OK — commandes tactiles et scène dégagée en 2D et FPS sur six formats, configuration classique et inversée agrandie.");
+}
+
+function inspectTouch() {
+  const controls = [...document.querySelectorAll(".touch-button,.icon-button")];
+  const area = (name) => document.querySelector(name).getBoundingClientRect();
+  const name = (el) => el.id || el.dataset.action || el.dataset.input || el.className;
+  const scene = area("#game-canvas");
+  const overlap = [...controls, ...document.querySelectorAll(".hud-top,.hud-weapon,.hud-bottom")].filter((el) => {
+    const box = el.getBoundingClientRect();
+    return box.bottom > scene.top && box.top < scene.bottom && box.left < scene.right && box.right > scene.left;
+  });
+  if (area("#touch-look").width) controls.push(document.querySelector("#touch-look"));
+  const blocked = controls.filter((el) => {
+    const { x, y, width, height, bottom, right } = el.getBoundingClientRect();
+    return x < 0 || y < 0 || right > innerWidth || bottom > innerHeight
+      || !el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  return {
+    count: controls.length,
+    blocked: blocked.map(name),
+    overlap: overlap.map(name),
+    mirrored: area(".movement").left > area(".actions").left,
+    heavy: area("#touch-heavy").width,
+  };
 }
 
 run().catch((error) => {

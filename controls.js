@@ -303,7 +303,7 @@
   let previous = [];
   let moving = false;
   let selected = null;
-  let repeatAt = 0;
+  let repeatIn = 0;
   let lastPoll = 0;
   let turn = 0;
   let suspended = false;
@@ -314,13 +314,14 @@
     turn = 0;
     previous = [];
     moving = false;
-    suspended = true;
+    repeatIn = 0;
+    suspended ||= selected !== null;
   }
 
   function disconnect(playing, pause) {
     const active = device === "pad" || held.size > 0;
-    selected = null;
     reset();
+    selected = null;
     if (device === "pad") useDevice("keyboard");
     if (active && playing) pause();
   }
@@ -350,7 +351,8 @@
     const old = previous;
     previous = pressed;
     if (suspended) {
-      if (!pressed.some(Boolean) && Math.max(Math.abs(x), Math.abs(y), Math.abs(rx)) <= 0.25) suspended = false;
+      if (!pressed.some(Boolean) && Math.abs(rx) <= 0.2
+          && Math.max(Math.abs(x), Math.abs(y), Math.abs(ry)) <= 0.25) suspended = false;
       return;
     }
     const guarding = held.has("u");
@@ -366,13 +368,15 @@
     const fresh = pressed.findIndex((down, i) => down && !old[i]);
     if (fresh >= 0 || Math.max(Math.abs(x), Math.abs(y), Math.abs(rx), Math.abs(ry)) > 0.25) useDevice("pad");
     if (!playing) {
-      const repeat = now >= repeatAt ? pressed.findIndex((down, i) => down && i >= 12 && i <= 15) : -1;
+      // Une image lente au chargement du menu ne vaut pas un appui prolongé.
+      repeatIn = Math.max(0, repeatIn - frameSeconds);
+      const repeat = !repeatIn ? pressed.findIndex((down, i) => down && i >= 12 && i <= 15) : -1;
       if (fresh < 0 && repeat < 0 && Math.abs(ry) <= 0.25) return;
       const menu = activeMenu();
       if (!menu) return;
       if (fresh >= 0 || repeat >= 0) {
         menuAction(menu, fresh >= 0 ? fresh : repeat);
-        repeatAt = now + (fresh >= 0 ? 400 : 115);
+        repeatIn = fresh >= 0 ? 0.4 : 0.115;
       }
       if (Math.abs(ry) > 0.25) scrollMenu(menu, ry * frameSeconds * 560);
       return;
@@ -405,10 +409,15 @@
     poll, reset,
     held: (id) => held.has(id),
     turn: () => turn,
-    translate(key) {
+    translate(key, code) {
       const value = key.toLowerCase();
       const id = actions.find(([name]) => bindings.keyboard[name] === value)?.[0];
       if (id) return id;
+      // Sur AZERTY, la rangée numérique produit & é " sans Maj. Une
+      // affectation explicite du caractère reste prioritaire.
+      if (/^Digit[0-9]$/.test(code)) {
+        return actions.find(([name]) => bindings.keyboard[name] === code.slice(5))?.[0] ?? null;
+      }
       return Object.hasOwn(defaults.keyboard, value) ? null : value;
     },
     prompt(text) {

@@ -987,10 +987,10 @@
           {
             id: "main-special-02",
             roster: "special",
-            x: 2430,
+            x: 2352,
             y: 276,
             facing: -1,
-            ai: { patrol: { minX: 2430, maxX: 2470 } },
+            ai: { patrol: { minX: 2335, maxX: 2368 } },
           },
         ],
         pickups: [

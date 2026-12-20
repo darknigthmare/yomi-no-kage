@@ -128,7 +128,8 @@ Un repli ou une défaite conserve le meilleur nombre de salles terminées d’af
 | Progression | 7/7 actes, 28/28 zones, 28/28 objectifs, 28/28 foyers, 7/7 sceaux | Trois parcours avec la logique du jeu, les transitions et la fin. La première traversée se déplace en 2D au clavier. Le test peut positionner le joueur et rapproche les ennemis à un point de vie. |
 | Missions FPS | 7 principales, 5 historiques et 5 sauvetages | Les sept plans de campagne contiennent 1 848 cases praticables sur 3 208. Accès aux 57 ennemis et aux sept autels au clavier avec IA figée et ennemis à 1 PV. Les 56 captures montrent 17 entrées, 17 rencontres, 17 autels et 5 lanternes. |
 | Rencontres | 152 placements 2D, 57 FPS obligatoires, 43 historiques, 31 en sauvetage | 209 éliminations sur les deux parcours principaux, 252 avec les missions historiques. Neuf boss liés à un objectif et 25 cibles d’interaction. |
-| Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | La sauvegarde conserve les éliminations et empêche les doubles récompenses. Tests de quota, de migration et de conservation des réglages. Le secours en mémoire reste temporaire. |
+| Combat 2D au clavier | 28/28 zones, 152 adversaires | Départ indépendant à l’ouest de chaque zone, équipement initial et IA active. Avec `--damage`, Akio doit survivre en attaquant et en parant. Le test ne mesure pas la difficulté d’une campagne continue. |
+| Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | Le chrono persiste à la pause et après défaite sans écraser les PV du foyer. Contrôle de la migration, de la récupération de la copie de secours, du quota et des doubles récompenses. Le secours en mémoire reste temporaire. |
 | Exploration 2D | 246/246 plateformes, 7/7 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 552 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
 | Décors | 28 ambiances, 218 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent six plans, les huit zones panoramiques en ont cinq. |
 | Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis et des effets aux réceptions et collectes. |
@@ -141,7 +142,7 @@ Un repli ou une défaite conserve le meilleur nombre de salles terminées d’af
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession et 10/10 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Contrôle du rendu des personnages et des 320 colonnes texturées de chaque arène dans Chromium. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **474/630 au total (75,24 %)** | Six orientations par personnage, hors profils. Les 79 personnages utilisés en FPS passent le contrôle strict. Il vérifie 632 banques, 3 160 planches et 18 960 poses, profils inclus. |
 | Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | 27 rendus stéréo sans écrêtage couvrent 8 effets météo, les pas et réceptions sur 8 matières et 3 signaux de duel. Le mixage complet demande encore une écoute humaine. |
-| Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Axes fixes. Manette simulée, déconnexion, veille, menus et huit configurations tactiles dans Chromium. |
+| Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](commandes-tactiles.jpg) sur six formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 24 configurations Chromium. |
 | Chargement | 35,96 Mo puis 6,65 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 878 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
 | Distribution | 5 068/5 068 URL locales accessibles | Le registre compressé, le catalogue et les six nouvelles planches de face au repos du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/bdae31d124140d8b48c7a7dd2cfb7dc8222b5b71) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
@@ -175,6 +176,8 @@ Les contrôles suivants utilisent Node.js, Python et Pillow depuis la racine du 
 set -e
 python3 tools/materialize-frame-cache.py
 for test in *smoke-test.js tools/*smoke-test.mjs; do node "$test"; done
+node tools/test-side-walkthrough.cjs --damage
+node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/audit-completion.mjs --json
 node tools/audit-completion.mjs --validate-playable-art
 node tools/validate-modular-pack.mjs
@@ -198,7 +201,7 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande renvoie actuellement un code d’échec. Les 22 tests JavaScript de la racine, le test d’audit des sources et les quatorze scénarios Chromium passent.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Cette commande signale encore 156 vues à dessiner. Le contrôle fonctionnel regroupe les 22 tests JavaScript de la racine, le test d’audit des sources, le parcours de combat au clavier et quinze scénarios Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 

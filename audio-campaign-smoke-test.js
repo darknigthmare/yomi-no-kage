@@ -58,6 +58,17 @@ for (const area of bosses) {
 assert.equal(bosses.length, 9);
 assert.equal(phrases.size, bosses.length, "une réponse musicale par gardien de campagne");
 
+notes.length = 0;
+noises.length = 0;
+audio._onVisibility({ type: "pagehide" });
+audio.context.currentTime += 60;
+audio._scheduleMusic();
+assert.equal(notes.length + noises.length, 0, "pas de programmation en arrière-plan");
+audio._onVisibility({ type: "pageshow" });
+audio.musicVolume = 0;
+audio._scheduleMusic();
+assert.ok(noises.length > 0 && [...notes, ...noises].every(e => e.destination === audio.ambienceGain));
+audio.musicVolume = 0.19;
 audio.setAmbienceVolume(-1);
 assert.equal(audio.ambienceGain.gain.value, 0);
 notes.length = 0;

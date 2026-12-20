@@ -250,7 +250,7 @@ async function measureSideAttack(weaponId, targetDistance) {
 
   global.KageSave.reset();
   assert.equal(global.KageSave.hasContinue(), false);
-  const savedCheckpoint = global.KageSave.setCheckpoint("test-foyer", {
+  const savedCheckpoint = global.KageSave.setCheckpoint("donjon-final-checkpoint", {
     chapter: 1,
     areaId: "castle-donjon",
     spawnId: "finalCheckpoint",
@@ -267,7 +267,7 @@ async function measureSideAttack(weaponId, targetDistance) {
       seals: savedCheckpoint.seals,
     },
     {
-      checkpoint: "test-foyer",
+      checkpoint: "donjon-final-checkpoint",
       areaId: "castle-donjon",
       spawnId: "finalCheckpoint",
       health: 67,
@@ -280,7 +280,7 @@ async function measureSideAttack(weaponId, targetDistance) {
   assert.equal(resumedState.sideAreaId, "castle-donjon");
   assert.equal(resumedState.health, 67);
   assert.equal(resumedState.seals, 1);
-  assert.equal(resumedState.checkpoint, "test-foyer");
+  assert.equal(resumedState.checkpoint, "donjon-final-checkpoint");
   global.KageSave.reset();
 
   const playableWeapons = global.KageArsenal.weapons.filter((weapon) => weapon.playable);

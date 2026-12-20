@@ -93,6 +93,7 @@ canvas.requestPointerLock = undefined;
 elements.set("game-canvas", canvas);
 
 const storage = new Map();
+let saveReads = 0;
 global.window = global;
 global.HTMLElement = StubElement;
 global.CustomEvent = class CustomEvent {
@@ -102,7 +103,10 @@ global.CustomEvent = class CustomEvent {
   }
 };
 global.localStorage = {
-  getItem(key) { return storage.has(String(key)) ? storage.get(String(key)) : null; },
+  getItem(key) {
+    if (key === global.KageSave?.key) saveReads++;
+    return storage.get(String(key)) ?? null;
+  },
   setItem(key, value) { storage.set(String(key), String(value)); },
   removeItem(key) { storage.delete(String(key)); },
   clear() { storage.clear(); },
@@ -193,6 +197,13 @@ function completeManualObjective(areaId, options = {}) {
 (async () => {
   global.KageSave.reset();
   await global.KageGame.start();
+
+  // Chaque garde teste les collisions avec la sortie du camp. Ces lectures
+  // et celles du HUD doivent se partager une seule copie des objectifs.
+  global.KageGame.debug.setSideArea("forest-abandoned-camp", "campaignWest");
+  saveReads = 0;
+  for (let frame = 0; frame < 60; frame++) global.KageGame.debug.step(0.033);
+  assert.ok(saveReads <= 1, `Le camp a relu la sauvegarde ${saveReads} fois en 60 pas`);
 
   const destroyArea = global.KageLevels.areas["shigure-bamboo-grove"];
   const destroyObjective = destroyArea.objectives[0];

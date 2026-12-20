@@ -473,6 +473,10 @@ function findAreaProp(propId) {
         });
       }
     });
+    // Un garde en hauteur ne doit pas barrer la rue à celui qui passe dessous.
+    runtime.KageGame.debug.setSideEnemy(0, {
+      x: 1215, y: 160, hp: 20, dead: false, dying: false, hurtTimer: 99,
+    });
     runtime.KageGame.debug.setSideEnemy(targetIndex, {
       x: 1260,
       y: 276,
@@ -788,6 +792,89 @@ function findAreaProp(propId) {
     assert.ok(guard.ai.homeX >= platform.x && guard.ai.homeX <= platform.x + platform.w);
     assert.ok(guard.ai.patrolMinX >= platform.x);
     assert.ok(guard.ai.patrolMaxX <= platform.x + platform.w);
+  });
+
+  await check("les gardes à vaincre restent devant la sortie verrouillée", async () => {
+    const { debug } = (await bootRuntime()).KageGame;
+    debug.setCampaignCompatibility(false);
+    for (const id of KageLevels.campaignRuntime.linearRoute) {
+      debug.setSideArea(id);
+      const { enemies } = debug.areaSnapshot();
+      const gate = KageLevels.areas[id].portals.find(p => p.requiresAreaClear && p.collision === "solidDoor");
+      if (!gate) continue;
+      for (const e of enemies) {
+        assert.ok(e.x + e.w <= gate.blockX, id + "/" + e.sourceId);
+      }
+    }
+  });
+
+  await check("le tir latéral respecte le premier impact et les portes fermées", async () => {
+    const game = (await bootRuntime()).KageGame;
+    const { debug } = game;
+    debug.setSideArea("kurokawa-main-street");
+    debug.clearSide();
+    const alive = { hp: 20, dead: false, dying: false, hurtTimer: 2, y: 276 };
+    debug.setPlayer2d({ x: 100, facing: 1 });
+    debug.setSideEnemy(0, { ...alive, x: 205 });
+    debug.setSideEnemy(1, { ...alive, x: 150 });
+    game.ranged();
+    debug.step(0.25);
+    const [far, near] = debug.areaSnapshot().enemies;
+    assert.ok(near.hp < 20 && far.hp === 20, "la cible proche a été sautée");
+    debug.setPlayerCombat({ attackCooldown: 0 });
+    debug.setPlayer2d({ x: 2360, facing: 1 });
+    debug.setSideEnemy(0, { ...alive, x: 2430 });
+    game.ranged();
+    for (let i = 0; i < 20; i++) debug.step(1 / 60);
+    assert.equal(debug.areaSnapshot().enemies[0].hp, 20, "tir à travers le verrou");
+  });
+
+  await check("les deux flancs d’un géant sont à portée du katana", async () => {
+    for (const facing of [-1, 1]) {
+      const game = (await bootRuntime()).KageGame;
+      const { debug } = game;
+      debug.setSideArea("forest-root-sanctuary");
+      const boss = debug.areaSnapshot().enemies.find(e => e.boss);
+      const x = facing > 0 ? boss.x - 20 : boss.x + boss.w + 5;
+      debug.setPlayer2d({ x, facing });
+      assert.ok(game.attack());
+      debug.step(0.22);
+      assert.ok(debug.areaSnapshot().enemies.find(e => e.boss).hp < boss.hp, String(facing));
+    }
+  });
+
+  await check("la garde brisée conserve son étourdissement et le choc interrompt la frappe", async () => {
+    const game = (await bootRuntime()).KageGame;
+    const { debug } = game;
+    assert.ok(game.attack());
+    debug.setPlayerCombat({ invulnerable: 0 });
+    assert.ok(debug.damagePlayer(8));
+    assert.equal(game.getState().attackTimer, 0);
+    debug.setPlayerCombat({ invulnerable: 0, guardHeld: true, stamina: 1, attackCooldown: 0 });
+    assert.ok(debug.damagePlayer(10));
+    debug.setPlayerCombat({ stamina: 100 });
+    debug.step(0.2);
+    debug.step(0.2);
+    assert.ok(!game.attack(), "la garde brisée doit durer plus de 0,4 s");
+    debug.step(0.25);
+    assert.ok(game.attack());
+  });
+
+  await check("le tir FPS ne passe pas au travers d’un angle de mur", async () => {
+    const game = (await bootRuntime()).KageGame;
+    const { debug } = game;
+    debug.setMode("fps");
+    debug.clearFps();
+    for (let i = 0; i < 4; i++) debug.step(0.25);
+    // La diagonale traverse la cellule murale (2, 2) sur 0,028 unité.
+    debug.setFpsPlayer({ x: 1.48, y: 2.54, angle: -Math.PI / 4 });
+    debug.setFpsEnemy(0, { dead: false, dying: false, hp: 20, x: 2.48, y: 1.54 });
+    game.ranged();
+    assert.equal(debug.setFpsEnemy(0).hp, 20);
+    debug.setPlayerCombat({ attackCooldown: 0 });
+    debug.setFpsPlayer({ y: 2.46 });
+    game.ranged();
+    assert.ok(debug.setFpsEnemy(0).hp < 20, "le tir dégagé doit atteindre la cible");
   });
 
   await check("un impact à distance réveille l'IA hors perception immédiate", async () => {

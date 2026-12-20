@@ -1823,6 +1823,7 @@
   const input = {
     keys: new Set(),
     physicalKeys: new Map(),
+    touches: new Map(),
     jumpQueued: false,
     lookPointerId: null,
     lookLastX: 0,
@@ -2479,9 +2480,9 @@
       : objectiveOrId?.id;
     if (!objectiveId) return null;
     try {
-      return window.KageSave?.getCampaignObjectiveState?.(objectiveId)
-        || window.KageSave?.load?.()?.campaign?.objectiveStates?.[objectiveId]
-        || null;
+      const save = window.KageSave;
+      if (save?.getCampaignObjectiveState) return save.getCampaignObjectiveState(objectiveId);
+      return save?.load?.()?.campaign?.objectiveStates?.[objectiveId] || null;
     } catch (_) {
       return null;
     }
@@ -2493,6 +2494,9 @@
       : objectiveOrId?.id;
     if (!objectiveId) return false;
     try {
+      if (window.KageSave?.isCampaignObjectiveComplete) {
+        return window.KageSave.isCampaignObjectiveComplete(objectiveId);
+      }
       const campaign = window.KageSave?.load?.()?.campaign;
       return Boolean(
         campaign?.completedObjectiveIds?.includes(objectiveId)
@@ -2514,7 +2518,8 @@
     const interactedTargetIds = Array.isArray(state.interactedTargetIds)
       ? [...new Set(state.interactedTargetIds.filter(Boolean))]
       : [];
-    const progress = campaignObjectiveCompleted(objective)
+    const completed = campaignObjectiveCompleted(objective);
+    const progress = completed
       ? target
       : clamp(
           Math.max(Number(state.progress) || 0, interactedTargetIds.length),
@@ -2522,7 +2527,7 @@
           target,
         );
     return {
-      completed: progress >= target && campaignObjectiveCompleted(objective),
+      completed,
       progress,
       target,
       interactedTargetIds,
@@ -2830,6 +2835,17 @@
     }
   }
 
+  // En quittant le jeu actif, garder le chrono sans déplacer le point de
+  // reprise ni remplacer les PV sauvegardés par ceux du combat en cours.
+  function persistRunTime(profile = null) {
+    if (game.duel || !game.elapsed) return;
+    const progress = profile?.progress || savedProgress();
+    if (!progress?.started || progress.elapsed >= game.elapsed) return;
+    const clock = { elapsed: game.elapsed, timeByAct: game.timeByAct };
+    if (profile) Object.assign(progress, clock); // Le refuge écrit déjà le profil.
+    else window.KageSave?.setProgress?.(clock);
+  }
+
   function restoreRunProgress() {
     const progress = savedProgress();
     if (!progress?.started || (progress.completed && !window.KageSave?.hasContinue?.())) return false;
@@ -2863,17 +2879,25 @@
       ...(progress.visitedAreas || []),
       game.side.areaId,
     ])];
-    const fallbackAreaId = sideAreaIdForChapter(game.chapter);
-    const areaId = sideAreaById(progress.areaId) ? progress.areaId : fallbackAreaId;
+    const areas = window.KageLevels?.areas || {};
+    let areaId = progress.areaId;
+    if (!Object.hasOwn(areas, areaId)) {
+      // Une ancienne chronique peut ne connaître que l'identifiant de zone.
+      const campaign = window.KageSave?.load?.()?.campaign;
+      const byZone = window.KageLevels?.campaignRuntime?.zoneToAreaId || {};
+      const lastVisit = campaign?.visitedZoneIds?.includes(campaign.currentZoneId)
+        ? byZone[campaign.currentZoneId] : null;
+      areaId = [byZone[areaId], lastVisit, sideAreaIdForChapter(game.chapter)]
+        .find(id => typeof id === "string" && Object.hasOwn(areas, id));
+    }
     const area = sideAreaById(areaId);
-    // L'entrée du prologue n'est pas l'un des foyers consommables.
-    game.activeCheckpointId = progress.checkpoint && progress.checkpoint !== "kai-forest-entry"
-      ? progress.checkpoint
-      : null;
-    if (game.activeCheckpointId) game.consumedCheckpointIds.add(game.activeCheckpointId);
-    const spawnId = area?.spawns?.[progress.spawnId]
+    const checkpoint = area?.checkpoints?.find(point => point.id === progress.checkpoint);
+    game.activeCheckpointId = checkpoint?.id || null;
+    if (checkpoint) game.consumedCheckpointIds.add(checkpoint.id);
+    const spawns = area?.spawns || {};
+    const spawnId = Object.hasOwn(spawns, progress.spawnId)
       ? progress.spawnId
-      : Object.keys(area?.spawns || {})[0];
+      : checkpoint?.spawnId || Object.keys(spawns)[0];
     const restored = setCurrentSideArea(areaId, spawnId, true);
     game.restoringProgress = false;
     return restored;
@@ -3363,7 +3387,7 @@
 
   function key(name) {
     const id = name.toLowerCase();
-    return input.keys.has(id) || Boolean(controls?.held(id));
+    return input.keys.has(id) || input.touches.has(id) || Boolean(controls?.held(id));
   }
 
   function clamp(value, min, max) {
@@ -3735,6 +3759,13 @@
     return currentSidePortals().filter(sidePortalBlocksMovement);
   }
 
+  function sideStrikeBlocked(fromX, toX) {
+    return sideBlockedPortals().some(portal => {
+      const { left, right } = sidePortalBarrier(portal);
+      return Math.min(fromX, toX) < right && Math.max(fromX, toX) > left;
+    });
+  }
+
   function resolveSideDoorCollision(previousX, candidateX, width) {
     let resolvedX = candidateX;
     for (const portal of sideBlockedPortals()) {
@@ -3879,7 +3910,7 @@
   function queueSideTravel(destination, label = "PASSAGE VERS UN AUTRE PLAN") {
     if (!destination?.areaId || !sideAreaById(destination.areaId)) return false;
     game.portalConfirmation = null;
-    input.keys.clear();
+    clearHeldControls();
     game.side.player.vx = 0;
     game.side.player.vy = 0;
     game.pendingTravel = {
@@ -4000,19 +4031,17 @@
   }
 
   function sideFootstepSurface(surface = null) {
-    const token = [
-      surface?.surfaceProfile,
-      surface?.surface,
-      surface?.owner,
-      surface?.ownerPropId,
-    ].filter(Boolean).join(" ").toLowerCase();
-    if (/eau|water|flaque|ruisseau/.test(token)) return "water";
+    // Le matériau d'appui prime sur le nom du décor (ex. tuile de « tour-chateau »).
+    const token = (surface?.surface || surface?.surfaceProfile
+      || [surface?.owner, surface?.ownerPropId].join(" ")).toLowerCase();
+    if (/\beau\b|water|flaque|ruisseau/.test(token)) return "water";
     if (/tatami|natte/.test(token)) return "tatami";
     if (/tech|néon|neon|cyber/.test(token)) return "tech";
     if (/asphalt|asphalte|concrete|béton|beton/.test(token)) return "asphalt";
     if (/metal|métal|acier|catwalk|échafaud|echafaud/.test(token)) return "metal";
-    if (/pierre|stone|tuile|castle|cour|marche/.test(token)) return "stone";
-    if (/bois|wood|cèdre|cedre|toit|charrette|grange|poutre|balcon|coursive/.test(token)) return "wood";
+    if (/earth|thatch|root/.test(token)) return "earth";
+    if (/bois|wood|cèdre|cedre|cedar|bamboo|toit|charrette|grange|poutre|balcon|coursive/.test(token)) return "wood";
+    if (/pierre|stone|tuile|rooftile|ceramicroof|castle|cour|marche/.test(token)) return "stone";
     if (["building", "castle"].includes(currentSideArea()?.zoneKind)) return "wood";
     return "earth";
   }
@@ -4337,6 +4366,7 @@
   function registerHubVisit() {
     try {
       const profile = window.KageSave.load();
+      persistRunTime(profile);
       profile.hub.visitCount += 1;
       profile.hub.lastVisitedAt = Date.now();
       const actOrder = Number(profile.campaign.currentActOrder) || 1;
@@ -4363,7 +4393,6 @@
     game.status = "campaign";
     document.body.dataset.state = "campaign";
     document.exitPointerLock?.();
-    input.keys.clear();
     registerHubVisit();
     showOnly(dom.campaign);
     dom.campaign.querySelector?.("button:not([disabled])")?.focus?.({ preventScroll: true });
@@ -4590,6 +4619,7 @@
 
   function togglePause() {
     if (game.status === "playing") {
+      persistRunTime();
       clearHeldControls();
       game.status = "paused";
       document.body.dataset.state = "paused";
@@ -4611,6 +4641,7 @@
     if (game.duel) return false;
     if (!dom.dojo || game.status === "dying" || game.status === "ended") return false;
     if (game.status === "loadout") return true;
+    if (game.status === "playing") persistRunTime();
     game.loadoutReturnStatus = ["playing", "paused", "campaign"].includes(game.status)
       ? game.status : "briefing";
     game.status = "loadout";
@@ -4830,11 +4861,11 @@
       signalAt("landing", p.x + p.w / 2, p.y + p.h, power);
     }
     if (p.grounded && horizontalTravel > 0.01) {
-      p.walkDistance = (p.walkDistance || 0) + horizontalTravel;
-      const stride = sprint ? 30 : 38;
-      const footstepIndex = Math.floor(p.walkDistance / stride);
-      if (p.footstepIndex !== footstepIndex) {
-        p.footstepIndex = footstepIndex;
+      const previousDistance = p.walkDistance || 0;
+      p.walkDistance = previousDistance + horizontalTravel;
+      // Deux appuis par cycle de six poses. La vitesse modifie déjà la distance.
+      const stride = 3 * SIDE_WALK_DISTANCE_PER_FRAME;
+      if (!previousDistance || Math.floor(previousDistance / stride) !== Math.floor(p.walkDistance / stride)) {
         if (!landing) {
           playAudio("playFootstep", p.footstepSurface);
           if (sprint || p.footstepSurface === "water") {
@@ -4845,7 +4876,6 @@
     } else if (p.grounded && Math.abs(p.vx) <= 8) {
       // Un nouveau départ commence toujours sur une pose de contact franche.
       p.walkDistance = 0;
-      p.footstepIndex = -1;
     }
     if (p.y > H + 30) damagePlayer(100);
 
@@ -5183,7 +5213,8 @@
     const feetGap = Math.abs((player.y + player.h) - (enemy.y + enemy.h));
     const inFront = Math.sign(dx) === enemy.facing
       || Math.abs(dx) <= Math.max(28, enemy.w * 0.7);
-    return feetGap < 55 && inFront && Math.abs(dx) <= ai.sight;
+    return feetGap < 55 && inFront && Math.abs(dx) <= ai.sight
+      && !sideStrikeBlocked(enemyCenter, playerCenter);
   }
 
   function sideEnemyCanHearPlayer(enemy, player, ai) {
@@ -5254,6 +5285,7 @@
     const candidateCenter = candidateX + enemy.w / 2;
     return game.side.enemies.every((other) => {
       if (other === enemy || !isEnemyVisible(other)) return true;
+      if (candidateBottom <= other.y || candidateTop >= other.y + other.h) return true;
       const otherCenter = other.x + other.w / 2;
       const spacing = (enemy.w + other.w) / 2 + 5;
       return Math.abs(candidateCenter - otherCenter) >= spacing;
@@ -5383,6 +5415,7 @@
             targetStillInFront
             && Math.abs(dx) <= profile.reach + 6
             && feetGap < 55
+            && !sideStrikeBlocked(enemyCenter, playerCenter)
           ) {
             const damaged = damagePlayer(profile.damage, {
               attacker: enemy,
@@ -5496,23 +5529,47 @@
   function updateSideProjectiles(dt) {
     const side = game.side;
     for (const projectile of side.projectiles) {
-      projectile.x += projectile.vx * dt;
+      const start = projectile.fromX ?? projectile.x;
+      const startY = projectile.y;
+      const step = Math.min(dt, projectile.life);
+      projectile.x += projectile.vx * step;
+      projectile.y = approach(startY, projectile.targetY, 90 * step);
+      projectile.fromX = projectile.x;
       projectile.life -= dt;
+      // Balayer tout le trajet, y compris le segment main-canon au départ.
+      // Une image lente ne doit ni sauter la cible ni favoriser l'ordre du tableau.
+      const travel = projectile.x - start;
+      const rise = projectile.y - startY;
+      let victim = null;
+      let firstHit = Infinity;
       for (const enemy of side.enemies) {
-        if (!isEnemyAlive(enemy) || projectile.dead) continue;
-        const horizontalHit = Math.abs(projectile.x - (enemy.x + enemy.w / 2))
-          < enemy.w / 2 + 13;
-        const verticalHit = projectile.y >= enemy.y - 10
-          && projectile.y <= enemy.y + enemy.h + 10;
-        if (horizontalHit && verticalHit) {
-          projectile.dead = true;
-          hitEnemy(enemy, projectile.damage || 3, {
-            mode: "side",
-            ranged: true,
-            postureDamage: 10,
-          });
-        }
+        if (!isEnemyAlive(enemy)) continue;
+        const left = enemy.x - 13;
+        const right = enemy.x + enemy.w + 13;
+        const top = enemy.y - 16;
+        const bottom = enemy.y + enemy.h + 10;
+        // Intersecter les intervalles pendant lesquels chaque axe est dans la cible.
+        if (!travel && (start < left || start > right)) continue;
+        if (!rise && (startY < top || startY > bottom)) continue;
+        const tx1 = travel ? (left - start) / travel : 0;
+        const tx2 = travel ? (right - start) / travel : 1;
+        const ty1 = rise ? (top - startY) / rise : 0;
+        const ty2 = rise ? (bottom - startY) / rise : 1;
+        const t = Math.max(0, Math.min(tx1, tx2), Math.min(ty1, ty2));
+        if (t >= firstHit || t > Math.min(1, Math.max(tx1, tx2), Math.max(ty1, ty2))) continue;
+        if (sideStrikeBlocked(start, enemy.x + enemy.w / 2)) continue;
+        victim = enemy;
+        firstHit = t;
       }
+      if (victim) {
+        hitEnemy(victim, projectile.damage, {
+          mode: "side",
+          ranged: true,
+          direction: Math.sign(projectile.vx),
+          postureDamage: projectile.postureDamage,
+        });
+      }
+      projectile.dead = Boolean(victim) || sideStrikeBlocked(start, projectile.x);
     }
     side.projectiles = side.projectiles.filter((p) => p.life > 0 && !p.dead);
   }
@@ -5635,13 +5692,15 @@
     announce(`${item.label.toUpperCase()} · +1 CENDRE DU YOMI`);
   }
 
+  function fpsForwardInput() {
+    return (key("w") || key("ArrowUp") ? 1 : 0) - (key("s") || key("ArrowDown") ? 1 : 0);
+  }
+
   function updateFps(dt) {
     const mission = currentMission();
     const p = mission.player;
     const controlsLocked = game.transition > 0.05 || game.playerStagger > 0;
-    const forward = controlsLocked
-      ? 0
-      : (key("w") || key("ArrowUp") ? 1 : 0) - (key("s") || key("ArrowDown") ? 1 : 0);
+    const forward = controlsLocked ? 0 : fpsForwardInput();
     const strafe = controlsLocked ? 0 : (key("d") ? 1 : 0) - (key("a") ? 1 : 0);
     const turnKeys = (key("ArrowRight") ? 1 : 0) - (key("ArrowLeft") ? 1 : 0);
     const turning = controlsLocked ? 0 : (turnKeys || controls?.turn() || 0);
@@ -5659,10 +5718,8 @@
       );
     }
 
-    const mx = Math.cos(p.angle) * forward * speed + Math.cos(p.angle + Math.PI / 2) * strafe * speed;
-    const my = Math.sin(p.angle) * forward * speed + Math.sin(p.angle + Math.PI / 2) * strafe * speed;
     const startX = p.x, startY = p.y;
-    moveFpsPlayer(mission, mx, my);
+    moveFpsPlayer(mission, forward, strafe, speed);
     // Compter le déplacement réel. Ni tourner ni pousser un mur ne crée de pas.
     const distance = Math.hypot(p.x - startX, p.y - startY);
     if (distance > 0.0001) {
@@ -5701,8 +5758,13 @@
     return Math.abs(turn) > 0;
   }
 
-  function moveFpsPlayer(mission, dx, dy) {
+  function moveFpsPlayer(mission, forward, strafe, distance) {
+    if (!forward && !strafe) return;
     const p = mission.player;
+    const step = distance / Math.hypot(forward, strafe);
+    const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+    const dx = (cos * forward - sin * strafe) * step;
+    const dy = (sin * forward + cos * strafe) * step;
     if (canOccupyFps(mission, p.x + dx, p.y, 0.19, null)) p.x += dx;
     if (canOccupyFps(mission, p.x, p.y + dy, 0.19, null)) p.y += dy;
   }
@@ -6357,13 +6419,10 @@
   }
 
   function lineOfSight(mission, x1, y1, x2, y2) {
-    const distance = Math.hypot(x2 - x1, y2 - y1);
-    const steps = Math.ceil(distance / 0.12);
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      if (!isWalkable(mission.map, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false;
-    }
-    return true;
+    // Même traversée des cellules que pour les murs affichés, sans le
+    // plafonnement de distance réservé à la projection.
+    const dx = x2 - x1, dy = y2 - y1;
+    return Math.hypot(dx, dy) <= castRay(mission, Math.atan2(dy, dx), { x: x1, y: y1 }).rawDistance;
   }
 
   function isPlayerGuarding() {
@@ -6410,16 +6469,9 @@
         - (key("a") || key("ArrowLeft") ? 1 : 0);
       p.vx = (inputDirection || p.facing || 1) * 285;
     } else {
-      const mission = currentMission();
-      const p = mission.player;
       const strafe = (key("d") ? 1 : 0) - (key("a") ? 1 : 0);
-      const forward = (key("w") ? 1 : 0) - (key("s") ? 1 : 0);
-      const localForward = forward || (strafe ? 0 : -1);
-      const dx = Math.cos(p.angle) * localForward * 0.76
-        + Math.cos(p.angle + Math.PI / 2) * strafe * 0.76;
-      const dy = Math.sin(p.angle) * localForward * 0.76
-        + Math.sin(p.angle + Math.PI / 2) * strafe * 0.76;
-      moveFpsPlayer(mission, dx, dy);
+      const forward = fpsForwardInput() || (strafe ? 0 : -1);
+      moveFpsPlayer(currentMission(), forward, strafe, 0.76);
     }
     playAudio("playCombatCue", "dodge");
     return true;
@@ -6444,6 +6496,7 @@
       return false;
     }
     game.stamina = Math.max(0, game.stamina - spec.staminaCost);
+    game.hurtTimer = 0;
     game.attackKind = attackKind;
     game.attackSpec = spec;
     game.comboStep = comboStep;
@@ -6513,13 +6566,19 @@
     });
     if (game.mode === "side") {
       const p = game.side.player;
+      const center = p.x + p.w / 2;
+      // Garder la portée mesurée sur les ennemis de 16 px. Sur une grande
+      // silhouette, le flanc exposé reçoit le coup avant le centre du corps.
+      const distance = enemy => Math.max(0,
+        Math.abs(enemy.x + enemy.w / 2 - center) - Math.max(0, enemy.w - 16) / 2);
       const targets = game.side.enemies
         .filter((e) =>
           isEnemyAlive(e)
-          && Math.abs((e.x + e.w / 2) - (p.x + p.w / 2)) < spec.sideReach
+          && distance(e) < spec.sideReach
           && Math.abs((e.y + e.h) - (p.y + p.h)) < 46)
-        .filter((e) => Math.sign(e.x - p.x) === p.facing || Math.abs(e.x - p.x) < 16)
-        .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
+        .filter((e) => Math.sign(e.x + e.w / 2 - center) === p.facing || distance(e) < 16)
+        .filter((e) => !sideStrikeBlocked(center, e.x + e.w / 2))
+        .sort((a, b) => distance(a) - distance(b));
       targets.slice(0, spec.targets).forEach((enemy) => {
         hitEnemy(enemy, weaponDamageAgainst(enemy, spec), {
           mode: "side",
@@ -6564,6 +6623,7 @@
     game.ammoByType[rangedAmmoType(rangedWeapon)] = game.ammo;
     persistAmmoMap();
     game.attackCooldown = rangedSpec.cooldown;
+    game.hurtTimer = 0;
     game.rangedViewTimer = 0.2;
     game.lastRangedWeaponId = rangedWeapon?.id || "ofuda-purification";
     playAudio("playWeapon", weaponFamilyKey(rangedWeapon || {}), "ranged", {
@@ -6572,12 +6632,22 @@
     if (!window.gameAudio?.playWeapon) playAudio("playShot");
     if (game.mode === "side") {
       const p = game.side.player;
+      const pose = playerShotPose(rangedWeapon, "side");
+      const [u, v] = playerFrameWeaponRig(pose.animation, pose.frame)?.primaryHand || [0.5, 0.75];
+      const barrel = weaponFamilyKey(rangedWeapon || {}) === "firearm"
+        ? (rangedWeapon.id === "bajozutsu" ? 18 : 51) : 0;
+      const origin = p.x + p.w / 2;
+      const muzzle = Math.max(10, (u - 0.5) * 96 + barrel);
+      const offset = sideStrikeBlocked(origin, origin + p.facing * muzzle) ? 0 : muzzle;
+      const speed = 300 + rangedStats.speed * 0.8;
       game.side.projectiles.push({
-        x: p.x + p.w / 2 + p.facing * 10,
-        y: p.y + 9,
-        vx: p.facing * (300 + rangedStats.speed * 0.8),
-        life: 1.8,
-        dead: false,
+        fromX: origin,
+        x: origin + p.facing * offset,
+        y: p.y + p.h + (v - 1) * 80,
+        targetY: p.y + 9,
+        vx: p.facing * speed,
+        life: 1.8 - (offset - 10) / speed,
+        postureDamage: rangedSpec.postureDamage,
         damage: rangedDamage,
         weaponId: rangedWeapon?.id || "ofuda-purification",
       });
@@ -6615,6 +6685,11 @@
       .sort((a, b) => a.angle - b.angle || a.dist - b.dist)[0]?.enemy || null;
   }
 
+  function fpsEnemyWorldHeight(enemy) {
+    // La plus haute silhouette de boss occupe 102 des 128 px du cadre.
+    return isMassiveEnemy(enemy) ? 0.99 : (enemy.boss ? 1.25 : 1.14);
+  }
+
   function fpsImpactPoint(enemy) {
     const mission = currentMission();
     const p = mission.player;
@@ -6622,9 +6697,7 @@
     const dy = enemy.y - p.y;
     const distance = Math.max(0.2, Math.hypot(dx, dy));
     const relativeAngle = normalizeAngle(Math.atan2(dy, dx) - p.angle);
-    const massiveBoss = isMassiveEnemy(enemy);
-    const worldHeight = massiveBoss ? 1.62 : (enemy.boss ? 1.28 : 0.92);
-    const projection = projectFpsEntity(distance, relativeAngle, worldHeight, 1);
+    const projection = projectFpsEntity(distance, relativeAngle, fpsEnemyWorldHeight(enemy), 1);
     return {
       x: clamp(projection.screenX, 8, W - 8),
       y: clamp(projection.top + projection.height * 0.42, 12, H - 18),
@@ -6904,7 +6977,9 @@
     });
     game.invulnerable = PLAYER_HURT_DURATION;
     game.hurtTimer = PLAYER_HURT_DURATION;
-    game.playerStagger = 0.24;
+    game.playerStagger = Math.max(game.playerStagger, 0.24);
+    game.attackTimer = 0;
+    game.rangedViewTimer = 0;
     game.shake = 8;
     playAudio("playPlayerHurt");
     if (source.mode === "side") {
@@ -6920,7 +6995,7 @@
       game.status = "dying";
       game.deathTimer = PLAYER_DEATH_DURATION;
       game.hurtTimer = 0;
-      input.keys.clear();
+      clearHeldControls();
       document.body.dataset.state = "dying";
       document.exitPointerLock?.();
     }
@@ -7157,8 +7232,7 @@
   function enterFps(index, automatic) {
     if (game.status !== "playing") return;
     ensureFpsPlayerAssets();
-    input.keys.clear();
-    input.lookPointerId = null;
+    clearHeldControls();
     game.side.player.vx = 0;
     game.side.player.vy = 0;
     game.fps.current = clamp(
@@ -7206,8 +7280,7 @@
   }
 
   function returnToSide(automatic) {
-    input.keys.clear();
-    input.lookPointerId = null;
+    clearHeldControls();
     game.mode = "side";
     game.invulnerable = Math.max(game.invulnerable, 1);
     game.side.player.vx = 0;
@@ -7233,6 +7306,7 @@
 
   function finishGame(victory) {
     if (game.duel) return finishDuel("lost");
+    if (!victory) persistRunTime();
     game.status = "ended";
     document.body.dataset.state = "ended";
     document.exitPointerLock?.();
@@ -7325,9 +7399,10 @@
   }
 
   function draw() {
-    // L'écran titre opaque couvre le canvas, y compris lors d'un retour
-    // depuis une mission FPS. Ne pas charger une zone avant le choix du joueur.
-    if (game.status === "title") return;
+    // Les menus plein écran masquent le monde. Garder la dernière image
+    // et éviter de charger une zone avant le choix du joueur.
+    if (game.status === "title" || game.status === "briefing"
+        || game.status === "campaign" || game.status === "loadout") return;
     ctx.save();
     const effectiveShake = game.settings?.screenShake !== false && !game.settings?.reducedMotion
       ? game.shake
@@ -7357,10 +7432,11 @@
 
     ctx.save();
     ctx.translate(-cam, 0);
-    drawVillage(side);
+    const props = currentWorldProps();
+    drawVillage(side, props);
     drawSideEntranceWorld();
-    drawActiveSideEncounterBarriers();
-    drawSideDepthScene(side);
+    drawActiveSideEncounterBarriers(props);
+    drawSideDepthScene(side, props);
     for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
     const rescue = currentSideArea()?.portals?.find(p => p.rescue);
     if (rescue && nearSideViewport(rescue.x - 105, 210)) {
@@ -8032,12 +8108,12 @@
     }
   }
 
-  function drawActiveSideEncounterBarriers() {
+  function drawActiveSideEncounterBarriers(props) {
     const encounter = currentSideMassiveEncounter();
     if (!encounter?.bounds || game.side.activeEncounterId !== encounter.id) return;
     const boss = currentSideMassiveBoss(encounter);
     if (!isEnemyAlive(boss)) return;
-    const authoredBarriers = currentWorldProps().some((prop) =>
+    const authoredBarriers = props.some((prop) =>
       prop.destructible
       && /barriere/i.test(String(prop.file || "")));
     if (authoredBarriers) return;
@@ -8991,14 +9067,18 @@
     return true;
   }
 
-  function worldPropImageByFile(file) {
-    if (bitmapAssets.alleyWalls[file]) return bitmapAssets.alleyWalls[file];
-    if (bitmapAssets.depthPortals[file]) return bitmapAssets.depthPortals[file];
-    for (const propSet of bitmapAssets.worldProps) {
-      const match = propSet.find((prop) => prop.file === file);
-      if (match?.image) return match.image;
+  // Conserver la première occurrence comme dans les listes du décor.
+  // Indexer les références d'images ne déclenche aucun téléchargement.
+  const worldPropImages = new Map();
+  for (const set of bitmapAssets.worldProps) {
+    for (const {file, image} of set) {
+      if (image && !worldPropImages.has(file)) worldPropImages.set(file, image);
     }
-    return null;
+  }
+
+  function worldPropImageByFile(file) {
+    return bitmapAssets.alleyWalls[file] || bitmapAssets.depthPortals[file]
+      || worldPropImages.get(file) || null;
   }
 
   function worldPropIsVisible(prop) {
@@ -9161,9 +9241,9 @@
     return true;
   }
 
-  function drawModularWorldProps(layer = "back") {
-    const props = currentWorldProps()
-      .filter((prop) => (prop.layer || "back") === layer)
+  function drawBackProps(worldProps) {
+    const props = worldProps
+      .filter((prop) => (prop.layer || "back") === "back")
       .sort((a, b) =>
         (a.baselineY ?? a.bottomY ?? SIDE_GROUND_Y)
           - (b.baselineY ?? b.bottomY ?? SIDE_GROUND_Y)
@@ -9189,9 +9269,9 @@
     );
   }
 
-  function drawSideDepthScene(side) {
+  function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
-    for (const prop of currentWorldProps()) {
+    for (const prop of props) {
       const layer = prop.layer || "back";
       if (!["world", "front"].includes(layer)) continue;
       sceneEntries.push({
@@ -9264,12 +9344,7 @@
     }
   }
 
-  function hasModularChapterProps() {
-    return currentWorldProps()
-      .some((prop) => bitmapReady(prop.image));
-  }
-
-  function drawVillage(side) {
+  function drawVillage(side, props) {
     const environmentIndex = currentSideEnvironmentIndex();
     const hasGeneratedBackdrop = (previewEnvironmentIndex == null && currentSideArea()?.scenery?.panorama)
       || bitmapReady(bitmapAssets.parallaxBackgrounds[environmentIndex]?.sky)
@@ -9278,7 +9353,7 @@
     const groundTile = bitmapAssets.groundVisuals[
       currentSideArea()?.groundVisual
     ] || tiles?.ground;
-    const hasBackProps = drawModularWorldProps("back");
+    const hasBackProps = drawBackProps(props);
     const visualGroundY = SIDE_GROUND_Y - SIDE_GROUND_VISUAL_OVERLAP;
     const visualGroundDepth = SIDE_GROUND_DEPTH + SIDE_GROUND_VISUAL_OVERLAP;
     ctx.fillStyle = hasGeneratedBackdrop ? "rgba(16, 14, 19, .72)" : "#161219";
@@ -9439,6 +9514,20 @@
 
   function modularAnimationReady(animationSet, animation) {
     return Boolean(animationSet && bitmapReady(animationSet[animation]));
+  }
+
+  // Demander uniquement la planche voulue. En attendant, conserver le corps
+  // déjà chargé du même personnage, avec les prises de la pose affichée.
+  function availableAnimation(set, requested) {
+    if (bitmapLoaded(set?.[requested])) return requested;
+    if (bitmapLoaded(set?.idle)) return "idle";
+    if (bitmapLoaded(set?.move)) return "move";
+    return null;
+  }
+
+  function displayAnimation(set, requested) {
+    requestBitmap(set?.[requested]);
+    return availableAnimation(set, requested) || requested;
   }
 
   function animationSetForEnemy(enemy, fallbackIndex) {
@@ -9893,7 +9982,8 @@
     const mainImage = playerComponentBitmap(parts.main);
     const linkImage = playerComponentBitmap(parts.link);
     const terminalImage = playerComponentBitmap(parts.terminal);
-    if (![mainImage, linkImage, terminalImage].every(bitmapReady)) return false;
+    const partsReady = [mainImage, linkImage, terminalImage].map(bitmapReady);
+    if (!partsReady.every(Boolean)) return false;
 
     const { main, terminal } = parts;
     const fps = view === "fps";
@@ -10082,9 +10172,14 @@
     return drawn;
   }
 
+  function displayFpsPose(pose) {
+    const animation = displayAnimation(ensureFpsPlayerAssets(), pose.animation);
+    return animation === pose.animation ? pose : { animation, frame: 0 };
+  }
+
   function drawFpsSelectedWeapon() {
-    ensureFpsPlayerAssets();
-    const pose = fpsPlayerPose();
+    const requested = fpsPlayerPose();
+    const pose = displayFpsPose(requested);
     const weapon = currentPlayerWeapon();
     const fpsCandidate = playerWeaponBitmap(weapon, "fps");
     const sideCandidate = playerWeaponBitmap(weapon, "side");
@@ -10102,7 +10197,9 @@
           pose.frame,
           weapon,
         );
-      if (layer === "behind-body") {
+      if (requested.animation === "death") {
+        drawBody();
+      } else if (layer === "behind-body") {
         drawWeapon();
         drawBody();
       } else {
@@ -10200,11 +10297,11 @@
 
     const moving = Math.abs(p.vx) > 8 && p.grounded;
     const dying = game.status === "dying" || game.health <= 0;
-    const animation = dying
-      ? "death"
-      : (game.hurtTimer > 0
-        ? "hurt"
-        : (game.attackTimer > 0 || game.rangedViewTimer > 0 ? "attack" : (moving ? "move" : "idle")));
+    const requested = dying ? "death"
+      : game.hurtTimer > 0 ? "hurt"
+      : game.attackTimer > 0 || game.rangedViewTimer > 0 ? "attack"
+      : moving ? "move" : "idle";
+    const animation = displayAnimation(bitmapAssets.akioModular, requested);
     if (modularAnimationReady(bitmapAssets.akioModular, animation)) {
       let frame;
       if (animation === "death") {
@@ -10219,7 +10316,7 @@
           0,
           0.999,
         ) * 6));
-      } else if (game.rangedViewTimer > 0) {
+      } else if (animation === "attack" && game.rangedViewTimer > 0) {
         frame = playerShotPose(arsenalWeaponById(game.lastRangedWeaponId), "side").frame;
       } else if (animation === "attack") {
         frame = Math.min(5, Math.floor(clamp(
@@ -10227,7 +10324,7 @@
           0,
           0.999,
         ) * 6));
-      } else if (moving) {
+      } else if (animation === "move") {
         frame = Math.floor((p.walkDistance || 0) / SIDE_WALK_DISTANCE_PER_FRAME) % 6;
       } else {
         frame = Math.floor(game.elapsed * 1000 / 165) % 6;
@@ -10240,12 +10337,12 @@
       const layer = weaponLayerForFrame(playerRosterEntry(), rig, "side");
       const drawBody = () =>
         drawAnimationSprite(bitmapAssets.akioModular, animation, frame, -48, -80, 96, 80);
-      if (animation !== "death" && layer === "behind-body") {
+      if (!dying && layer === "behind-body") {
         drawPlayerWeapon(animation, frame);
         drawBody();
       } else {
         drawBody();
-        if (animation !== "death" && layer !== "hidden") drawPlayerWeapon(animation, frame);
+        if (!dying && layer !== "hidden") drawPlayerWeapon(animation, frame);
       }
       ctx.restore();
       return;
@@ -10275,11 +10372,11 @@
     const modularEnemy = animationSetForEnemy(e, spriteIndex);
     const dying = Boolean(e.dying || e.hp <= 0);
     const moving = Math.abs(e.ai?.moveVelocity || 0) > 0.5;
-    const animation = dying
-      ? "death"
-      : (e.hurtTimer > 0 || e.flash > 0
-        ? "hurt"
-        : (e.attack > 0 ? "attack" : (moving ? "move" : "idle")));
+    const requested = dying ? "death"
+      : e.hurtTimer > 0 || e.flash > 0 ? "hurt"
+      : e.attack > 0 ? "attack"
+      : moving ? "move" : "idle";
+    const animation = displayAnimation(modularEnemy, requested);
     if (modularAnimationReady(modularEnemy, animation)) {
       const massive = isMassiveEnemy(e);
       const elite = spriteIndex === 4;
@@ -10355,7 +10452,8 @@
       const equipmentBehindBody = massiveEquipmentLayer
         ? massiveEquipmentLayer === "behind-body"
         : weaponLayerForFrame(e.modularEntry, frameRig, "side") === "behind-body";
-      if (animation !== "death" && equipmentBehindBody) {
+      if (dying && animation !== "death") ctx.globalAlpha *= clamp((e.deathTimer || 0) / ENEMY_DEATH_DURATION, 0, 1);
+      if (!dying && equipmentBehindBody) {
         drawEnemyWeapon(
           e,
           animation,
@@ -10385,7 +10483,7 @@
           renderHeight,
         );
       }
-      if (animation !== "death" && !equipmentBehindBody) {
+      if (!dying && !equipmentBehindBody) {
         drawEnemyWeapon(
           e,
           animation,
@@ -10532,20 +10630,9 @@
     const weapon = arsenalWeaponById(projectile.weaponId);
     const image = playerWeaponBitmap(weapon, "side");
     const family = weaponFamilyKey(weapon || {});
-    // Le point physique reste celui de performRanged. Le dessin part du
-    // poing ou du canon, puis rejoint la trajectoire à la sortie du geste.
+    // La simulation part directement du poing ou du canon.
     const facing = Math.sign(projectile.vx || 1);
-    const age = Math.max(0, 1.8 - projectile.life);
-    let x = projectile.x;
-    let y = projectile.y;
-    if (age < 0.25) {
-      const pose = playerShotPose(weapon, "side");
-      const [u, v] = playerFrameWeaponRig(pose.animation, pose.frame)?.primaryHand || [0.5, 0.75];
-      const barrel = family === "firearm" ? (weapon.id === "bajozutsu" ? 18 : 51) : 0;
-      const travel = 10 + Math.abs(projectile.vx) * age;
-      x += facing * Math.max(0, (u - 0.5) * 96 + barrel - travel);
-      y += ((v - 1) * 80 + 18) * (1 - age / 0.25);
-    }
+    const { x, y } = projectile;
     if (family === "bow") {
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
@@ -10699,8 +10786,7 @@
   // DDA exact : le point d'impact et son axe donnent une coordonnée U stable
   // le long de chaque mur. L'ancien pas fixe mélangeait x+y et répétait cinq
   // fois la texture, d'où l'impression de mosaïque aléatoire.
-  function castRay(mission, angle) {
-    const p = mission.player;
+  function castRay(mission, angle, p = mission.player) {
     const rayDirX = Math.cos(angle);
     const rayDirY = Math.sin(angle);
     let mapX = Math.floor(p.x);
@@ -10743,7 +10829,7 @@
     if ((side === 0 && rayDirX > 0) || (side === 1 && rayDirY < 0)) {
       texture = 1 - texture;
     }
-    return { dist, x, y, mapX, mapY, side, cell, texture };
+    return { dist, rawDistance: Math.abs(rawDistance), x, y, mapX, mapY, side, cell, texture };
   }
 
   const FPS_PLANE_SIZE = 128; // puissance de deux pour les UV périodiques
@@ -11722,7 +11808,7 @@
     drawFpsParticles(mission.particles);
     if (game.rangedViewTimer > 0) {
       const weapon = arsenalWeaponById(game.lastRangedWeaponId);
-      const pose = playerShotPose(weapon, "fps");
+      const pose = displayFpsPose(playerShotPose(weapon, "fps"));
       drawFpsPlayerBody(pose);
       drawFpsRangedProjectile(weapon, pose);
     } else {
@@ -11741,8 +11827,7 @@
       maxHeightRatio: 0.62,
       maxWidthRatio: 0.56,
     };
-    // La plus haute silhouette de boss occupe 102 des 128 px du cadre.
-    const worldHeight = massiveBoss ? 0.99 : (enemy.boss ? 1.25 : 1.14);
+    const worldHeight = fpsEnemyWorldHeight(enemy);
     const targetPixelWidth = W * (profile.targetWidthRatio || 0.48);
     const targetPixelHeight = H * (profile.targetHeightRatio || 0.52);
     const massiveAspect = targetPixelWidth / Math.max(1, targetPixelHeight);
@@ -11752,31 +11837,20 @@
     const spriteIndex = enemy.spriteIndex ?? (enemy.boss ? 5 : 0);
     const viewFacing = fpsEnemyViewDirection(enemy);
     viewFacing.direction = window.KageLevels?.fpsArtDirection?.(enemy.modularEntry?.id, viewFacing.direction) || viewFacing.direction;
-    enemy.viewDirection = viewFacing.direction;
     const hasDedicatedDirectionalBank = Boolean(
       enemy.modularEntry?.fpsDirections?.[viewFacing.direction]?.animations,
     );
-    const animation = fpsEnemyAnimation(enemy, projection.corrected);
-    const frame = fpsEnemyAnimationFrame(enemy, animation, spriteIndex);
     const renderMirror = hasDedicatedDirectionalBank ? false : viewFacing.mirror;
-    const reactionScale = animation === "hurt" ? ENEMY_HURT_RENDER_SCALE : 1;
     const maxMassiveHeight = H * clamp(profile.maxHeightRatio || 0.62, 0.4, 0.62);
     const maxMassiveWidth = W * clamp(profile.maxWidthRatio || 0.56, 0.36, 0.6);
     const projectedHeight = massiveBoss
       ? Math.min(projection.height, maxMassiveHeight)
       : projection.height;
-    // Les deux profils historiques gardent leurs PNG. Le corps et ses
-    // accessoires partagent la même échelle par pose et le même point au sol.
-    const lateral = viewFacing.direction === "left" || viewFacing.direction === "right";
-    const profileScale = !massiveBoss && lateral && hasDedicatedDirectionalBank
-      ? enemy.modularEntry.fpsWeaponRig?.lateralRenderScales?.[animation]?.[frame] ?? 1
-      : 1;
-    let renderHeight = Math.round(projectedHeight * reactionScale * profileScale);
     ctx.save();
     // Les lances et les faucilles peuvent dépasser du cadre du corps.
     const clipWidth = massiveBoss
-      ? maxMassiveWidth + renderHeight * 1.35
-      : renderHeight * (enemy.weaponAsset ? 2 : 1.04);
+      ? maxMassiveWidth + projectedHeight * 1.35
+      : projectedHeight * (enemy.weaponAsset ? 2 : 1.04);
     const clipLeft = projection.screenX - clipWidth / 2;
     if (!clipBillboardToDepth(clipLeft, clipWidth, projection.corrected)) {
       ctx.restore();
@@ -11789,7 +11863,29 @@
       enemy.modularEntry,
       viewFacing.direction,
     );
-    const modularEnemy = fpsEnemy || animationSetForEnemy(enemy, spriteIndex);
+    let modularEnemy = fpsEnemy || animationSetForEnemy(enemy, spriteIndex);
+    const requested = fpsEnemyAnimation(enemy, projection.corrected);
+    let animation = displayAnimation(modularEnemy, requested);
+    // Pendant un demi-tour, garder la direction précédente avec son arme
+    // sans rappeler une planche évincée ni demander d'autres directions.
+    if (hasDedicatedDirectionalBank && enemy.viewDirection !== viewFacing.direction
+        && !bitmapLoaded(modularEnemy[animation])) {
+      const previous = modularRoster.fpsAnimationSets.get(`${enemy.modularEntry.id}:${enemy.viewDirection}`);
+      const pose = availableAnimation(previous, requested);
+      if (pose) {
+        modularEnemy = previous;
+        animation = pose;
+        viewFacing.direction = enemy.viewDirection;
+      }
+    }
+    enemy.viewDirection = viewFacing.direction;
+    const frame = fpsEnemyAnimationFrame(enemy, animation, spriteIndex);
+    const reactionScale = animation === "hurt" ? ENEMY_HURT_RENDER_SCALE : 1;
+    const lateral = viewFacing.direction === "left" || viewFacing.direction === "right";
+    const profileScale = !massiveBoss && lateral && hasDedicatedDirectionalBank
+      ? enemy.modularEntry.fpsWeaponRig?.lateralRenderScales?.[animation]?.[frame] ?? 1
+      : 1;
+    let renderHeight = Math.round(projectedHeight * reactionScale * profileScale);
     // Le géant est déjà recadré à sa silhouette. Adapter ses deux axes
     // ensemble pour conserver la forme de la pose sous le plafond.
     const crop = massiveBoss && opaqueAnimationFrameBounds(modularEnemy, animation, frame);
@@ -11808,6 +11904,9 @@
     );
 
     if (enemy.flash > 0) ctx.filter = "brightness(2.25) saturate(.28)";
+    if (requested === "death" && animation !== "death") {
+      ctx.globalAlpha *= clamp((enemy.deathTimer || 0) / ENEMY_DEATH_DURATION, 0, 1);
+    }
     if (modularAnimationReady(modularEnemy, animation)) {
       const drawEnemyAnimation = massiveBoss
         ? drawCroppedAnimationSprite
@@ -11840,7 +11939,7 @@
       const legacyRearView = !hasDedicatedDirectionalBank
         && ["back-left", "back", "back-right"].includes(viewFacing.direction);
       if (
-        animation !== "death"
+        requested !== "death"
         && (legacyRearView || equipmentBehindBody)
       ) {
         drawProjectedWeapon();
@@ -11894,7 +11993,7 @@
         );
       }
       if (
-        animation !== "death"
+        requested !== "death"
         && !legacyRearView
         && !equipmentBehindBody
       ) {
@@ -12346,37 +12445,40 @@
     }
   }
 
+  function hudText(element, value) {
+    const text = String(value);
+    if (element && element.textContent !== text) element.textContent = text;
+  }
+
   function updateHud() {
     dom.health.style.width = `${game.health}%`;
-    dom.healthText.textContent = Math.ceil(game.health);
+    hudText(dom.healthText, Math.ceil(game.health));
     dom.stamina.style.width = `${game.stamina}%`;
-    dom.staminaText.textContent = Math.ceil(game.stamina);
-    dom.ammo.textContent = game.ammo;
+    hudText(dom.staminaText, Math.ceil(game.stamina));
+    hudText(dom.ammo, game.ammo);
     const campaignSeals = campaignSealState();
-    dom.seals.textContent = campaignSeals.total > 0
+    hudText(dom.seals, campaignSeals.total > 0
       ? `${campaignSeals.completed}/${campaignSeals.total}`
-      : `${game.seals}/2`;
-    dom.seals.title = campaignSeals.total > 0
+      : `${game.seals}/2`);
+    const sealTitle = campaignSeals.total > 0
       ? "Sceaux des sept missions FPS obligatoires"
       : "Sceaux historiques";
-    dom.score.textContent = game.kills;
-    dom.mode.textContent = game.duel?.rush ? "LA PROCESSION DES SIX"
-      : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE";
+    if (dom.seals.title !== sealTitle) dom.seals.title = sealTitle;
+    hudText(dom.score, game.kills);
+    hudText(dom.mode, game.duel?.rush ? "LA PROCESSION DES SIX"
+      : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE");
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
-    dom.hint.textContent = controls?.hint(game.mode, nearbyPortal?.prompt) ?? (game.mode === "side"
+    hudText(dom.hint, controls?.hint(game.mode, nearbyPortal?.prompt) ?? (game.mode === "side"
       ? (nearbyPortal
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
-      : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller");
-    dom.objective.textContent = controlPrompt(objectiveText());
+      : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller"));
+    hudText(dom.objective, controlPrompt(objectiveText()));
     const activeWeapon = currentPlayerWeapon();
-    if (dom.activeWeaponName) dom.activeWeaponName.textContent = activeWeapon?.name || "KUROKAGE";
-    if (dom.activeWeaponFamily) {
-      dom.activeWeaponFamily.textContent = game.activeWeaponSlot === "secondary"
-        ? "SECONDAIRE"
-        : "PRINCIPALE";
-    }
-    if (dom.hudWeapon) dom.hudWeapon.dataset.weapon = activeWeapon?.id || KATANA_IDS[0];
+    hudText(dom.activeWeaponName, activeWeapon?.name || "KUROKAGE");
+    hudText(dom.activeWeaponFamily, game.activeWeaponSlot === "secondary" ? "SECONDAIRE" : "PRINCIPALE");
+    const weaponId = activeWeapon?.id || KATANA_IDS[0];
+    if (dom.hudWeapon && dom.hudWeapon.dataset.weapon !== weaponId) dom.hudWeapon.dataset.weapon = weaponId;
     if (dom.hudWeaponIcon) {
       const preview = activeWeapon?.sprites?.preview || weaponSpritePath(activeWeapon, "side");
       const previewUrl = resolveAssetPath(preview);
@@ -12390,10 +12492,10 @@
     const boss = game.mode === "side"
       ? game.side.enemies.find((enemy) => enemy.boss && !enemy.dead)
       : mission?.enemies.find((enemy) => enemy.boss && !enemy.dead);
-    dom.bossBar.hidden = !boss;
+    if (dom.bossBar.hidden !== !boss) dom.bossBar.hidden = !boss;
     if (boss) {
       const phase = isMassiveEnemy(boss) ? ` · PHASE ${boss.massivePhase || 1}` : "";
-      dom.bossName.textContent = `${String(boss.modularEntry?.name || "LE DAIMYŌ CORROMPU").toUpperCase()}${phase}`;
+      hudText(dom.bossName, `${String(boss.modularEntry?.name || "LE DAIMYŌ CORROMPU").toUpperCase()}${phase}`);
       dom.bossHealth.style.width = `${Math.max(0, boss.hp / boss.maxHp) * 100}%`;
     }
   }
@@ -12586,7 +12688,7 @@
     if (!["playing", "paused", "campaign"].includes(game.status)) return;
     if (document.querySelector?.("#settings-screen.active")) return;
     if (event.key === " " && event.target?.tagName === "BUTTON") return;
-    const id = controls ? controls.translate(event.key) : event.key.toLowerCase();
+    const id = controls ? controls.translate(event.key, event.code) : event.key.toLowerCase();
     if (!id) return;
     if (game.status === "campaign") {
       if (id === "escape" || id === "c") {
@@ -12618,19 +12720,19 @@
   }
 
   function clearHeldControls() {
+    controls?.reset();
     input.keys.clear();
     input.physicalKeys.clear();
+    input.touches.clear();
     input.jumpQueued = false;
-    input.lookPointerId = null;
+    resetTouchLook();
+    document.querySelectorAll(".touch-button.pressed").forEach((button) => button.classList.remove("pressed"));
     releaseGuard();
   }
 
   function suspendControls() {
-    controls?.reset();
-    clearHeldControls();
-    resetTouchLook();
-    document.querySelectorAll(".touch-button.pressed").forEach((button) => button.classList.remove("pressed"));
     if (game.status === "playing") togglePause();
+    else clearHeldControls();
   }
 
   function handleAction(action) {
@@ -12737,6 +12839,7 @@
   touchLookZone?.addEventListener("pointerdown", (event) => {
     if (game.status !== "playing" || game.mode !== "fps") return;
     event.preventDefault();
+    if (input.lookPointerId !== null) return;
     signalPlayerIntent();
     input.lookPointerId = event.pointerId;
     input.lookLastX = event.clientX;
@@ -12781,49 +12884,43 @@
   });
   window.setTimeout?.(refreshContinueState, 0);
 
-  document.querySelectorAll("[data-action]").forEach((button) => {
-    if (button.dataset.action === "guard") {
-      const guardDown = (event) => {
-        event.preventDefault();
-        signalPlayerIntent();
-        button.setPointerCapture?.(event.pointerId);
-        button.classList.add("pressed");
-        performGuard(true);
-      };
-      const guardUp = (event) => {
-        event.preventDefault();
-        button.classList.remove("pressed");
-        releaseGuard();
-      };
-      button.addEventListener("pointerdown", guardDown);
-      button.addEventListener("pointerup", guardUp);
-      button.addEventListener("pointercancel", guardUp);
-      button.addEventListener("lostpointercapture", guardUp);
-    } else {
-      button.addEventListener("click", () => handleAction(button.dataset.action));
-    }
-  });
-
-  document.querySelectorAll("[data-input]").forEach((button) => {
-    const value = button.dataset.input;
-    const mapping = { left: "a", right: "d", up: "w", down: "s" };
+  // Chaque doigt possède son maintien, indépendamment du clavier et du pad.
+  function bindHeldButton(button, id) {
     const press = (event) => {
       event.preventDefault();
-      signalPlayerIntent();
+      if (game.status !== "playing") return;
       button.setPointerCapture?.(event.pointerId);
+      const active = input.touches.get(id);
+      if (active) {
+        active.add(event.pointerId);
+        return;
+      }
+      input.touches.set(id, new Set([event.pointerId]));
       button.classList.add("pressed");
-      input.keys.add(mapping[value]);
-      if (value === "up" && game.mode === "side") input.jumpQueued = true;
+      pressControl(id === "w" && game.mode === "side" ? " " : id);
     };
     const release = (event) => {
       event.preventDefault();
+      const active = input.touches.get(id);
+      if (!active?.delete(event.pointerId) || active.size) return;
+      input.touches.delete(id);
       button.classList.remove("pressed");
-      input.keys.delete(mapping[value]);
+      if (id === "u") releaseInputGuard();
     };
     button.addEventListener("pointerdown", press);
     button.addEventListener("pointerup", release);
     button.addEventListener("pointercancel", release);
     button.addEventListener("lostpointercapture", release);
+  }
+
+  document.querySelectorAll("[data-action]").forEach((button) => {
+    if (button.dataset.action === "guard") bindHeldButton(button, "u");
+    else button.addEventListener("click", () => handleAction(button.dataset.action));
+  });
+
+  document.querySelectorAll("[data-input]").forEach((button) => {
+    const mapping = { left: "a", right: "d", up: "w", down: "s" };
+    bindHeldButton(button, mapping[button.dataset.input]);
   });
 
   window.KageGame = {

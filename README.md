@@ -15,6 +15,8 @@ recalcule les compteurs par acte. [Voir les sept actes en 2D et en FPS](docs/par
 
 L’[audit visuel](docs/AUDIT_VISUEL.md) détaille les contrôles des décors, des
 sols et des armes. [Comparer cinq scènes avant et après correction](docs/audit-raccords.jpg).
+Le [comparatif des commandes tactiles](docs/commandes-tactiles.jpg) montre
+la place laissée au jeu en portrait et en paysage.
 
 ## État actuel
 

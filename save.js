@@ -7,6 +7,7 @@
   let memoryPayload = "";
   let memoryCatalog = null;
   let memoryBackupPayload = "";
+  let objectiveCampaign = null;
   let pendingWrite = false;
   let lastStorageError = null;
   let lastDataError = null;
@@ -469,17 +470,34 @@
     }
   }
 
+  function parseStoredProfile(payload) {
+    const raw = JSON.parse(payload);
+    // Un JSON valide mais vide ne doit jamais prendre la place de la copie
+    // saine. Les premiers profils ne conservaient parfois que l'équipement.
+    const record = value => value && typeof value === "object" && !Array.isArray(value);
+    const legacyKeys = ["weapon", "weaponIndex", "loadout", "unlocks", "settings", "campaign"];
+    if (record(raw) && (Object.hasOwn(raw, "progress")
+      ? record(raw.progress)
+      : legacyKeys.some(key => Object.hasOwn(raw, key)))) return raw;
+    throw new Error("Chronique locale incomplète");
+  }
+
   function writePayload(payload) {
     const previousPayload = readStorageKey(SAVE_KEY, memoryPayload);
     if (previousPayload) {
       try {
-        JSON.parse(previousPayload);
+        parseStoredProfile(previousPayload);
         memoryBackupPayload = previousPayload;
         global.localStorage?.setItem(BACKUP_KEY, previousPayload);
       } catch (_) {
         // Une sauvegarde principale corrompue ne remplace jamais la copie saine.
       }
     }
+    return writePrimary(payload);
+  }
+
+  function writePrimary(payload) {
+    objectiveCampaign = null;
     memoryPayload = payload;
     memoryCatalog = arsenal();
     try {
@@ -508,7 +526,8 @@
 
   function load() {
     const payload = readStorageKey(SAVE_KEY, memoryPayload);
-    if (!payload) {
+    const orphanBackup = !payload && readStorageKey(BACKUP_KEY, memoryBackupPayload);
+    if (!payload && !orphanBackup) {
       lastDataError = null;
       recoverySource = "none";
       return defaultProfile();
@@ -516,23 +535,24 @@
     try {
       // Le HUD consulte la chronique à chaque image. Les écritures de cette
       // session sont déjà normalisées, mais chaque lecture doit rester isolée.
-      const raw = JSON.parse(payload);
-      const profile = payload === memoryPayload && memoryCatalog === arsenal()
-        ? raw
-        : normalizeProfile(raw);
+      const cached = payload === memoryPayload && memoryCatalog === arsenal();
+      const profile = cached ? JSON.parse(payload) : normalizeProfile(parseStoredProfile(payload));
+      if (!cached) {
+        objectiveCampaign = null;
+        memoryPayload = JSON.stringify(profile);
+        memoryCatalog = arsenal();
+      }
       lastDataError = null;
-      recoverySource = pendingWrite ? "memory" : "primary";
+      recoverySource = pendingWrite || lastStorageError ? "memory" : "primary";
       return profile;
     } catch (error) {
       lastDataError = error;
-      const backupPayload = readStorageKey(BACKUP_KEY, memoryBackupPayload);
+      const backupPayload = orphanBackup || readStorageKey(BACKUP_KEY, memoryBackupPayload);
       if (backupPayload) {
         try {
-          const recovered = normalizeProfile(JSON.parse(backupPayload));
+          const recovered = normalizeProfile(parseStoredProfile(backupPayload));
           recoverySource = "backup";
-          memoryPayload = JSON.stringify(recovered);
-          memoryCatalog = arsenal();
-          try { global.localStorage?.setItem(SAVE_KEY, memoryPayload); } catch (_) { /* mémoire seulement */ }
+          writePrimary(JSON.stringify(recovered));
           return recovered;
         } catch (_) {
           // Les deux copies sont inutilisables : retour sûr au profil par défaut.
@@ -656,10 +676,29 @@
     return clone(save(profile).campaign);
   }
 
+  // Les collisions des portes, les décors et le HUD consultent les mêmes
+  // objectifs. Cette copie privée reste valable jusqu'à la prochaine écriture.
+  function campaignForObjectives() {
+    return objectiveCampaign ??= load().campaign;
+  }
+
+  global.addEventListener?.("storage", event => {
+    if (event.key !== null && event.key !== SAVE_KEY && event.key !== BACKUP_KEY) return;
+    objectiveCampaign = null;
+    if (pendingWrite) return;
+    if (event.key !== BACKUP_KEY) memoryPayload = "";
+    if (event.key !== SAVE_KEY) memoryBackupPayload = "";
+  });
+
+  function isCampaignObjectiveComplete(id) {
+    const campaign = campaignForObjectives();
+    return campaign.completedObjectiveIds.includes(id) || Boolean(campaign.objectiveStates[id]?.completed);
+  }
+
   function getCampaignObjectiveState(objectiveId) {
     const id = string(objectiveId);
     if (!id) return null;
-    const state = load().campaign.objectiveStates[id];
+    const state = campaignForObjectives().objectiveStates[id];
     return state ? clone(state) : null;
   }
 
@@ -881,6 +920,7 @@
   }
 
   function clear() {
+    objectiveCampaign = null;
     memoryPayload = "";
     memoryBackupPayload = "";
     pendingWrite = false;
@@ -928,6 +968,7 @@
     getBossRuntime,
     setBossRuntime,
     visitCampaignZone,
+    isCampaignObjectiveComplete,
     getCampaignObjectiveState,
     setCampaignObjectiveState,
     completeCampaignObjective,

@@ -69,4 +69,12 @@ for (const area of route) {
   assert.ok(!sample(scene, "front").some(([, , , , tint]) => tint === "#91ffdc"));
 }
 assert.equal(storms, 3);
+// La première goutte tombe à x=1. À hauteur du toit, son inclinaison
+// naturelle la pousserait à x=12, à l'intérieur de la plateforme.
+const eave = KageAtmosphere.create({
+  width: 200, scenery: { weather: "rain" }, props: [], platforms: [{ x: 9, w: 120, y: 210 }],
+}, 300, 640);
+eave.advance(0.67 * (138 / 228) / (0.78 * 1.25), () => {});
+const edgeDrop = sample(eave, "front").find(([, y, w, h]) => y + h === 210 && w === 1 && h === 5);
+assert.ok(edgeDrop && edgeDrop[0] < 9, "trajectoire de la goutte devant le débord de toit");
 console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, impacts au sol et signaux de collecte.");

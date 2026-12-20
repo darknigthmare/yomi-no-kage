@@ -268,6 +268,15 @@
       this.musicIntensity = clamp(options.musicIntensity ?? 0.5, 0, 1);
       this._spatialNodes = new Set();
       this._weatherReadyAt = new Map();
+      this._background = false;
+      this._onVisibility = event => {
+        this._background = event.type === "pagehide" || Boolean(global.document?.hidden);
+        this._applyMasterVolume();
+        // Certains navigateurs suspendent le contexte et exigent un nouveau geste.
+        if (!this._background && this.unlocked && this.context?.state !== "running") {
+          this.bindUnlockGestures();
+        }
+      };
 
       this._gestureHandler = () => {
         this.unlock().catch(() => {
@@ -561,7 +570,7 @@
     }
 
     _footfall(surface, strength, landing, options) {
-      if (!this._canPlay() || this.muted || !this.sfxVolume || !strength) return false;
+      if (!this._canPlay() || !strength) return false;
       const now = this.context.currentTime;
       const destination = this._createSfxDestination(options);
       const material = String(surface || "earth").toLowerCase();
@@ -593,7 +602,7 @@
     /** Bruits ponctuels sur le bus d'ambiance, sans horloge supplémentaire. */
     playWeather(cue, strength = 1) {
       const level = clamp(strength, 0, 1) * (1 - 0.32 * this.musicIntensity);
-      if (!this._canPlay() || this.muted || !this.ambienceVolume || !level
+      if (!this._canPlay(this.ambienceVolume) || !level
           || typeof cue !== "string" || !Object.hasOwn(WEATHER_INTERVAL, cue)) return false;
       const now = this.context.currentTime;
       if ((this._weatherReadyAt.get(cue) || 0) > now) return false;
@@ -665,8 +674,7 @@
 
     /** Le coup de tambour appelle au duel. La cloche donne l'issue. */
     playDuel(cue) {
-      if (!this._canPlay() || this.muted || !this.sfxVolume
-          || !["start", "won", "lost"].includes(cue)) return false;
+      if (!this._canPlay() || !["start", "won", "lost"].includes(cue)) return false;
       const now = this.context.currentTime;
       const destination = this.sfxGain;
       const drum = cue === "start";
@@ -1160,6 +1168,9 @@
     async destroy() {
       this.stopMusic();
       this.unbindUnlockGestures();
+      global.document?.removeEventListener("visibilitychange", this._onVisibility);
+      global.removeEventListener?.("pagehide", this._onVisibility);
+      global.removeEventListener?.("pageshow", this._onVisibility);
       this._spatialNodes.forEach((entry) => {
         global.clearTimeout(entry.timer);
         entry.nodes.forEach((node) => {
@@ -1199,7 +1210,11 @@
       this.musicGain.gain.value = this.musicVolume;
       this.sfxGain.gain.value = this.sfxVolume;
       this.ambienceGain.gain.value = this.ambienceVolume;
-      this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
+      this._background = Boolean(global.document?.hidden);
+      this.masterGain.gain.value = this._outputVolume();
+      global.document?.addEventListener("visibilitychange", this._onVisibility);
+      global.addEventListener?.("pagehide", this._onVisibility);
+      global.addEventListener?.("pageshow", this._onVisibility);
 
       this.musicGain.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
@@ -1210,9 +1225,15 @@
       this.noiseBuffer = this._createNoiseBuffer(1.5);
     }
 
-    _canPlay() {
+    _outputVolume() {
+      return this._background || this.muted ? 0 : this.masterVolume;
+    }
+
+    _canPlay(busVolume = this.sfxVolume) {
       return Boolean(
-        this.supported &&
+        busVolume &&
+          this._outputVolume() &&
+          this.supported &&
           this.unlocked &&
           this.context &&
           this.context.state === "running"
@@ -1222,7 +1243,7 @@
     _applyMasterVolume(immediate = false) {
       if (!this.masterGain || !this.context) return;
       const now = this.context.currentTime;
-      const target = this.muted ? 0 : this.masterVolume;
+      const target = this._outputVolume();
       const param = this.masterGain.gain;
       param.cancelScheduledValues(now);
       param.setValueAtTime(Math.max(0, param.value), now);
@@ -1420,7 +1441,8 @@
     // ---------------------------------------------------------------------
 
     _startMusicNow() {
-      if (this.musicPlaying || !this._canPlay()) return;
+      // L'horloge part même en sourdine, pour reprendre au bon temps.
+      if (this.musicPlaying || !this.unlocked || this.context?.state !== "running") return;
       this.musicPlaying = true;
       this.musicStep = 0;
       this.nextMusicTime = this.context.currentTime + 0.055;
@@ -1490,10 +1512,11 @@
     }
 
     _scheduleMusic() {
-      if (!this.musicPlaying || !this.context || this.context.state !== "running") return;
+      if (!this.musicPlaying || !this._outputVolume() || this.context?.state !== "running") return;
       const now = this.context.currentTime;
       const lookAhead = now + 0.22;
       this._scheduleAmbience(now);
+      if (!this.musicVolume) return;
       const profile = this.score;
       const stepDuration = 60 / profile.bpm / 2;
       const melody = profile.melody;

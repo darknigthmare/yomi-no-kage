@@ -21,6 +21,23 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 - **Ennemis.** La prise touche un pixel opaque sur 44 armes à main sur 44, contre 30 au départ. Le joug de l’Aka-Ushi possède son propre point d’attache. Le test parcourt 22 680 poses actives et 5 670 poses de mort pour 105 ennemis.
 - **Profondeur.** Les acteurs, autels, lanternes et coffres sont triés selon leur profondeur dans l’axe de la caméra. Chaque colonne de mur découpe les silhouettes. Sur les 1 008 poses de repos étudiées pour les 21 rôles de boss, les dépassements calculés du plafond passent de 596 à zéro. Le contrôle en jeu inclut les 17 missions FPS et les 19 adversaires des arènes.
 
+## Combat et lisibilité en mouvement
+
+[Comparer les commandes tactiles en portrait et en paysage](commandes-tactiles.jpg) · [Voir la première image du pas et de la frappe](chargement-poses.jpg)
+
+Les captures montrent la même sortie du camp abandonné. En paysage, les touches occupent les côtés du cadre. Sur un écran de 640 × 360, la scène de jeu passe à 424 × 238 pour que les commandes ne couvrent plus les personnages. En portrait, les jauges et l’ordre de mission sont au-dessus de la scène, l’arme et les commandes en dessous. Le bouton du haut indique « Saut » en 2D et « Avant » en FPS.
+
+| Situation | Correction | Vérification |
+|---|---|---|
+| Combat au contact | La portée tient compte du flanc des géants. À Kurokawa, le dernier garde patrouille entre la marche et la grille. | Coups à droite et à gauche, puis parcours des 28 zones au clavier avec les ennemis actifs. |
+| Tir | En 2D, le projectile parcourt le segment depuis l’arme et atteint la première cible rencontrée. Les portes fermées arrêtent les tirs. | Cibles rapprochées, ordre inversé, obstacles et angles de murs en FPS. |
+| Chargement | Akio et les ennemis conservent une pose disponible avec les prises correspondantes. Un demi-tour en FPS conserve la direction chargée jusqu’à l’arrivée de la nouvelle planche. | Contrôle des images envoyées au canvas à la première demande, puis après décodage. |
+| Pluie et pas | Les gouttes déviées par le vent s’arrêtent au bord des toits. Les pas suivent la matière de l’appui et le cycle de marche. | Trajectoires près des rebords et alternance marche/course. |
+
+Sur le comparatif de chargement, les recadrages sont identiques à gauche et à droite. Les captures montrent la première image après une commande, avant le décodage de la nouvelle animation. En FPS, le shinobi se retourne au moment où Akio frappe. Tous deux gardent leur apparence et leur équipement jusqu’au changement de pose.
+
+Deux mesures ciblées comparent la révision `6062668f` et les corrections. Pour 60 actualisations à état constant, le compteur de mutations du HUD passe de 780 à 0. Au camp abandonné, le jeu passe de 1 528 lectures de la sauvegarde à une seule en 60 pas de simulation de 33 ms. Ces compteurs ne mesurent pas la fréquence d’affichage sur un téléphone.
+
 ## Reproduire les contrôles
 
 Depuis la racine du dépôt, servir le jeu avec `python3 -m http.server 8765 --bind 127.0.0.1`. Dans un deuxième terminal avec Playwright et Chromium disponibles, lancer les contrôles ciblés.
@@ -28,7 +45,10 @@ Depuis la racine du dépôt, servir le jeu avec `python3 -m http.server 8765 --b
 ```bash
 set -e
 python3 tools/validate-2d-spatial.py
-for test in props platforms doors akio-grips enemy-grips fps-depth; do
+node campaign-objective-runtime-smoke-test.js
+node tools/test-side-walkthrough.cjs --damage
+node tools/test-side-walkthrough.cjs --damage --60hz
+for test in props platforms doors akio-grips enemy-grips fps-depth bitmap-loading input controls; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

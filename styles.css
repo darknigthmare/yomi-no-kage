@@ -1340,31 +1340,37 @@ body[data-state="campaign"] .touch-look,
 body[data-state="campaign"] .icon-button { display: none !important; }
 
 /* Commandes tactiles */
-.touch-look { position: absolute; inset: 3.7rem 0.55rem 7.7rem 42%; z-index: 19; display: none; place-items: center; border: 1px dashed rgba(105, 210, 200, 0.16); background: linear-gradient(90deg, transparent, rgba(8, 11, 16, 0.12)); color: rgba(197, 235, 224, 0.3); pointer-events: auto; touch-action: none; }
-.touch-look span { padding: 0.32rem 0.48rem; border: 1px solid rgba(105, 210, 200, 0.12); background: rgba(7, 10, 15, 0.35); font-size: clamp(0.42rem, 1.5vw, 0.62rem); font-weight: 800; letter-spacing: 0.12em; }
-.touch-look.looking { border-color: rgba(105, 210, 200, 0.44); color: rgba(225, 247, 239, 0.58); }
-.touch-look.used { border-color: transparent; background: transparent; }
+.touch-look { position: absolute; z-index: 19; display: none; place-items: end center; padding-bottom: 6px; touch-action: none; }
+.touch-look span { padding: .32rem .48rem; background: #020407bd; color: #e8fff9; font-size: clamp(8px, 1.5vw, 10px); font-weight: 800; letter-spacing: .12em; }
 .touch-look.used span { opacity: 0; }
-.touch-controls { position: absolute; inset: auto 0 0; z-index: 20; display: none; justify-content: space-between; padding: 0.6rem max(0.7rem, env(safe-area-inset-right)) max(0.7rem, env(safe-area-inset-bottom)) max(0.7rem, env(safe-area-inset-left)); pointer-events: none; }
-.touch-cluster { position: relative; width: 8.6rem; height: 7rem; pointer-events: auto; }
-.touch-button { position: absolute; display: grid; width: 2.8rem; height: 2.8rem; place-content: center; place-items: center; gap: 0.08rem; border: 1px solid rgba(242, 230, 202, 0.62); border-radius: 2px; background: rgba(15, 18, 24, 0.82); color: #f2e6ca; box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.72); font-weight: 900; line-height: 1; text-shadow: 1px 1px #000; touch-action: none; }
-.touch-button small { color: #f6e9ce; font-size: 0.38rem; letter-spacing: 0.02em; }
-.movement .left { left: 0; bottom: 0; }
-.movement .right { left: 5.6rem; bottom: 0; }
-.movement .up { left: 2.8rem; bottom: 2.8rem; }
-.movement .down { left: 2.8rem; bottom: 0; }
-.touch-cluster.actions {
+.touch-controls { position: absolute; z-index: 20; display: none; justify-content: space-between; align-items: center; pointer-events: none; }
+body.leftHanded .touch-controls { flex-direction: row-reverse; }
+.touch-cluster { display: grid; gap: 4px; pointer-events: auto; }
+.touch-button {
   display: grid;
-  width: 10rem;
-  height: 7.4rem;
-  grid-template:
-    "switch interact weapon weapon" 2rem
-    "ranged heavy guard dodge" 2.45rem
-    "ranged attack attack dodge" 2.45rem
-    / 1fr 1fr 1fr 1fr;
-  gap: 0.25rem;
+  place-content: center;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  gap: 2px;
+  border: 1px solid #826e54;
+  border-radius: 2px;
+  background: #0c0f17dd;
+  box-shadow: inset 0 -3px #0006, 0 2px 0 #0009;
+  color: #f5e1b5;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 1px 1px #000;
+  touch-action: none;
 }
-.actions .touch-button { position: static; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0.15rem; font-size: 0.52rem; }
+.touch-button:focus-visible { outline-offset: -2px; }
+.touch-button small { font-size: 8px; }
+.movement .left { grid-area: left; }
+.movement .right { grid-area: right; }
+.movement .up { grid-area: up; }
+.movement .down { grid-area: down; }
+.fps-mode .movement .jump, body:not(.fps-mode) .movement .forward { display: none; }
 .actions .attack { grid-area: attack; border-color: rgba(255, 106, 94, 0.85); background: rgba(141, 27, 34, 0.84); font-size: 0.68rem; }
 .actions .heavy { grid-area: heavy; border-color: rgba(255, 172, 92, 0.82); background: rgba(112, 54, 25, 0.88); }
 .actions .guard { grid-area: guard; border-color: rgba(112, 214, 196, 0.82); background: rgba(24, 77, 76, 0.88); }
@@ -1381,7 +1387,6 @@ noscript { position: fixed; z-index: 100; inset: 0; display: grid; place-items: 
 @media (pointer: coarse), (max-width: 760px) {
   body[data-state="playing"] .touch-controls { display: flex; }
   body[data-state="playing"].fps-mode .touch-look { display: grid; }
-  .hud-bottom { bottom: 0; padding-bottom: 0.35rem; }
   .hud-bottom p { display: none; }
   .hud-bottom .pixel-button { display: none; }
   .hud-resources span:nth-child(3) { display: none; }
@@ -1447,14 +1452,6 @@ noscript { position: fixed; z-index: 100; inset: 0; display: grid; place-items: 
   .japanese-title { display: none; }
   .parchment-panel { width: 94%; max-height: 84%; }
   .mission-list li:nth-child(3) { display: none; }
-  .meter-stack { width: 8rem; }
-  .crest { display: none; }
-  .hud-resources span:nth-child(2) { display: none; }
-  .hud-weapon { width: 3rem; padding: 0.18rem; }
-  .hud-weapon > span:last-child { display: none; }
-  .hud-weapon-visual { width: 2.5rem; }
-  .touch-controls { padding-bottom: 3.4rem; }
-  .touch-look { bottom: 10.5rem; }
   .prologue-stage::before { opacity: 0.78; }
   .prologue-image { inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
   .prologue-copy { right: 1rem; bottom: 5.2rem; left: 1rem; width: auto; }
@@ -1507,44 +1504,6 @@ body.reduce-motion *::after {
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 1ms !important;
-}
-
-@media (pointer: coarse), (max-width: 760px) {
-  .touch-button { min-width: 44px; min-height: 44px; }
-  .touch-button:focus-visible { outline-offset: -2px; }
-  .touch-look { inset: 3.4rem 0.45rem 7.6rem 38%; border-color: rgba(134, 255, 243, 0.34); color: rgba(237, 255, 250, 0.66); }
-  .touch-look span { background: rgba(2, 4, 7, 0.74); color: #e8fff9; }
-  .hud-top {
-    display: grid;
-    grid-template-columns: auto minmax(8rem, 1fr) auto auto;
-    grid-template-areas:
-      "crest meters weapon resources"
-      "objective objective objective objective";
-    gap: 0.32rem 0.45rem;
-    padding-right: 8.3rem;
-    background: linear-gradient(#05070bf2 0%, #05070bd9 72%, transparent 100%);
-  }
-  .crest { grid-area: crest; }
-  .meter-stack { grid-area: meters; }
-  .hud-weapon { grid-area: weapon; }
-  .hud-resources { grid-area: resources; }
-  .hud-objective-wrap {
-    display: block;
-    grid-area: objective;
-    padding: 0.28rem 0.5rem 0.4rem;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-left: 3px solid var(--ember);
-    background: rgba(3, 5, 8, 0.86);
-  }
-  .hud-objective-wrap strong { overflow: visible; font-size: max(0.64rem, 1.7vw); text-overflow: clip; white-space: normal; }
-  .boss-bar { top: clamp(5.4rem, 15vw, 6.6rem); }
-  .pause-button,
-  .audio-button,
-  .campaign-button { top: 0.55rem; width: 2.35rem; }
-  .pause-button { right: 0.55rem; }
-  .audio-button { right: 3.15rem; }
-  .campaign-button { right: 5.75rem; }
-  .touch-controls { padding-bottom: max(0.55rem, env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 720px), (max-height: 520px) {
@@ -1624,68 +1583,6 @@ body.reduce-motion *::after {
   .controls-card { display: block; padding: 0.75rem; }
   .controls-card dl div { grid-template-columns: 44% 56%; min-height: 2rem; }
   .briefing-footer p { display: block; line-height: 1.4; }
-
-  .hud { font-size: 0.58rem; }
-  .hud-top {
-    grid-template-columns: minmax(7.7rem, 1fr) auto auto;
-    grid-template-areas:
-      "meters weapon resources"
-      "objective objective objective";
-    padding: 0.3rem;
-    padding-right: 0.3rem;
-  }
-  .crest { display: none; }
-  .meter-stack { width: auto; min-width: 0; }
-  .meter-row { grid-template-columns: 1.65rem minmax(3.6rem, 1fr) 1.5rem; gap: 0.18rem; }
-  .hud-weapon { width: 2.65rem; padding: 0.12rem; }
-  .hud-weapon > span:last-child { display: none; }
-  .hud-weapon-visual { width: 2.35rem; height: 1.55rem; }
-  .hud-resources { display: grid; gap: 0.08rem; padding: 0.2rem 0.28rem; }
-  .hud-resources span:nth-child(2) { display: block; }
-  .hud-resources span:nth-child(3) { display: none; }
-  .hud-objective-wrap {
-    min-height: 2.8rem;
-    padding: 0.22rem 8rem 0.3rem 0.35rem;
-  }
-  .hud-objective-wrap .eyebrow { font-size: 0.5rem; }
-  .hud-objective-wrap strong { margin-top: 0.1rem; font-size: 0.58rem; line-height: 1.25; }
-  .hud-bottom { padding: 0.25rem 0.35rem; }
-  .mode-chip { min-width: 0; font-size: 0.52rem; }
-  .boss-bar { top: 5.25rem; width: 72%; }
-
-  .pause-button,
-  .audio-button,
-  .campaign-button { top: 3.45rem; width: 2.25rem; height: 2.25rem; }
-  .pause-button { right: max(0.35rem, env(safe-area-inset-right)); }
-  .audio-button { right: calc(max(0.35rem, env(safe-area-inset-right)) + 2.5rem); }
-  .campaign-button { right: calc(max(0.35rem, env(safe-area-inset-right)) + 5rem); }
-
-  .touch-controls {
-    right: 0;
-    bottom: 0;
-    left: 0;
-    padding: 0.75rem max(0.3rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.3rem, env(safe-area-inset-left));
-  }
-  .touch-cluster.movement { width: 9.3rem; height: 8.2rem; }
-  .touch-cluster.actions {
-    width: 10rem;
-    height: 7.8rem;
-    grid-template-rows: 2.1rem 2.6rem 2.6rem;
-  }
-  .touch-button { width: 3.05rem; height: 3.05rem; }
-  .touch-button small { font-size: 0.4rem; }
-  .movement .right { left: 6.1rem; }
-  .movement .up { left: 3.05rem; bottom: 3.05rem; }
-  .movement .down { left: 3.05rem; }
-  .actions .touch-button { width: auto; height: auto; }
-  .actions .small[data-action="weapon-swap"] { font-size: 0.48rem; }
-  .touch-look {
-    top: max(4.5rem, calc(env(safe-area-inset-top) + 3.4rem));
-    right: 0.35rem;
-    bottom: auto;
-    left: 38%;
-    height: clamp(16rem, 42dvh, 22rem);
-  }
 
   .settings-screen { align-items: stretch; padding: max(0.35rem, env(safe-area-inset-top)) 0.35rem max(0.35rem, env(safe-area-inset-bottom)); }
   .settings-panel { width: 100%; max-height: 100%; }
@@ -2033,39 +1930,157 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
 #dojo-confirm kbd { margin-left: 0.5rem; }
 #dojo-confirm kbd[hidden] { display: none; }
 
-/* La surface de caméra se superpose au canvas, jamais aux actions du HUD. */
+/* Le cadre de jeu reste en 16:9. Sur téléphone, les pouces disposent de
+   leur propre espace, indépendamment de la direction de marche. */
 @media (pointer: coarse), (max-width: 760px) {
-  .icon-button { z-index: 21; }
-  .touch-controls {
-    --target-limit: 44px;
-    --target: min(var(--target-limit), calc((100vw - 46px) / 7), calc((177.77dvh - 46px) / 7));
-    align-items: end;
+  body[data-state="playing"] .game-shell {
+    --key: 44px;
+    --edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --rail: calc(2 * var(--key) + var(--edge) + 12px);
+    --head: calc(56px + env(safe-area-inset-top));
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    aspect-ratio: auto;
+    background:
+      linear-gradient(180deg, #090b11da, #17141ed6 60%, #090b11ec),
+      url("assets/kage-no-eki-key-art.png") center 48% / cover;
   }
-  body.largeTouch .touch-controls { --target-limit: 52px; }
-  body.leftHanded .touch-controls { flex-direction: row-reverse; }
-  body.leftHanded .touch-look { left: 0.45rem; right: 38%; }
-  .touch-cluster.movement {
+  body[data-state="playing"].largeTouch .game-shell { --key: 52px; }
+  body[data-state="playing"] .game-screen {
+    inset: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+  body[data-state="playing"] #game-canvas {
+    top: var(--head);
+    left: var(--rail);
+    width: calc(100% - 2 * var(--rail));
+    height: calc(100% - var(--head) - env(safe-area-inset-bottom));
+    object-fit: contain;
+    background: transparent;
+  }
+  body[data-state="playing"] .hud-top {
     display: grid;
-    grid-template-areas: ". up ." "left down right";
-    grid-template-columns: repeat(3, var(--target));
-    grid-template-rows: repeat(2, var(--target));
-    gap: 4px;
-    width: auto;
-    height: auto;
+    grid-template-columns: minmax(88px, 1fr) auto minmax(0, 2fr) auto;
+    grid-template-areas: "meters resources objective weapon";
+    gap: 8px;
+    height: var(--head);
+    align-items: center;
+    padding: env(safe-area-inset-top) calc(var(--edge) + 143px) 0 var(--edge);
+    background-color: #090b10;
+    border-bottom: 1px solid #886d47;
+    font-size: clamp(9px, 1.3vw, 12px);
   }
-  .movement .left { grid-area: left; }
-  .movement .right { grid-area: right; }
-  .movement .up { grid-area: up; }
-  .movement .down { grid-area: down; }
-  .movement .touch-button { position: static; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; }
-  .touch-cluster.actions {
-    width: auto;
-    height: auto;
-    grid-template-columns: repeat(4, var(--target));
-    grid-template-rows: repeat(3, var(--target));
-    gap: 4px;
+  .crest { display: none; grid-area: crest; }
+  .meter-stack { grid-area: meters; width: auto; min-width: 0; }
+  .meter-row { grid-template-columns: 2em 1fr 2em; gap: .25em; }
+  .hud-resources { grid-area: resources; display: grid; padding: 0; border: 0; gap: .4em; }
+  .hud-weapon { grid-area: weapon; width: clamp(105px, 16vw, 155px); padding: 4px; }
+  .hud-weapon-visual { width: 30px; height: 25px; }
+  .hud-weapon b { font-size: 1em; }
+  .hud-weapon small { font-size: .85em; }
+  .hud-objective-wrap {
+    display: block;
+    grid-area: objective;
+    padding: .2em .6em;
+    border-left: 2px solid var(--ember);
+    background: #030508db;
   }
-  .actions .touch-button { font-size: clamp(0.5rem, 1.5vw, 0.62rem); }
+  .hud-objective-wrap strong { white-space: normal; margin: 0; max-height: 4.64em; font-size: 1.1em; line-height: 1.16; }
+  .hud-objective-wrap .eyebrow, .hud-bottom { display: none; }
+  .boss-bar { top: var(--head); }
+  .announcement { top: calc(var(--head) + 2em); width: calc(100% - 2 * var(--rail)); font-size: clamp(12px, 2vw, 20px); }
+  .icon-button { z-index: 21; top: calc(5px + env(safe-area-inset-top)); width: 44px; height: 44px; }
+  .pause-button { right: var(--edge); }
+  .audio-button { right: calc(var(--edge) + 48px); }
+  .campaign-button { right: calc(var(--edge) + 96px); }
+  .touch-controls {
+    inset: var(--head) 0 env(safe-area-inset-bottom);
+    padding: 0 var(--edge);
+  }
+  .touch-cluster {
+    grid-template-columns: repeat(2, var(--key));
+    grid-auto-rows: var(--key);
+  }
+  .touch-cluster.movement { grid-template-areas: "up up" "left right" "down down"; }
+  .touch-cluster.actions { grid-template-areas: "switch interact" "weapon guard" "ranged dodge" "heavy attack"; }
+  .actions .touch-button, .actions .small[data-action="weapon-swap"] { font-size: 10px; }
+  body[data-state="playing"].fps-mode .touch-look {
+    inset: var(--head) var(--rail) env(safe-area-inset-bottom);
+  }
+}
+
+@media (max-width: 589px) and (aspect-ratio > 6/5) {
+  .hud-weapon { width: auto; }
+  .hud-weapon > span:last-child { display: none; }
+}
+
+@media (max-aspect-ratio: 6/5) and (pointer: coarse), (max-aspect-ratio: 6/5) and (max-width: 760px) {
+  body[data-state="playing"] .game-shell {
+    --edge: max(8px, 3vw);
+    --head: calc(env(safe-area-inset-top) + clamp(110px, 18dvh, 166px));
+    --key: clamp(44px, 13vw, 68px);
+    --pad-key: min(var(--key), calc((100vw - 2 * var(--edge) - 36px) / 6), max(44px, 7.8dvh));
+    --deck: calc(3 * var(--pad-key) + 8px + max(12px, env(safe-area-inset-bottom), 4dvh));
+    --scene: min(56.25vw, 100dvh - var(--head) - var(--deck) - 58px);
+    --shoulder: max(0px, (100dvh - var(--head) - var(--deck) - var(--scene) - 64px) * .32);
+    --screen-top: calc(var(--head) + var(--shoulder));
+  }
+  body[data-state="playing"].largeTouch .game-shell { --key: 78px; }
+  body[data-state="playing"] #game-canvas,
+  body[data-state="playing"].fps-mode .touch-look {
+    inset: var(--screen-top) 0 auto;
+    width: 100%;
+    height: var(--scene);
+  }
+  body[data-state="playing"] #game-canvas {
+    background: #07080d;
+    box-shadow: 0 -1px #8b7352, 0 1px #8b7352, 0 8px 18px #0008;
+  }
+  body[data-state="playing"] .hud-top {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "crest meters resources" "objective objective objective";
+    gap: 6px 12px;
+    padding: env(safe-area-inset-top) var(--edge) 8px;
+    background: linear-gradient(#080a0ff2, #0d101ba6);
+    border: none;
+    font-size: clamp(11px, 2.8vw, 14px);
+  }
+  .crest { display: grid; width: 42px; }
+  .hud-objective-wrap { min-height: 0; padding: 6px 10px; }
+  .hud-objective-wrap .eyebrow { display: block; font-size: .8em; }
+  .hud-objective-wrap strong { margin-top: 4px; }
+  .hud-weapon, .icon-button { top: calc(var(--screen-top) + var(--scene) + 8px); }
+  .hud-weapon { position: absolute; left: var(--edge); width: calc(100% - 2 * var(--edge) - 150px); height: 44px; }
+  .hud-weapon-visual { width: 32%; height: 34px; }
+  .hud-bottom {
+    display: flex;
+    inset: calc(var(--screen-top) + var(--scene) + 60px) var(--edge) calc(var(--deck) + 8px);
+    overflow: hidden;
+    padding: 0;
+    gap: 8px;
+    background: none;
+    color: #d7cebe;
+    letter-spacing: .14em;
+    font-size: 11px;
+  }
+  .hud-bottom::after { content: ""; height: 1px; flex: 1; background: #ac936a88; }
+  .mode-chip { font-size: inherit; }
+  .boss-bar { top: var(--screen-top); width: 72%; }
+  .announcement { top: calc(var(--screen-top) + 2em); width: 90%; font-size: clamp(14px, 3vw, 20px); }
+  .touch-controls { top: auto; padding: 0 var(--edge) max(12px, env(safe-area-inset-bottom), 4dvh); bottom: 0; }
+  .touch-cluster {
+    grid-template-columns: repeat(3, var(--pad-key));
+    grid-auto-rows: var(--pad-key);
+  }
+  .touch-cluster.movement { grid-template-areas: ". up ." "left . right" ". down ."; }
+  .touch-cluster.actions { grid-template-areas: "switch interact weapon" "ranged guard dodge" "heavy attack attack"; }
+  .touch-button { border-radius: 5px; }
+  .movement .touch-button { font-size: 20px; }
+  .touch-button small { font-size: clamp(8px, 2.1vw, 11px); }
+  .actions .touch-button, .actions .small[data-action="weapon-swap"] { font-size: clamp(10px, 2.85vw, 14px); }
 }
 
 /* Chronique du Pin Noir */

@@ -34,7 +34,13 @@
       for (const p of area.platforms) {
         if (p.y < y && x >= p.x && x < p.x + p.w) y = p.y;
       }
-      drops.push({ x, y, phase: fract(i * 0.618), speed: 0.78 + fract(i * 0.399) * 0.48 });
+      // Une rafale ne doit pas faire passer une goutte à travers le bord
+      // d'un toit plus haut avant son point d'impact.
+      let maxSlope = leak ? 0 : 0.2;
+      for (const p of area.platforms) {
+        if (p.y < y && p.x > x) maxSlope = Math.min(maxSlope, (p.x - x - 1) / (y - p.y));
+      }
+      drops.push({ x, y, maxSlope, phase: fract(i * 0.618), speed: 0.78 + fract(i * 0.399) * 0.48 });
     }
     return drops;
   }
@@ -199,7 +205,7 @@
         if (t < 0.67) {
           const progress = t / 0.67;
           const h = Math.round((y - (leak ? 26 : 72)) * (1 - (leak ? progress ** 2 : progress)));
-          const u = leak ? x : x + Math.round(h * (0.12 + gust * 0.08));
+          const u = x + Math.round(h * Math.min(drop.maxSlope, 0.12 + gust * 0.08));
           const len = leak ? 1 + Math.round(progress * 6) : 5;
           ctx.fillRect(u, y - h - len, 1, len);
           if (leak) ctx.fillRect(u - 1, y - h - 2, 2, 2);

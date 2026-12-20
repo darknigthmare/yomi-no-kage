@@ -7,6 +7,8 @@ function assert(condition, message) {
 
 const payloads = new Map();
 const events = [];
+let storageReads = 0;
+let storageChanged;
 class TestCustomEvent {
   constructor(type, init = {}) {
     this.type = type;
@@ -39,8 +41,14 @@ const arsenal = {
 };
 const window = {
   KageArsenal: arsenal,
+  addEventListener(type, handler) {
+    if (type === "storage") storageChanged = handler;
+  },
   localStorage: {
-    getItem: (key) => payloads.get(key) || null,
+    getItem(key) {
+      storageReads++;
+      return payloads.get(key) || null;
+    },
     setItem: (key, value) => payloads.set(key, String(value)),
     removeItem: (key) => payloads.delete(key),
   },
@@ -151,9 +159,75 @@ newer.currencies.mon = 888;
 save.save(newer);
 payloads.set(save.key, "{corrupted-json");
 const recovered = save.load();
+const recoveredFrom = save.storageStatus().recoverySource;
 assert(recovered.revision === expectedBackupRevision, "La copie précédente doit restaurer la révision saine.");
 assert(save.storageStatus().recoverySource === "backup", "La restauration doit signaler la copie de secours.");
 assert(save.storageStatus().dataRecovered, "Le diagnostic doit signaler la corruption récupérée.");
+
+// Redémarrer sans cache en mémoire afin de contrôler les deux clés sur disque.
+function reloadSave(localStorage = window.localStorage) {
+  const fresh = { localStorage, KageArsenal: arsenal };
+  vm.runInNewContext(fs.readFileSync("save.js", "utf8"), { window: fresh });
+  return fresh.KageSave;
+}
+
+const backupKey = save.storageStatus().backupKey;
+const backup = payloads.get(backupKey);
+for (const broken of [null, "", "null", "[]", "{}", '{"schema":2,"progress":null}']) {
+  if (broken === null) payloads.delete(save.key);
+  else payloads.set(save.key, broken);
+  const fresh = reloadSave();
+  assert(fresh.load().currencies.mon === 777, "Copie saine ignorée pour " + broken);
+  assert(fresh.storageStatus().recoverySource === "backup", "Source de reprise incorrecte.");
+  assert(payloads.get(backupKey) === backup, "La réparation a altéré la copie saine.");
+  assert(reloadSave().load().revision === expectedBackupRevision, "Réparation non persistée.");
+}
+
+payloads.set(save.key, "null");
+const guarded = reloadSave({
+  getItem: window.localStorage.getItem,
+  setItem() { throw new Error("QuotaExceededError"); },
+});
+assert(guarded.load().currencies.mon === 777, "Récupération en mémoire impossible.");
+assert(guarded.storageStatus().fallback, "La réparation refusée doit signaler le mode mémoire.");
+payloads.delete(backupKey);
+assert(guarded.load().currencies.mon === 777, "La reprise en mémoire a été perdue.");
+payloads.set(backupKey, backup);
+payloads.set(save.key, backup);
+let offline = false;
+const intermittent = reloadSave({
+  getItem(key) {
+    if (offline) throw new Error("Stockage indisponible");
+    return payloads.get(key);
+  },
+  setItem: window.localStorage.setItem,
+});
+assert(intermittent.load().currencies.mon === 777, "Lecture initiale indisponible.");
+offline = true;
+assert(intermittent.load().currencies.mon === 777, "Une panne de lecture a effacé la chronique.");
+assert(intermittent.storageStatus().fallback, "Le repli en mémoire doit être indiqué.");
+
+// Porte, collisions et HUD doivent partager les lectures sans exposer de référence mutable.
+save.setCampaignObjectiveState("passage", { progress: 1, target: 2, interactedTargetIds: ["a"] });
+storageReads = 0;
+for (let frame = 0; frame < 60; frame++) {
+  assert(!save.isCampaignObjectiveComplete("passage"), "Porte ouverte prématurément.");
+  assert(save.getCampaignObjectiveState("passage").progress === 1, "Progression incorrecte.");
+}
+assert(storageReads <= 1, "La boucle de jeu relit les objectifs sur disque.");
+save.getCampaignObjectiveState("passage").interactedTargetIds.push("b");
+assert(save.getCampaignObjectiveState("passage").interactedTargetIds.length === 1, "Référence mutable partagée.");
+save.completeCampaignObjective("passage");
+assert(save.isCampaignObjectiveComplete("passage"), "Objectif accompli ignoré.");
+save.reset();
+assert(!save.isCampaignObjectiveComplete("passage"), "Objectif conservé après réinitialisation.");
+const secondTab = reloadSave();
+secondTab.completeCampaignObjective("passage");
+storageChanged({ key: save.key });
+assert(save.isCampaignObjectiveComplete("passage"), "Écriture d'un autre onglet ignorée.");
+secondTab.clear();
+storageChanged({ key: null });
+assert(!save.isCampaignObjectiveComplete("passage"), "Ancien objectif rétabli après effacement.");
 
 const gameSource = fs.readFileSync("game.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
@@ -186,7 +260,7 @@ assert(events.some((event) => event.type === "yomi:save-updated"), "La sauvegard
 console.log(JSON.stringify({
   ok: true,
   schema: save.schema,
-  recoveredFrom: save.storageStatus().recoverySource,
+  recoveredFrom,
   campaign: {
     actsSupported: 7,
     zonesSupported: 28,

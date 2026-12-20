@@ -138,7 +138,7 @@ function bootVm() {
     matchMedia() {
       return { matches: false, addEventListener() {}, removeEventListener() {} };
     },
-    requestAnimationFrame() { return 1; },
+    requestAnimationFrame(callback) { sandbox.nextFrame ||= callback; return 1; },
     cancelAnimationFrame() {},
     fetch: async (url) => {
       if (String(url).startsWith("assets/modular/registry.json")) {
@@ -168,6 +168,53 @@ function almostEqual(actual, expected, tolerance = 1e-8) {
 (async () => {
   const { context, elements } = bootVm();
   const { KageGame, KageLevels, KageSave } = context;
+
+  // Une suspension en dehors d'un foyer ne doit perdre ni le temps 2D
+  // ni le temps FPS, ni abaisser les PV disponibles à la reprise.
+  KageSave.reset();
+  KageGame.openLoadout();
+  KageGame.closeLoadout();
+  assert.equal(KageSave.hasContinue(), false);
+  await KageGame.start();
+  const startAct = KageLevels.areas[KageGame.getState().sideAreaId].actId;
+  KageGame.debug.step(0.25);
+  KageGame.debug.setHealth(12);
+  KageGame.pause();
+  const paused = KageSave.getProgress();
+  almostEqual(paused.elapsed, 0.25);
+  almostEqual(paused.timeByAct[startAct].side, 0.25);
+  assert.equal(paused.health, 100);
+  await KageGame.continue();
+  almostEqual(KageGame.campaignSnapshot().completion.elapsed, 0.25);
+  KageGame.debug.setMode("fps");
+  KageGame.debug.step(0.25);
+  KageGame.debug.step(0.25);
+  assert.ok(KageGame.openLoadout());
+  almostEqual(KageSave.getProgress().timeByAct[startAct].fps, 0.5);
+  KageGame.closeLoadout();
+  KageGame.debug.setMode("side");
+  KageGame.debug.step(0.125);
+  assert.ok(KageGame.openCampaign());
+  const atHub = KageSave.getProgress();
+  almostEqual(atHub.elapsed, 0.875);
+  assert.ok(KageGame.campaignAction("duel", KageLevels.duelists[0].id).ok);
+  for (let i = 0; i < 8; i++) KageGame.debug.step(0.25);
+  KageGame.pause();
+  assert.deepEqual(KageSave.getProgress(), atHub);
+  KageGame.pause();
+  KageGame.interact();
+  assert.deepEqual(KageSave.getProgress(), atHub);
+  KageGame.closeCampaign();
+  KageGame.debug.step(0.125);
+  KageGame.debug.setPlayerCombat({ invulnerable: 0 });
+  assert.ok(KageGame.debug.damagePlayer(999));
+  const now = performance.now();
+  for (let i = 1; i <= 90 && KageGame.getState().status === "dying"; i++) {
+    context.nextFrame(now + i * 33);
+  }
+  assert.equal(KageGame.getState().status, "ended");
+  almostEqual(KageSave.getProgress().elapsed, 1);
+  assert.equal(KageSave.getProgress().health, 100);
 
   for (const [areaId, enemyId] of [
     ["kurokawa-back-street", "back-regular-04"],
@@ -350,6 +397,8 @@ function almostEqual(actual, expected, tolerance = 1e-8) {
   profile.progress.consumedCheckpointIds = [migratedCheckpoint.id];
   KageSave.save(profile);
   await KageGame.start({ continue: true });
+  assert.equal(KageGame.getState().checkpoint, null, "Un ancien foyer ne doit pas activer les services de la zone suivante.");
+  assert.ok(!KageGame.getState().consumedCheckpoints.includes("older-area-checkpoint"));
   KageGame.debug.setPlayer2d({
     x: migratedCheckpoint.x - KageGame.getState().player2d.w / 2,
     y: 273,
@@ -362,6 +411,21 @@ function almostEqual(actual, expected, tolerance = 1e-8) {
     KageSave.load().campaign.completedObjectiveIds.includes(migratedObjective.id),
     "Un checkpoint consommé par une ancienne sauvegarde ne doit pas bloquer la campagne.",
   );
+
+  // Après un changement des identifiants, retrouver le foyer par la zone
+  // de campagne. Ne jamais utiliser un membre hérité comme point de reprise.
+  for (const [areaId, spawnId] of [
+    ["retired-area", "retired-spawn"],
+    [migratedCheckpointArea.id, "constructor"],
+    ["constructor", "checkpoint"],
+  ]) {
+    KageSave.setProgress({ areaId, spawnId, checkpoint: migratedCheckpoint.id });
+    await KageGame.start({ continue: true });
+    const restored = KageGame.getState();
+    assert.equal(restored.sideAreaId, migratedCheckpointArea.id);
+    assert.equal(restored.checkpoint, migratedCheckpoint.id);
+    assert.equal(restored.player2d.x, migratedCheckpointArea.spawns[migratedCheckpoint.spawnId].x);
+  }
 
   // Une zone réellement nettoyée reste vide après reconstruction du runtime.
   KageSave.reset();

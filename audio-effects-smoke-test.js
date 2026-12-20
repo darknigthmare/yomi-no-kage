@@ -14,6 +14,9 @@ const events = [];
 audio._tone = audio._noiseBurst = event => events.push(event);
 const silent = () => {
   for (const [method, [cue]] of Object.entries(effects)) assert.equal(audio[method](cue), false);
+  for (const method of ["playImpact", "playKatana", "playShot", "playCombatCue", "playWeapon", "playTransition"]) {
+    assert.equal(audio[method](), false, method);
+  }
   assert.equal(events.length, 0);
 };
 silent(); // Avant le geste de déverrouillage.
@@ -26,8 +29,29 @@ audio.context.state = "running";
 audio.muted = true;
 silent();
 audio.muted = false;
+audio.setMasterVolume(0);
+silent();
+audio.setMasterVolume(0.72);
+audio.masterGain = { gain: {
+  cancelScheduledValues() {},
+  setValueAtTime(value) { this.value = value; },
+  linearRampToValueAtTime(value) { this.value = value; },
+} };
+audio._onVisibility({ type: "pagehide" });
+silent();
+assert.equal(audio.masterGain.gain.value, 0);
+assert.equal(audio.isMuted(), false, "masquer la page ne change pas la préférence");
+audio.setMasterVolume(0.31);
+assert.equal(audio.masterGain.gain.value, 0, "réglage modifié en arrière-plan");
+audio._onVisibility({ type: "pageshow" });
+assert.equal(audio.masterGain.gain.value, 0.31);
 audio.sfxVolume = audio.ambienceVolume = 0;
 silent();
+audio.ambienceVolume = 1;
+assert.equal(audio.playImpact(), false);
+assert.equal(audio.playWeather("rain"), true, "météo indépendante des effets");
+audio.context.currentTime += 4;
+events.length = 0;
 audio.sfxVolume = audio.ambienceVolume = 1;
 assert.equal(audio.playWeather("rain", 0), false);
 assert.equal(audio.playWeather("inconnu"), false);
