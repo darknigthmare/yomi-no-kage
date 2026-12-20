@@ -61,6 +61,7 @@ const report = {
   fpsDirectionalWeaponRigFrames: 0,
   fpsPlayerWeaponRigFrames: 0,
   akaUshiNeckRigFrames: 0,
+  akaUshiDirectionalAnchors: 0,
 };
 
 function assert(condition, message) {
@@ -217,19 +218,25 @@ function validateAttachmentRig(rig, label) {
       && rig.renderOrder.join(",") === "body,attachment",
     `${label}: ordre body/attachment invalide`,
   );
+  const validAnchor = (point) => Array.isArray(point) && point.length === 2
+    && point.every((value) => Number.isFinite(value) && value >= 0 && value <= 1);
   let count = 0;
   for (const animation of animationNames) {
     const frames = rig?.animations?.[animation] || [];
     assert(frames.length === 6, `${label}: ${animation} n'a pas 6 attachmentRig`);
+    // Les deux profils utilisent les mêmes repères que les poses latérales.
+    if (animation !== "death") {
+      for (const direction of fpsDirections) {
+        if (direction === "left" || direction === "right") continue;
+        const points = rig?.directionalAnchors?.[direction]?.[animation];
+        const valid = Array.isArray(points) && points.length === 6 && points.every(validAnchor);
+        assert(valid, `${label}: ${direction}/${animation}, 6 ancres normalisées attendues`);
+        if (valid) report.akaUshiDirectionalAnchors += points.length;
+      }
+    }
     for (const [index, frame] of frames.entries()) {
       count += 1;
-      assert(
-        Array.isArray(frame?.anchor)
-          && frame.anchor.length === 2
-          && frame.anchor.every((value) =>
-            Number.isFinite(value) && value >= 0 && value <= 1),
-        `${label}: ${animation}/${index} anchor invalide`,
-      );
+      assert(validAnchor(frame?.anchor), `${label}: ${animation}/${index} anchor invalide`);
       assert(Number.isFinite(frame?.angle), `${label}: ${animation}/${index} angle invalide`);
       assert(
         Number.isFinite(frame?.scale) && frame.scale >= 0 && frame.scale <= 2,
@@ -338,9 +345,9 @@ report.environmentSprites = environmentFiles.length;
 report.environmentLayers = environmentFiles.filter((file) => /[\\/]layers[\\/]/i.test(file)).length;
 report.environmentProps = environmentFiles.filter((file) => /[\\/]props[\\/]/i.test(file)).length;
 report.environmentPlatforms = environmentFiles.filter((file) => /[\\/]platforms[\\/]/i.test(file)).length;
-assert(report.environmentSprites === 218, `sprites de décor: ${report.environmentSprites}, exactement 218 attendus`);
+assert(report.environmentSprites === 234, `sprites de décor: ${report.environmentSprites}, exactement 234 attendus`);
 assert(report.environmentLayers === 28, `couches de parallaxe: ${report.environmentLayers}, exactement 28 attendues`);
-assert(report.environmentProps === 86, `accessoires de décor: ${report.environmentProps}, exactement 86 attendus`);
+assert(report.environmentProps === 102, `accessoires de décor: ${report.environmentProps}, exactement 102 attendus`);
 assert(report.environmentPlatforms === 84, `tuiles de plateforme: ${report.environmentPlatforms}, exactement 84 attendues`);
 
 const registryPath = path.join(modularRoot, "registry.json");

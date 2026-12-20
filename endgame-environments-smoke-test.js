@@ -21,6 +21,10 @@ const packs = {
       "emergency-generator",
       "rainwater-pump",
       "yomi-warp-arch",
+      "coin-lockers",
+      "street-bench",
+      "traffic-cones",
+      "recycling-bins",
     ],
     platforms: [
       "asphalt-left",
@@ -51,6 +55,10 @@ const packs = {
       "cyber-shrine-lantern",
       "transit-access-gate",
       "damaged-power-relay",
+      "courier-bot",
+      "holo-planter",
+      "battery-bank",
+      "neon-kiosk",
     ],
     platforms: [
       "tech-street-left",
@@ -81,6 +89,8 @@ const packs = {
       "infected-root-cluster",
       "campfire-ring",
       "yomi-cave-arch",
+      "jizo-moss",
+      "mushroom-stump",
     ],
     platforms: [
       "forest-earth-center",
@@ -111,6 +121,8 @@ const packs = {
       "field-marker",
       "burning-crop-pile",
       "yomi-warp-torii",
+      "wicker-baskets",
+      "drying-fish",
     ],
     platforms: [
       "paddy-dike-center",
@@ -152,7 +164,7 @@ const environmentManifest = readJson("assets/modular/manifests/environments.json
 assert.equal(environmentManifest.count, 7);
 assert.deepEqual(environmentManifest.totals, {
   layers: 28,
-  props: 86,
+  props: 102,
   platforms: 84,
 });
 
@@ -168,7 +180,7 @@ for (const [zoneId, expected] of Object.entries(packs)) {
   assert.deepEqual(packManifest.renderStandard.resolution, targetSize);
   assert.deepEqual(packManifest.totals, {
     layers: 4,
-    props: 12,
+    props: expected.props.length,
     platforms: 12,
   });
 
@@ -197,7 +209,7 @@ for (const [zoneId, expected] of Object.entries(packs)) {
     const localManifest = readJson(`${packRoot}/${groupName}/manifest.json`);
     const expectedIds = expected[groupName];
     assert.equal(localManifest.schema, 2);
-    assert.equal(localManifest.count, 12);
+    assert.equal(localManifest.count, expectedIds.length);
     assert.deepEqual(localManifest.grid, { columns: 4, rows: 3 });
     assert.equal(localManifest.alphaSourceDerivedAtBuild, true);
     assert.equal(fs.existsSync(absolute(localManifest.source)), true);
@@ -208,7 +220,7 @@ for (const [zoneId, expected] of Object.entries(packs)) {
     );
 
     const globalItems = globalZone[groupName].items;
-    assert.equal(globalItems.length, 12);
+    assert.equal(globalItems.length, expectedIds.length);
     for (const sprite of localManifest.sprites) {
       assert.equal(sprite.transparentPadding, 8, `${sprite.id}: padding`);
       assert.deepEqual(sprite.groundAnchor, [0.5, 1], `${sprite.id}: ancre sol`);
@@ -223,7 +235,7 @@ for (const [zoneId, expected] of Object.entries(packs)) {
   }
 }
 
-assert.equal(allFinalFiles.size, 112, "112 sprites finaux d'expansion attendus");
+assert.equal(allFinalFiles.size, 124, "124 sprites finaux d'expansion attendus");
 
 const gameSource = fs.readFileSync(absolute("game.js"), "utf8");
 for (const marker of [
@@ -247,5 +259,5 @@ const gameScript = indexSource.match(/<script src="game\.js\?v=(\d+)"><\/script>
 
 assert.ok(Number(gameScript?.[1]) >= 42, "le moteur chargé doit inclure les environnements de fin de jeu");
 console.log("Expansion environment smoke test passed.");
-console.log("  4 packs / 16 layers / 48 props / 48 platforms");
+console.log("  4 packs / 16 layers / 60 props / 48 platforms");
 console.log("  previews: ?preview=contemporary, ?preview=cyberpunk, ?preview=forest, ?preview=fields");

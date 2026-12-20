@@ -164,7 +164,7 @@ const runtimeProps = areas.flatMap((area) =>
 
 assert(kurokawaPropsManifest?.schema >= 2, "manifest Kurokawa: schema frontal absent");
 assert(kurokawaPropsManifest?.count === 14, "manifest Kurokawa: 14 props/variantes attendus");
-assert(environmentsManifest?.totals?.props === 86, "manifest environnements: total de 86 props attendu");
+assert(environmentsManifest?.totals?.props === 102, "manifest environnements: total de 102 props attendu");
 assert(kurokawaZoneManifest?.props?.renderPolicy?.gameplayProps === "front-orthographic", "Kurokawa: politique de projection frontale absente");
 assert(kurokawaZoneManifest?.props?.renderPolicy?.threeQuarterVariants === "background-only", "Kurokawa: politique arrière-plan des vues 3/4 absente");
 

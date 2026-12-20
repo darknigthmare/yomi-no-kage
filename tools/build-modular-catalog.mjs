@@ -249,12 +249,17 @@ if (fs.existsSync(environmentManifestPath)) {
     for (const groupName of ["props", "platforms"]) {
       const group = zone[groupName] || {};
       for (const file of group.items || []) {
+        // Les planches complémentaires ont leur propre source et leur ancre locale.
+        const sprite = metadataById.get(path.posix.parse(file).name);
+        const local = sprite?.source && sprite.sourceFile === path.posix.join(path.posix.dirname(file), "manifest.json")
+          ? sprite : null;
         metadataByFile.set(file, {
+          ...local,
           ...metadataByFile.get(file),
           lore: zone.lore || "",
           gameplay: zone.gameplay || "",
-          prompt: group.prompt || "",
-          sourceFile,
+          prompt: (local ? local.prompt : group.prompt) || "",
+          sourceFile: local?.sourceFile || sourceFile,
         });
       }
     }
@@ -447,17 +452,10 @@ const environmentPngs = walkFiles(path.join(modularRoot, "environments"))
   .filter((file) => !/(^|[\\/])(source|sources|tmp|depth-portals)([\\/]|$)/i.test(file))
   .filter((file) => !/(?:^|[-_.])(source|raw|alpha|contact|atlas|preview)(?:[-_.]|$)/i.test(path.basename(file)));
 const environments = environmentPngs.map((file) => {
-  const normalized = toWebPath(file).toLowerCase();
-  const type = /\/layers\//.test(normalized)
-    ? "environment-layer"
-    : (/(platform|tile|ground|ledge|bridge|roof)/.test(normalized)
-    ? "platform"
-    : (/(prop|house|maison|torii|bamboo|bambou|tree|lantern|cart|well|shrine|gate)/.test(normalized)
-      ? "prop"
-      : "environment-layer"));
-  const asset = assetFromPng(file, type);
   const relativeParts = path.relative(path.join(modularRoot, "environments"), file).split(path.sep);
-  const zoneId = relativeParts[0];
+  const [zoneId, group] = relativeParts;
+  const type = group === "props" ? "prop" : group === "platforms" ? "platform" : "environment-layer";
+  const asset = assetFromPng(file, type);
   asset.id = `${type}-${zoneId}-${metadataForFile(file).id || path.basename(file, ".png")}`;
   if (type === "environment-layer" && !metadataForFile(file).name) {
     const zone = titleFromId(relativeParts[0]);

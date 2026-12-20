@@ -712,6 +712,11 @@ def build_atlas_group(
             )
         sprites.append(sprite_record)
 
+    # Les objets issus d'autres planches sont produits par build-daily-life-props.cjs.
+    manifest_path = group_root / "manifest.json"
+    if kind == "props" and manifest_path.exists():
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        sprites.extend(sprite for sprite in existing["sprites"] if sprite.get("source"))
     manifest = {
         "schema": 2,
         "zoneId": pack.zone_id,
@@ -732,7 +737,6 @@ def build_atlas_group(
         "chroma": chroma,
         "sprites": sprites,
     }
-    manifest_path = group_root / "manifest.json"
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -804,6 +808,7 @@ def project_path(path: Path) -> str:
 
 def global_environment_record(pack: PackSpec) -> dict[str, object]:
     pack_root = ENVIRONMENT_ROOT / pack.zone_id
+    props = json.loads((pack_root / "props" / "manifest.json").read_text(encoding="utf-8"))
     prompts = PACK_PROMPTS[pack.zone_id]
     layers = {}
     for layer_id in ("sky", "far", "mid", "near"):
@@ -824,8 +829,8 @@ def global_environment_record(pack: PackSpec) -> dict[str, object]:
             "manifest": project_path(pack_root / "props" / "manifest.json"),
             "prompt": prompts["props"],
             "items": [
-                project_path(pack_root / "props" / f"{sprite_id}.png")
-                for sprite_id in pack.props
+                project_path(pack_root / "props" / sprite["file"])
+                for sprite in props["sprites"]
             ],
         },
         "platforms": {
@@ -891,14 +896,22 @@ def validate_pack(pack: PackSpec) -> dict[str, object]:
                 elif image.getchannel("A").getbbox() is None:
                     errors.append(f"{path}: couche transparente vide")
 
+    counts = {}
     for kind, names in (("props", pack.props), ("platforms", pack.platforms)):
         manifest_path = pack_root / kind / "manifest.json"
         if not manifest_path.exists():
             errors.append(f"{manifest_path}: absent")
             continue
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest.get("count") != 12:
-            errors.append(f"{manifest_path}: 12 sprites attendus")
+        if kind == "props":
+            extras = [sprite for sprite in manifest.get("sprites", []) if sprite.get("source")]
+            names += tuple(sprite["id"] for sprite in extras)
+            for sprite in extras:
+                if not (ROOT / sprite["source"]).is_file():
+                    errors.append(f"{sprite['id']}: planche complémentaire absente")
+        counts[kind] = len(names)
+        if manifest.get("count") != len(names) or len(set(names)) != len(names):
+            errors.append(f"{manifest_path}: {len(names)} sprites distincts attendus")
         if [sprite.get("id") for sprite in manifest.get("sprites", [])] != list(names):
             errors.append(f"{manifest_path}: ordre ou identifiants incohérents")
         for sprite_id in names:
@@ -940,8 +953,7 @@ def validate_pack(pack: PackSpec) -> dict[str, object]:
     return {
         "zoneId": pack.zone_id,
         "layers": 4,
-        "props": len(pack.props),
-        "platforms": len(pack.platforms),
+        **counts,
         "layerModes": layer_modes,
     }
 

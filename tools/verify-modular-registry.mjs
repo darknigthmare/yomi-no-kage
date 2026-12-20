@@ -157,8 +157,8 @@ const expectedCounts = {
   animationSheets: 530,
   framePngs: 3180,
   weapons: 61,
-  environmentSprites: 218,
-  catalogAssets: 385,
+  environmentSprites: 234,
+  catalogAssets: 401,
 };
 
 for (const [key, expected] of Object.entries(expectedCounts)) {
@@ -421,6 +421,24 @@ for (const character of registry.characters || []) {
 const environmentByFile = new Map(
   (registry.environments || []).map((asset) => [asset.file, asset]),
 );
+const scenery = readJson(localFile("assets/modular/manifests/environments.json"));
+for (const zone of scenery?.zones || []) {
+  for (const [group, type] of [["props", "prop"], ["platforms", "platform"]]) {
+    for (const file of zone[group].items) {
+      const sprite = environmentByFile.get(file);
+      assert(sprite?.type === type, `${file}: type ${type} attendu dans le registre`);
+      assert(catalogById.get(sprite?.id)?.file === file, `${file}: catalogue désynchronisé`);
+    }
+  }
+  const props = `assets/modular/environments/${zone.id}/props`;
+  for (const item of readJson(localFile(`${props}/manifest.json`))?.sprites || []) {
+    if (!item.source) continue;
+    const sprite = environmentByFile.get(`${props}/${item.file}`);
+    assert(sprite?.projection === item.projection && sprite?.contactMode === item.contactMode
+      && sprite?.groundAnchor?.join() === item.groundAnchor?.join(), `${item.id}: ancre ou projection désynchronisée`);
+    if (item.name) assert(sprite?.name === item.name, `${item.id}: nom de décor désynchronisé`);
+  }
+}
 for (const [id, file, variantFile] of [
   [
     "tour-guet-kurokawa",
