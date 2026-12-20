@@ -145,12 +145,54 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement.id), "procession-start");
     assert.deepEqual(await hero(), before);
     assert.equal(await page.innerText("[data-total]"), "0 %");
+    await page.click("#procession-hall > summary");
+    await page.click("#oath-hall > summary");
+    const oaths = await page.evaluate(() => KageGame.campaignSnapshot().duels.oaths);
+    const challenges = page.locator("#oath-list button");
+    assert.equal(oaths.length, 6);
+    assert.equal(await page.innerText("#oath-count"), "0/6 · 0 %");
+    assert.deepEqual(await challenges.locator(".oath-goal").allTextContents(), oaths.map(d => d.goal));
+    for (const [width, height] of [[390, 844], [568, 320], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      await challenges.first().scrollIntoViewIfNeeded();
+      const percentages = page.locator("#campaign-completion strong");
+      assert.equal(await percentages.count(), 2);
+      assert.ok(await percentages.evaluateAll(nodes => nodes.every(n => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return range.getClientRects().length === 1 && n.parentElement.scrollWidth <= n.parentElement.clientWidth + 1;
+      })), "Pourcentage sur une seule ligne à " + width + " px");
+      assert.equal(await challenges.evaluateAll(nodes => nodes.filter(n =>
+        n.scrollWidth > n.clientWidth + 1 || n.clientHeight < 44).length), 0, String(width));
+      await page.waitForFunction(() => document.querySelector("#oath-list img").naturalWidth === 576);
+      await page.screenshot({ path: path.join(dir, "serments-" + width + ".png") });
+    }
+    for (const [i, entry] of oaths.entries()) {
+      await challenges.nth(i).click();
+      await capture(entry);
+      assert.equal(await page.textContent("#view-mode-label"), "SERMENTS DE MINUIT");
+      assert.ok((await page.innerText("#hud-objective")).includes(entry.goal));
+      await page.evaluate(() => {
+        const { debug, getState } = KageGame;
+        const p = getState().playerFps;
+        debug.setFpsEnemy(0, { x: p.x, y: p.y - 0.45, hp: 1 });
+        KageGame.attack();
+        for (let n = 0; n < 20 && getState().mode === "fps"; n++) debug.step(0.1);
+      });
+      await page.waitForSelector("#campaign-screen.active");
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.campaignId), entry.id);
+      assert.match(await page.innerText("#oath-result"), i === 1 || i === 4 ? /Serment tenu/ : /Serment rompu/);
+      assert.deepEqual(await hero(), before);
+    }
+    assert.equal(await page.innerText("#oath-count"), "2/6 · 33 %");
+    assert.equal(await page.innerText("[data-total]"), "0 %");
     await page.reload();
     await page.evaluate(async () => { await KageGame.continue(); KageGame.openCampaign(); });
     assert.equal(await page.innerText("#duel-count"), "13/13 · 100 %");
     assert.equal(await page.innerText("#procession-count"), "6/6 · 100 %");
+    assert.equal(await page.innerText("#oath-count"), "2/6 · 33 %");
     assert.deepEqual(errors, []);
-    console.log("13 duels, procession, records et 3 formats validés dans Chromium", browser.version(), dir);
+    console.log("13 duels, procession, 6 serments, records et 3 formats validés dans Chromium", browser.version(), dir);
   } finally {
     await browser.close();
   }

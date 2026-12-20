@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "procession-v1";
+  const ASSET_VERSION = "serments-v1";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -4482,22 +4482,22 @@
   }
 
   function duelRoster(profile) {
-    const times = profile.progress?.duelTimes || {};
-    const procession = (window.KageLevels?.bossRush || []).map(({ id, court }) => {
-      const enemy = modularRoster.characters.find(c => c.id === id);
-      return { id, name: enemy?.name, court: court.label, portrait: enemy?.fpsDirections?.front?.animations?.idle };
-    });
-    const entries = (window.KageLevels?.duelists || []).map(({ id, arena }) => {
+    const levels = window.KageLevels;
+    function describe({ id, court, arena, goal }) {
       const character = modularRoster.characters.find(c => c.id === id);
+      const times = goal ? profile.progress?.oathTimes : profile.progress?.duelTimes;
       return {
-        id, name: character?.name || "Chargement…", bestMs: times[id] || 0,
-        court: window.KageLevels.duelArenas[arena].label, ready: Boolean(character),
+        id, name: character?.name, goal, bestMs: times?.[id] || 0,
+        court: (court || levels.duelArenas[arena]).label, ready: Boolean(character),
         portrait: character?.fpsDirections?.front?.animations?.idle,
       };
-    });
+    }
+    const entries = (levels?.duelists || []).map(describe);
+    const oaths = (levels?.oaths || []).map(describe);
     return {
       entries, done: entries.filter(d => d.bestMs).length,
-      rush: { entries: procession, cleared: profile.progress?.bossRush?.cleared || 0,
+      oaths, kept: oaths.filter(d => d.bestMs).length,
+      rush: { entries: (levels?.bossRush || []).map(describe), cleared: profile.progress?.bossRush?.cleared || 0,
         bestMs: profile.progress?.bossRush?.bestMs || 0 },
       available: game.mode === "side" && !game.pendingTravel && !game.duel,
       last: game.lastDuel || null,
@@ -4513,7 +4513,8 @@
   function startDuel(id) {
     const levels = window.KageLevels;
     const rush = id === "procession";
-    const lineup = rush ? levels?.bossRush : [levels?.duelists?.find(d => d.id === id)];
+    const lineup = rush ? levels?.bossRush
+      : [levels?.duelists?.find(d => d.id === id) || levels?.oaths?.find(d => d.id === id)];
     if (!lineup?.length || game.duel || game.mode !== "side" || game.status !== "campaign"
         || game.pendingTravel || !lineup.every(d => d && modularRoster.characters.some(c => c.id === d.id))) {
       return { ok: false, reason: "duel" };
@@ -4535,7 +4536,8 @@
     // Le duel possède sa propre simulation. Le monde de campagne reste
     // suspendu, même si le joueur arrive en plein combat ou depuis la pause.
     const trial = createGameState(campaign.loadout, definition);
-    trial.duel = { campaign, id, lineup, rush, round, elapsed, victoryMs: 0 };
+    trial.duel = { campaign, id, lineup, rush, round, elapsed, victoryMs: 0,
+      oath: opponent.oath, goal: opponent.goal, fired: false, brokePosture: false };
     trial.settings = game.settings;
     if (round) trial.health = Math.min(100, game.health + 12);
     trial.kills = campaign.kills;
@@ -4544,10 +4546,11 @@
     trial.ammo = round ? game.ammo : rangedAmmoCapacity(ranged);
     trial.ammoByType[rangedAmmoType(ranged)] = trial.ammo;
     const enemy = trial.fps.missions[0].enemies[0];
-    if (rush) enemy.authoredHp = true;
+    if (opponent.hp) enemy.authoredHp = true;
     equipRosterEntry(enemy, entry, 40 + (opponent.arena ?? round));
     enemy.duelist = true;
     enemy.behaviorFamily = opponent.family;
+    if (opponent.attack) enemy.duelAttack = { ...fpsEnemyCombatProfile(enemy), ...opponent.attack };
     enemy.ai.heading = Math.PI / 2;
     clearHeldControls();
     game = trial;
@@ -4556,15 +4559,32 @@
     showOnly(null);
     lastTime = performance.now();
     enterFps(0, false);
+    // Les duellistes à distance laissent à Akio le temps d’entrer avant d’armer leur premier tir.
+    if (enemy.duelAttack?.ranged) enemy.attackCooldown = game.invulnerable;
     updateHud();
     canvas.focus?.({ preventScroll: true });
+  }
+
+  // Figer la condition au coup décisif. Les actions pendant l'animation
+  // de mort ne peuvent ni valider ni annuler un serment.
+  function oathMet(hit) {
+    const duel = game.duel;
+    switch (duel.oath) {
+      case "parry": return game.perfectParries > 0;
+      case "untouched": return game.health === 100;
+      case "shot": return Boolean(hit?.ranged);
+      case "break": return duel.brokePosture;
+      case "blade": return !duel.fired;
+      case "heavy": return Boolean(hit?.heavy);
+      default: return false;
+    }
   }
 
   function finishDuel(outcome) {
     const duel = game.duel;
     if (!duel) return false;
     const { campaign, id, victoryMs, lineup, round, rush } = duel;
-    const result = { id, outcome, ms: victoryMs, record: false, rush };
+    const result = { id, outcome, ms: victoryMs, record: false, rush, oath: duel.oath };
     if (rush) {
       // Un repli pendant l'animation de mort valide uniquement cette salle.
       const cleared = round + Number(Boolean(victoryMs));
@@ -4577,11 +4597,14 @@
       if (result.record || cleared > best.cleared) {
         window.KageSave?.setProgress?.({ bossRush: { cleared, bestMs: result.record ? victoryMs : best.bestMs } });
       }
+    } else if (victoryMs && duel.oath && !duel.kept) {
+      result.outcome = "broken";
     } else if (victoryMs) {
       result.outcome = "won";
-      const times = savedProgress()?.duelTimes || {};
+      const key = duel.oath ? "oathTimes" : "duelTimes";
+      const times = savedProgress()?.[key] || {};
       result.record = !times[id] || victoryMs < times[id];
-      if (result.record) window.KageSave?.setProgress?.({ duelTimes: { ...times, [id]: victoryMs } });
+      if (result.record) window.KageSave?.setProgress?.({ [key]: { ...times, [id]: victoryMs } });
     }
     clearHeldControls();
     document.exitPointerLock?.();
@@ -5898,6 +5921,7 @@
   }
 
   function fpsEnemyCombatProfile(enemy) {
+    if (enemy.duelAttack) return enemy.duelAttack;
     const family = enemy.behaviorFamily || enemyBehaviorFamily(enemy);
     if (isMassiveEnemy(enemy)) {
       const phase = activeMassivePhase(enemy);
@@ -6262,9 +6286,12 @@
         }
         if (!enemy.attackHitApplied && progress >= profile.activeAt) {
           enemy.attackHitApplied = true;
-          const targetInFront = Math.abs(
-            normalizeAngle(targetHeading - ai.heading),
-          ) <= Math.PI * 0.38;
+          // Une flèche suit l’axe pris au début de la tension de l’arc.
+          // Une esquive latérale hors du trait doit suffire, même de loin.
+          const angle = normalizeAngle(targetHeading - ai.heading);
+          const targetInFront = Math.abs(angle) <= Math.PI * 0.38
+            && (!profile.aimWidth || Math.abs(Math.sin(angle) * distance) <= profile.aimWidth);
+          if (profile.sound) playAudio("playWeapon", profile.sound, profile.ranged ? "ranged" : "swing");
           if (
             targetInFront
             && distance <= profile.reach + 0.12
@@ -6340,15 +6367,21 @@
             ai.heading = targetHeading;
           }
           if (enemy.duelist && retreating) ai.heading = targetHeading;
+          // Si Akio maintient la pression, un duelliste à distance se défend
+          // après une courte retraite, même contre le mur du fond.
+          const tooClose = profile.ranged && distance < profile.minRange * 0.72;
+          enemy.pressureTime = enemy.duelist && ai.targetVisible && tooClose
+            ? (enemy.pressureTime || 0) + dt : 0;
           if (
             ai.targetVisible
             && distance <= profile.reach + 0.12
             && !attackLaneBlocked
-            && (!profile.ranged || distance >= profile.minRange * 0.72)
+            && (!tooClose || enemy.pressureTime >= 0.5)
             && (!shouldReposition || !moved)
             && enemy.attackCooldown <= 0
           ) {
             ai.heading = targetHeading;
+            enemy.pressureTime = 0;
             enemy.attackDuration = profile.attackDuration;
             enemy.attack = profile.attackDuration;
             enemy.attackKind = profile.attackKind;
@@ -6620,6 +6653,7 @@
     const rangedStats = rangedSpec.stats;
     const rangedDamage = rangedSpec.damage;
     game.ammo -= 1;
+    if (game.duel?.oath) game.duel.fired = true;
     game.ammoByType[rangedAmmoType(rangedWeapon)] = game.ammo;
     persistAmmoMap();
     game.attackCooldown = rangedSpec.cooldown;
@@ -6749,6 +6783,7 @@
     enemy.postureDelay = 1.15;
     const postureBroken = enemy.posture >= enemy.maxPosture;
     if (postureBroken) {
+      if (game.duel?.oath) game.duel.brokePosture = true;
       enemy.posture = 0;
       enemy.postureBrokenTimer = enemy.boss || isMassiveEnemy(enemy) ? 0.72 : 0.5;
     }
@@ -6807,7 +6842,10 @@
       enemy.attack = 0;
       if (game.duel) {
         game.duel.victoryMs = Math.max(1, Math.round(game.duel.elapsed * 1000));
-        if (game.duel.round + 1 === game.duel.lineup.length) playAudio("playDuel", "won");
+        if (game.duel.oath) game.duel.kept = oathMet(normalized);
+        if (game.duel.round + 1 === game.duel.lineup.length) {
+          playAudio("playDuel", game.duel.kept === false ? "lost" : "won");
+        }
         else playAudio("playPickup");
         return true;
       }
@@ -6922,6 +6960,7 @@
         );
         attacker.postureDelay = 1.3;
         if (attacker.posture >= attacker.maxPosture) {
+          if (game.duel?.oath) game.duel.brokePosture = true;
           attacker.posture = 0;
           attacker.postureBrokenTimer = attacker.boss ? 0.82 : 0.62;
           attacker.hurtTimer = Math.max(attacker.hurtTimer || 0, attacker.postureBrokenTimer);
@@ -11035,7 +11074,10 @@
     "rescue-platform": { lamp: [147, 195, 234], air: "drip" },
     "rescue-relay": { lamp: [179, 102, 248], air: "data" },
   };
-  const FPS_COURT_AIR = { pine: "spore", flower: "petal", ember: "ember", bolt: "spark" };
+  const FPS_COURT_AIR = {
+    pine: "spore", flower: "petal", ember: "ember", bolt: "spark",
+    moon: "ember", snake: "drip", mask: "spore", rice: "dust", flag: "spark", fan: "petal",
+  };
   const FPS_AIR = {
     ember: { cue: "fire", speed: 0.34 },
     spore: { cue: "spirit", speed: 0.12 },
@@ -11065,6 +11107,12 @@
       flower: ["...###...", "...###...", "##..#..##", "###...###", ".##.#.##.", "...#.#...", "..##.##..", ".###.###.", "..#...#.."],
       ember:  [".....#...", "....##...", "...###...", ".#.####..", ".#####.#.", "####.####", "###...###", ".##...##.", "...###..."],
       bolt:   ["....####.", "...####..", "..####...", ".####....", "#########", "....####.", "...####..", "..###....", ".##......"],
+      moon:   ["...####..", "..###....", ".###.....", ".##......", ".##......", ".###.....", "..###..#.", "...####..", "....##..."],
+      snake:  ["...####..", "..##..##.", "..###....", "...####..", ".....###.", "......##.", ".##...##.", "..#####..", "...###..."],
+      mask:   ["..#...#..", ".#######.", ".##...##.", "#..###..#", "##..#..##", ".###.###.", "..#...#..", "..#####..", "...###..."],
+      rice:   ["....#....", "..#.#.#..", ".##.#.##.", "..#####..", ".#..#..#.", ".##.#.##.", "..#####..", "....#....", "....#...."],
+      flag:   ["..#......", "..######.", "..##..#..", "..#..###.", "..######.", "..#......", "..#......", "..#......", ".###....."],
+      fan:    ["..#####..", ".#######.", "#########", ".#..#..#.", "..#.#.#..", "...###...", "....#....", "...###...", "........."],
     };
     const rect = (x, y, w, h, color) => {
       c.fillStyle = color;
@@ -11819,6 +11867,29 @@
     drawMiniMap(mission);
   }
 
+  // Les deux pointes se rejoignent dans la fenêtre de parade. Dessinées
+  // dans le masque du personnage, elles disparaissent derrière les murs.
+  function drawOathWindup(enemy, center, top, height) {
+    const profile = enemy.duelAttack;
+    if (!profile || enemy.attack <= 0 || enemy.attackHitApplied || !isEnemyAlive(enemy)) return;
+    const impact = enemy.attack - enemy.attackDuration * (1 - profile.activeAt);
+    if (impact <= 0) return;
+    const imminent = impact <= PLAYER_PARRY_WINDOW;
+    const x = Math.round(center);
+    const y = Math.round(clamp(top + height * 0.12, 14, H - 12));
+    const gap = game.settings.reducedMotion ? 9 : 5 + Math.round(14 * clamp(impact, 0, 0.7));
+    const color = imminent ? "#fff6cb" : profile.ranged ? "#83e0f6" : "#ff9c6a";
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const dx = x + sign * (gap + i);
+        ctx.fillStyle = "#170f20";
+        ctx.fillRect(dx - 1, y - i - 1, 4, 2 * i + 4);
+        ctx.fillStyle = color;
+        ctx.fillRect(dx, y - i, 2, 2 * i + 2);
+      }
+    }
+  }
+
   function drawFpsEnemy(enemy, distance, angle) {
     const massiveBoss = isMassiveEnemy(enemy);
     const profile = enemy.massiveProfile?.renderProfile || {
@@ -11999,6 +12070,7 @@
       ) {
         drawProjectedWeapon();
       }
+      drawOathWindup(enemy, projection.screenX, renderTop, renderHeight);
       ctx.restore();
       return;
     }
@@ -12466,6 +12538,7 @@
     if (dom.seals.title !== sealTitle) dom.seals.title = sealTitle;
     hudText(dom.score, game.kills);
     hudText(dom.mode, game.duel?.rush ? "LA PROCESSION DES SIX"
+      : game.duel?.oath ? "SERMENTS DE MINUIT"
       : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE");
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
     hudText(dom.hint, controls?.hint(game.mode, nearbyPortal?.prompt) ?? (game.mode === "side"
@@ -12504,6 +12577,14 @@
     if (game.duel) {
       const { elapsed, victoryMs } = game.duel;
       const seconds = ((victoryMs || elapsed * 1000) / 1000).toFixed(2).replace(".", ",");
+      if (game.duel.oath) {
+        const { oath, goal, kept } = game.duel;
+        const maintain = oath === "untouched" || oath === "blade";
+        const text = victoryMs ? (kept ? "Serment tenu" : "Serment rompu")
+          : maintain && !oathMet() ? "Serment rompu"
+          : !maintain && oathMet() ? "Condition remplie · Vaincre" : goal;
+        return `${text} · ${seconds} s · E retour`;
+      }
       if (game.duel.rush) {
         const { round, lineup } = game.duel;
         return `Salle ${round + 1}/${lineup.length} · ${seconds} s · E pour rentrer`;

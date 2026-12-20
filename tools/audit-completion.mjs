@@ -28,7 +28,8 @@ const rescueEnemies = new Set(rescues.flatMap(distribution));
 const encounters = new Set([...mandatory, ...annexEnemies, ...rescueEnemies]);
 const duelists = new Set(levels.duelists.map(d => d.id));
 const procession = new Set(levels.bossRush.map(boss => boss.id));
-const playable = new Set([...encounters, ...duelists, ...procession]);
+const oaths = new Set(levels.oaths.map(boss => boss.id));
+const playable = new Set([...encounters, ...duelists, ...procession, ...oaths]);
 const route = levels.campaignRuntime.linearRoute.map(id => levels.areas[id]);
 const errors = [];
 const percentage = (ready, total) => total ? Math.round(10000 * ready / total) / 100 : 0;
@@ -125,6 +126,10 @@ const report = {
   bossRush: levels.bossRush.map(({ court, id }) => ({
     label: court.label, ids: [id], views: views(new Set([id])),
   })),
+  oaths: levels.oaths.map(({ court, id, goal }) => ({
+    label: court.label, goal, ids: [id], views: views(new Set([id])),
+  })),
+  oathViews: views(oaths),
   duelViews: views(duelists), bossRushViews: views(procession),
   playableViews: views(playable), playableEnemies: [...playable],
   sideSheets, playerSheets, scenery, equipment,
@@ -141,6 +146,8 @@ const report = {
     ))])),
   campaignEnemies: [...mandatory],
   readyCharacters: coverage.totals.fullCharacters,
+  nextCharacters: [...coverage.queue].sort((a, b) => Number(playable.has(b.id)) - Number(playable.has(a.id)))
+    .slice(0, 3).map(({ id, name, missing }) => ({ id, name, missing })),
   missingByMission: [...missions, ...annexes, ...rescues].map(m => ({
     id: m.id, enemies: distribution(m).filter(id => remaining.has(id)),
   })),
@@ -156,7 +163,7 @@ if ((strictCampaign || process.argv.includes("--require-campaign-art")) && repor
   errors.push(`Vues manquantes pour la campagne : ${report.campaignViews.missing}`);
 }
 if (strictPlayable && report.playableViews.missing) {
-  errors.push(`Vues manquantes pour les missions, les duels et la procession : ${report.playableViews.missing}`);
+  errors.push(`Vues manquantes dans les missions et les épreuves du refuge : ${report.playableViews.missing}`);
 }
 if (strictMissions && report.encounterViews.missing) {
   errors.push(`Vues manquantes dans les missions FPS : ${report.encounterViews.missing}`);
@@ -193,10 +200,18 @@ if (process.argv.includes("--json")) {
   console.log(`Ensemble des missions FPS — ${encounters.size} personnages, ${format(report.encounterViews)} vues dessinées.`);
   console.log(`Défi des treize — ${report.duels.length} arènes, ${duelists.size} adversaires, ${format(report.duelViews)} vues dessinées.`);
   console.log(`La procession des six — ${report.bossRush.length} arènes, ${procession.size} boss, ${format(report.bossRushViews)} vues dessinées.`);
-  console.log(`Missions, duels et procession — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
+  console.log(`Serments de minuit — ${report.oaths.length} arènes, ${oaths.size} boss, ${format(report.oathViews)} vues dessinées.`);
+  console.log(`Missions et épreuves du refuge — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
   console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches FPS.`);
   console.log(`Dōjō — ${report.playableWeapons} entrées jouables, dont ${report.startingWeapons} au départ. Le catalogue graphique recense ${equipment} sprites d’équipement.`);
   console.log(`\nBestiaire entier — ${sheets} planches FPS présentes, ${format(report.rosterViews)} vues non latérales dessinées et ${report.rosterViews.missing} manquantes.`);
+  const families = { legacy: "Historiques", regular: "Ordinaires", special: "Spéciaux", miniboss: "Sous-boss", boss: "Boss", giant: "Géants" };
+  for (const [family, counts] of Object.entries(report.categoryViews)) {
+    if (counts.missing) console.log(`  ${families[family] || family} — ${format(counts)} vues dessinées, ${counts.missing} à produire.`);
+  }
+  if (report.nextCharacters.length) {
+    console.log("Prochains personnages à illustrer — " + report.nextCharacters.map(c => c.name).join(", ") + ".");
+  }
   if (report.strictValidation) console.log(`Contrôle strict réussi pour ${report.strictValidation.charactersReady} personnages et ${report.strictValidation.logicalFramesChecked} poses.`);
 }

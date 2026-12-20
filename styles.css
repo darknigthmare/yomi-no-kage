@@ -2102,7 +2102,7 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
   cursor: pointer;
 }
 .chronicle-progress > small { display: block; color: #add6c0; font: .8rem Georgia, serif; }
-.chronicle-progress strong { font-size: 1.2rem; color: #ebac64; }
+.chronicle-progress strong { font-size: 1.2rem; color: #ebac64; white-space: nowrap; }
 .chronicle-progress progress {
   display: block;
   height: .4rem;
@@ -2173,7 +2173,7 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
   cursor: pointer; color: #ffda95; padding: .67rem .55rem;
   font: bold .91rem/1.35 Georgia, serif; background: linear-gradient(110deg, #39211f, #19191d);
 }
-#duel-count, #procession-count { display: inline-block; margin-left: .3rem; font: bold .72rem/1.3 monospace; color: #b6e4d3; }
+#duel-count, #procession-count, #oath-count { display: inline-block; margin-left: .3rem; font: bold .72rem/1.3 monospace; color: #b6e4d3; }
 .duel-notice { padding: .55rem; font: .82rem/1.38 Georgia, serif; }
 .duel-notice p { margin: 0; }
 #procession-hall summary { background: linear-gradient(110deg, #17323b, #15141f); }
@@ -2187,7 +2187,10 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
 #procession-faces img { margin-right: -180px; clip-path: inset(0 180px 0 0); }
 #procession-best { margin-top: .5rem; color: #b6e4d3; }
 #procession-start { margin-top: .55rem; width: 100%; white-space: normal; }
-#procession-result:not(:empty), #duel-result:not(:empty) { margin-top: .5rem; color: #fccc8c; }
+#procession-result:not(:empty), #duel-result:not(:empty), #oath-result:not(:empty) { margin-top: .5rem; color: #fccc8c; }
+#oath-hall summary { background: linear-gradient(110deg, #432444, #181827); }
+#oath-list .oath-goal { color: #ebc7ed; margin: .15rem 0; }
+#oath-list .won .oath-goal { color: #92dec8; }
 .duel-list { display: grid; grid-template-columns: minmax(0, 1fr); }
 .duel-row {
   display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center;

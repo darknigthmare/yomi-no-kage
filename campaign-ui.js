@@ -38,6 +38,11 @@
     duelHelp: document.getElementById("duel-help"),
     duelResult: document.getElementById("duel-result"),
     duelList: document.getElementById("duel-list"),
+    oathHall: document.getElementById("oath-hall"),
+    oathCount: document.getElementById("oath-count"),
+    oathHelp: document.getElementById("oath-help"),
+    oathResult: document.getElementById("oath-result"),
+    oathList: document.getElementById("oath-list"),
     processionHall: document.getElementById("procession-hall"),
     processionCount: document.getElementById("procession-count"),
     processionFaces: document.getElementById("procession-faces"),
@@ -155,7 +160,7 @@
       <details class="progress-notes" ${notesOpen ? "open" : ""}><summary>Calcul des pourcentages</summary>
         <p>Chaque étape vaut un point sur ${overall.total}. La route en compte ${story.total}.
           Chaque zone inclut son objectif. Les contrats comptent pour la chronique entière.
-          Les sauvetages et l’arsenal sont suivis séparément.</p>
+          Les sauvetages, les épreuves du refuge et l’arsenal sont suivis séparément.</p>
         <div>Objectifs<b>${ratio(progress.objectives)}</b></div>
       </details>
       <div>Sauvetages bonus<b>${ratio(progress.rescues)}</b></div>
@@ -233,22 +238,23 @@
 
   function renderDuels(duels) {
     if (!duels || !dom.duelHall) return;
-    const { entries, done, available, last, rush } = duels;
+    const { entries, done, available, last, rush, oaths, kept } = duels;
     const format = ms => (ms / 1000).toFixed(3).replace(".", ",") + " s";
     const percent = entries.length ? Math.floor(100 * done / entries.length) : 0;
     dom.duelCount.textContent = `${done}/${entries.length} · ${percent} %`;
     dom.duelHelp.textContent = available
       ? "Choisis un adversaire. Tes ressources et ta position seront restaurées. Seul ton meilleur temps compte."
       : "Retourne en 2D avant de choisir un adversaire.";
-    const opponent = last && (last.rush ? rush.entries : entries).find(d => d.id === last.id);
+    const opponent = last && (last.rush ? rush.entries : last.oath ? oaths : entries).find(d => d.id === last.id);
     let result = "";
     if (opponent) {
       const outcome = last.outcome === "won"
-        ? (last.record ? "Record" : "Victoire") + " · " + format(last.ms)
+        ? (last.oath ? "Serment tenu · " : "") + (last.record ? "Record" : "Victoire") + " · " + format(last.ms)
+        : last.outcome === "broken" ? "Boss vaincu · Serment rompu"
         : last.outcome === "lost" ? "Défaite" : "Duel interrompu";
       result = opponent.name + " · " + outcome;
     }
-    dom.duelResult.textContent = last?.rush ? "" : result;
+    dom.duelResult.textContent = last?.rush || last?.oath ? "" : result;
     if (dom.processionHall && rush?.entries.length) {
       const total = rush.entries.length;
       dom.processionCount.textContent = `${rush.cleared}/${total} · ${Math.floor(rush.cleared * 100 / total)} %`;
@@ -265,7 +271,7 @@
       dom.processionStart.disabled = !available || !ready;
       dom.processionStart.textContent = !available ? "Reviens en 2D" : ready ? "Entrer en lice" : "Chargement…";
     }
-    dom.duelList.innerHTML = entries.map((entry, index) => {
+    const row = (entry, index) => {
       const label = entry.bestMs ? format(entry.bestMs) : "Défier";
       const portrait = entry.portrait && (global.KageAssets?.resolve?.(entry.portrait) || entry.portrait);
       return `<button type="button" class="duel-row${entry.bestMs ? " won" : ""}"
@@ -273,10 +279,20 @@
         ${available && entry.ready ? "" : "disabled"}>
         <span class="duel-portrait" aria-hidden="true">${portrait
           ? `<img loading="lazy" src="${escapeHtml(portrait)}" width="216" height="48" alt="">` : ""}</span>
-        <span><b>${escapeHtml(entry.name)}</b><small>${String(index + 1).padStart(2, "0")} · ${escapeHtml(entry.court)}</small>
+        <span><b>${escapeHtml(entry.name || "Chargement…")}</b><small>${String(index + 1).padStart(2, "0")} · ${escapeHtml(entry.court)}</small>
+        ${entry.goal ? `<small class="oath-goal">${escapeHtml(entry.goal)}</small>` : ""}
         <em>${entry.bestMs ? "✓ " : ""}${label}</em></span>
       </button>`;
-    }).join("");
+    };
+    dom.duelList.innerHTML = entries.map(row).join("");
+    if (dom.oathHall && oaths?.length) {
+      dom.oathCount.textContent = `${kept}/${oaths.length} · ${Math.floor(100 * kept / oaths.length)} %`;
+      dom.oathHelp.textContent = available
+        ? "Vaincs chaque boss en respectant son serment pour inscrire ton temps. Tes ressources sont rendues au retour."
+        : "Retourne en 2D avant de choisir un serment.";
+      dom.oathResult.textContent = last?.oath ? result : "";
+      dom.oathList.innerHTML = oaths.map(row).join("");
+    }
   }
 
   function renderActs(snapshot) {
@@ -529,13 +545,13 @@
   global.addEventListener("yomi:campaign-updated", (event) => {
     render(event.detail?.snapshot);
     if (event.detail?.action === "duel-result") {
-      const { id, rush } = event.detail.result;
-      const hall = rush ? dom.processionHall : dom.duelHall;
+      const { id, rush, oath } = event.detail.result;
+      const hall = rush ? dom.processionHall : oath ? dom.oathHall : dom.duelHall;
       hall.open = true;
-      const button = rush ? dom.processionStart : dom.duelList.querySelector(`[data-campaign-id="${id}"]`);
+      const button = hall.querySelector(`[data-campaign-id="${rush ? "procession" : id}"]`);
       button?.focus({ preventScroll: true });
       button?.scrollIntoView({ block: "nearest" });
-      const label = rush ? dom.processionResult : dom.duelResult;
+      const label = rush ? dom.processionResult : oath ? dom.oathResult : dom.duelResult;
       setStatus(label.textContent, event.detail.result.outcome === "won" ? "success" : "neutral");
     }
   });

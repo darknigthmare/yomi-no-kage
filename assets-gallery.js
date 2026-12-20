@@ -156,6 +156,8 @@
     const duelCoverage = count(duelists.map(d => d.id));
     const procession = levels.bossRush || [];
     const processionCoverage = count(procession.map(boss => boss.id));
+    const oaths = levels.oaths || [];
+    const oathCoverage = count(oaths.map(boss => boss.id));
     const bestiary = count(catalog.filter(c => c.fpsDirections).map(c => c.id));
     audit.querySelector("summary").textContent =
       `Vues FPS dessinées · Campagne ${campaign.ratio} · Bestiaire ${bestiary.ratio}`;
@@ -194,7 +196,9 @@
       ${acts}<h3>Intérieurs annexes · ${additional.ratio}</h3>${extra(annexes)}
       <h3>Sauvetages · ${bonus.ratio}</h3>${extra(rescues)}
       <h3>Défi des treize · ${duelCoverage.ratio}</h3>${courts}
-      <h3>La procession des six · ${processionCoverage.ratio}</h3>${stages}`;
+      <h3>La procession des six · ${processionCoverage.ratio}</h3>${stages}
+      <h3>Serments de minuit · ${oathCoverage.ratio}</h3>
+      ${oaths.map(({ id, court, goal }) => group(court.label, [id], escapeHtml(goal))).join("")}`;
     container.onclick = event => {
       const id = event.target.closest("[data-character]")?.dataset.character;
       if (id) openAsset(id, "front");
@@ -390,7 +394,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=procession-v1"))
+  fetch(assetUrl("assets/modular/catalog.json?v=serments-v1"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

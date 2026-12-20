@@ -64,10 +64,10 @@
     return { cleared: bestMs ? 6 : cleared, bestMs };
   }
 
-  function normalizeDuelTimes(value) {
+  function normalizeDuelTimes(value, pattern) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return {};
     return Object.fromEntries(Object.entries(value).filter(([id, ms]) =>
-      /^mb-\d\d-[a-z0-9-]+$/.test(id) && Number.isSafeInteger(ms) && ms > 0
+      pattern.test(id) && Number.isSafeInteger(ms) && ms > 0
     ).slice(0, 64));
   }
 
@@ -148,6 +148,7 @@
         elapsed: 0,
         timeByAct: {},
         duelTimes: {},
+        oathTimes: {},
         bossRush: { cleared: 0, bestMs: 0 },
         visitedAreas: [],
         takenPickupIds: [],
@@ -346,7 +347,8 @@
         score: number(source.progress?.score, defaults.progress.score, 0, 999999999),
         elapsed: number(source.progress?.elapsed, defaults.progress.elapsed, 0, 99999999),
         timeByAct: normalizeActTimes(source.progress?.timeByAct),
-        duelTimes: normalizeDuelTimes(source.progress?.duelTimes),
+        duelTimes: normalizeDuelTimes(source.progress?.duelTimes, /^mb-\d\d-[a-z0-9-]+$/),
+        oathTimes: normalizeDuelTimes(source.progress?.oathTimes, /^boss-\d\d-[a-z0-9-]+$/),
         bossRush: normalizeBossRush(source.progress?.bossRush),
         visitedAreas: uniqueStrings(source.progress?.visitedAreas).slice(0, 64),
         takenPickupIds: uniqueStrings(source.progress?.takenPickupIds).slice(0, 512),

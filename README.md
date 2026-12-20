@@ -39,6 +39,7 @@ la place laissée au jeu en portrait et en paysage.
 | Sauvetages FPS | 5 missions, 10 lanternes |
 | Défi des treize | 13 duels FPS dans 4 arènes |
 | La procession des six | 6 boss consécutifs dans 6 autres arènes FPS |
+| Serments de minuit | 6 combats de boss indépendants, 6 conditions de victoire et 6 nouvelles arènes |
 | Ambiances 2D | 12 variantes, dont 3 zones orageuses |
 | Coffres cachés en FPS | 7 |
 | Boss liés aux objectifs | 9 |
@@ -139,6 +140,19 @@ de la première salle. Tu retrouves ensuite ta campagne dans son état initial.
 
 [Voir la météo et les six arènes](docs/meteo-et-procession.jpg).
 
+## Serments de minuit
+
+Depuis la 2D, ouvre le refuge avec `C`, puis **Le Pin Noir → Serments de minuit**.
+Choisis un boss et lis son serment sous le nom de l’arène. Contre le Bourreau,
+attends le coup pour placer une parade parfaite. Face au Maître Nō, garde
+assez de projectiles pour porter le coup fatal à distance.
+
+Le chronomètre n’inscrit un record que si le boss tombe et que le serment
+est tenu. `E` ou `V` permet d’abandonner. Tu retrouves au refuge tes PV et tes
+munitions de campagne. Les six records sont indépendants de la chronique.
+
+[Voir les six combats et leurs conditions](docs/serments-de-minuit.jpg).
+
 ## FPS et matériaux
 
 Les **17 intérieurs FPS** comprennent sept missions de campagne, cinq
@@ -185,15 +199,16 @@ Les cinq annexes utilisent 24 personnages, dont 12 également présents en
 campagne. Les [sauvetages](docs/bestiaire-sauvetages.jpg) en utilisent 25,
 dont 18 inédits en FPS. Les **60 personnages distincts** des 17 intérieurs
 ont leurs **360/360 vues**. Le Défi des treize ajoute **78 vues**.
-La procession ajoute **36 vues** de six boss, soit **474/474** pour les
-79 adversaires présents en FPS et **474/630 (75,24 %)** dans le bestiaire entier.
+La procession et les Serments de minuit ajoutent **36 vues chacun**. Cela donne
+**510/510** pour les 85 adversaires présents en FPS et **510/630 (80,95 %)**
+dans le bestiaire entier.
 Les 21 sous-boss ont chacun leurs six vues non latérales.
 Les profils gauche et droit des sept premiers ennemis ont été recalibrés
 à partir de leurs originaux archivés. Pour les autres, le moteur ajuste la
 taille d’affichage à chaque pose en gardant les pieds au sol.
 
 [L’artbook](assets.html) donne les pourcentages des actes, des intérieurs
-annexes, des sauvetages, des duels, de la procession et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
+annexes, des sauvetages, des épreuves du refuge et du bestiaire complet. Choisir « Comparer les 8 vues » pour examiner
 une même pose sous tous les angles. Le [bilan détaillé](docs/COMPLETION.md)
 explique le calcul et présente les planches de contrôle. Les consignes de
 dessin sont dans `assets/modular/manifests/directional-authoring-prompts.json`.
@@ -230,7 +245,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/bdae31d124140d8b48c7a7dd2cfb7dc8222b5b71).
+charge les ressources lourdes depuis le [commit des dessins FPS](https://github.com/darknigthmare/yomi-no-kage/commit/7a362dc60ac33a653a14cae7f8f70a1176dc0c35).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -286,6 +301,9 @@ node --check game.js
 node --check level-data.js
 node --check save.js
 node tools/audit-completion.mjs --json
+node tools/test-side-walkthrough.cjs --damage
+node tools/test-fps-walkthrough.cjs
+node tools/test-fps-walkthrough.cjs --60hz
 node campaign-playthrough-smoke-test.js
 node dojo-rewards-smoke-test.js
 node audio-campaign-smoke-test.js

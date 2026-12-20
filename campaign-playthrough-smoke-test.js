@@ -285,11 +285,14 @@ async function testDuels() {
   assert.equal(levels.duelists.length, 13);
   assert.equal(new Set(levels.duelists.map(d => d.id)).size, 13);
   assert.equal(new Set(levels.duelArenas.map(a => a.map.join(""))).size, 4);
-  const courts = levels.duelArenas.concat(levels.bossRush.map(d => d.court));
-  assert.equal(new Set(courts.map(a => a.map.join(""))).size, 10);
+  const courts = levels.duelArenas.concat([...levels.bossRush, ...levels.oaths].map(d => d.court));
+  assert.equal(new Set(courts.map(a => a.map.join(""))).size, 16);
+  assert.equal(new Set(levels.oaths.map(d => d.oath)).size, 6);
   assert.equal(new Set(levels.bossRush.map(d => d.id)).size, 6);
   for (const court of courts) {
     const { map, start, boss } = court;
+    assert.ok(map.every(row => row.length === map[0].length && /^1[01]+1$/.test(row)), court.label);
+    assert.ok(!map[0].includes("0") && !map.at(-1).includes("0"), court.label);
     const queue = [[Math.floor(start[0]), Math.floor(start[1])]];
     const cells = new Set(queue.map(String));
     for (const [x, y] of queue) {
@@ -311,6 +314,7 @@ async function testDuels() {
     delete data.revision;
     delete data.updatedAt;
     delete data.progress.duelTimes;
+    delete data.progress.oathTimes;
     delete data.progress.bossRush;
     return { data, state: getState(), area: snapshot() };
   };
@@ -445,14 +449,56 @@ async function testDuels() {
   assert.equal(game.campaignSnapshot().duels.last.outcome, "lost");
   assert.deepEqual(save.getProgress().bossRush, record);
   assert.deepEqual(campaign(), initial);
+
+  // Un boss tué en dehors des conditions ne peut pas donner un record.
+  for (const { id, oath, hp } of levels.oaths) {
+    enter(id);
+    assert.equal(debug.combatSnapshot().fpsEnemies[0].hp, hp);
+    if (oath === "untouched") debug.setHealth(99);
+    if (oath === "blade") {
+      game.ranged();
+      settle();
+    }
+    const p = getState().playerFps;
+    debug.setFpsEnemy(0, { x: p.x, y: p.y - 0.42, hp: 1 });
+    assert.ok(game.attack());
+    for (let n = 0; n < 20 && getState().mode === "fps"; n++) debug.step(0.1);
+    assert.equal(game.campaignSnapshot().duels.last.outcome, "broken", id);
+    assert.deepEqual(save.getProgress().oathTimes, {});
+    assert.deepEqual(campaign(), initial);
+  }
+  const blade = levels.oaths.find(d => d.oath === "blade").id;
+  enter(blade);
+  game.interact();
+  assert.equal(game.campaignSnapshot().duels.last.outcome, "left");
+  assert.equal(game.campaignSnapshot().duels.kept, 0);
+  const winBlade = delay => {
+    enter(blade);
+    for (let i = 0; i < delay; i++) debug.step(0.1);
+    const p = getState().playerFps;
+    debug.setFpsEnemy(0, { x: p.x, y: p.y - 0.42, hp: 1 });
+    game.attack();
+    for (let n = 0; n < 20 && getState().mode === "fps"; n++) debug.step(0.1);
+    assert.equal(game.campaignSnapshot().duels.last.outcome, "won");
+    return save.getProgress().oathTimes[blade];
+  };
+  const oathRecord = winBlade(0);
+  assert.ok(oathRecord > 0);
+  assert.equal(winBlade(3), oathRecord);
+  assert.equal(game.campaignSnapshot().duels.last.record, false);
+  assert.deepEqual(save.getProgress().duelTimes, times);
+  assert.deepEqual(save.getProgress().bossRush, record);
+  assert.deepEqual(campaign(), initial);
   game.closeCampaign();
   assert.equal(game.campaignAction("duel", first).ok, false);
   await resume();
+  assert.equal(game.campaignSnapshot().duels.kept, 1);
+  assert.equal(save.getProgress().oathTimes[blade], oathRecord);
   assert.equal(game.campaignSnapshot().duels.done, 13);
   assert.equal(game.campaignSnapshot().duels.rush.bestMs, record.bestMs);
   console.log("Procession des six, transferts, repli, records et défaites vérifiés");
   assert.equal(game.campaignSnapshot().completion.overall.percent, 100);
-  console.log("13 duels, 4 arènes, défaite, repli et records vérifiés");
+  console.log("13 duels, 6 serments, 16 arènes, défaite, repli et records vérifiés");
 }
 
 async function completeRescues() {

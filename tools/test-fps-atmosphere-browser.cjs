@@ -12,6 +12,8 @@ async function testInteriors() {
   KageLevels.duelArenas.forEach((_, i) => rooms.push({
     duel: KageLevels.duelists.find(d => d.arena === i).id,
   }));
+  for (const { id } of KageLevels.oaths) rooms.push({ duel: id });
+  KageLevels.bossRush.forEach((boss, i) => rooms.push({ duel: "procession", round: i + 1 }));
 
   const ctx = document.querySelector("#game-canvas").getContext("2d");
   const frame = () => new Promise(requestAnimationFrame);
@@ -43,11 +45,20 @@ async function testInteriors() {
   }
 
   for (const room of rooms) {
-    await KageGame.start();
-    if (room.duel) {
+    if (room.round > 1) {
+      // Reprendre la procession depuis la salle qui vient d’être mesurée.
+      pause();
+      const p = getState().playerFps;
+      debug.setFpsPlayer({ angle: 0 });
+      debug.setFpsEnemy(0, { x: p.x + 0.45, y: p.y, hp: 1 });
+      KageGame.attack();
+      for (let n = 0; n < 20 && getState().bossRushRound < room.round; n++) debug.step(0.1);
+    } else if (room.duel) {
+      await KageGame.start();
       KageGame.openCampaign();
       KageGame.campaignAction("duel", room.duel);
     } else {
+      await KageGame.start();
       debug.setSideArea(room.area);
       debug.warpToPortal(room.gate);
       KageGame.interact();
@@ -57,6 +68,7 @@ async function testInteriors() {
     const { walkable, id } = debug.fpsMissionSnapshot();
     const check = (v, message) => { if (!v) throw Error(id + " — " + message); };
     check(getState().mode === "fps" && getState().status === "paused", "entrée FPS");
+    if (room.round) check(getState().duelId === KageLevels.bossRush[room.round - 1].id, "ordre des salles");
     // Aligner la caméra avec une lampe à deux cases, puis frôler un mur.
     let pose, wall;
     walkable.forEach((row, y) => row.forEach((open, x) => {
@@ -112,9 +124,9 @@ async function testInteriors() {
     page.on("response", r => { if (r.status() >= 400) errors.push(r.url()); });
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/");
     await page.waitForFunction(() => window.KageGame?.debug.assetStatus().roster.ready);
-    assert.equal(await page.evaluate(testInteriors), 21);
+    assert.equal(await page.evaluate(testInteriors), 33);
     assert.deepEqual(errors, []);
-    console.log("17 intérieurs et 4 arènes — faisceaux, particules, profondeur, pause et mouvement réduit vérifiés.");
+    console.log("17 intérieurs et 16 arènes — faisceaux, particules, profondeur, pause et mouvement réduit vérifiés.");
   } finally {
     await browser.close();
   }

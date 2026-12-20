@@ -17,9 +17,13 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Armes et perspective FPS
 
+[Comparer les six arènes des Serments de minuit et les silhouettes sous six angles](serments-de-minuit.jpg)
+
+Les contrôles à 33 et 16,67 ms vérifient que le premier tir de Murasaki touche Akio immobile après la protection d’entrée et qu’un pas de côté permet de l’éviter. Les trois tireurs peuvent riposter après une demi-seconde de pression continue au contact. Les captures montrent les poses au repos. Deux mouvements restent à examiner au ralenti, la hauteur de la main du Maître Nō quand il est touché de dos et le mouvement des mains du Brigadier en fin d’attaque de dos.
+
 - **Akio.** Les points de prise suivent chaque pose et le miroir gauche/droite. En vue subjective, les doigts passent devant le manche et les manches rejoignent le bas du cadre. Sur 53 armes, le test mesure 3 816 contacts, 432 montages de chaînes et 180 cas de tir.
 - **Ennemis.** La prise touche un pixel opaque sur 44 armes à main sur 44, contre 30 au départ. Le joug de l’Aka-Ushi possède son propre point d’attache. Le test parcourt 22 680 poses actives et 5 670 poses de mort pour 105 ennemis.
-- **Profondeur.** Les acteurs, autels, lanternes et coffres sont triés selon leur profondeur dans l’axe de la caméra. Chaque colonne de mur découpe les silhouettes. Sur les 1 008 poses de repos étudiées pour les 21 rôles de boss, les dépassements calculés du plafond passent de 596 à zéro. Le contrôle en jeu inclut les 17 missions FPS et les 19 adversaires des arènes.
+- **Profondeur.** Les acteurs, autels, lanternes et coffres sont triés selon leur profondeur dans l’axe de la caméra. Chaque colonne de mur découpe les silhouettes. Sur les 1 008 poses de repos étudiées pour les 21 rôles de boss, les dépassements calculés du plafond passent de 596 à zéro. Les tests du rendu dans Chromium couvrent les 17 missions FPS et les 25 adversaires des 16 arènes.
 
 ## Combat et lisibilité en mouvement
 

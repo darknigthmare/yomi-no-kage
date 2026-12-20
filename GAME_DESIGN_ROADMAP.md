@@ -28,6 +28,7 @@ route complète de la forêt de Kai au Shogun Zero :
 | Sauvetages FPS | 5 missions et 10 lanternes |
 | Défi des treize | 4 arènes et 13 duels FPS chronométrés |
 | La procession des six | 6 nouvelles salles et 6 boss en série |
+| Serments de minuit | 6 arènes avec objectifs de combat et records séparés |
 | Parallaxe et météo | 5 à 6 plans par zone, 12 ambiances 2D |
 | Largeur 2D cumulée | 86 400 px |
 
@@ -77,10 +78,11 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 - 105 ennemis sont déclarés et résolus dans le registre ;
 - 8 directions, 5 animations et 6 frames sont disponibles ;
 - 4 200 planches logiques et 25 200 cellules sont exportées ;
-- 474 des 630 vues non latérales ont une source indépendante vérifiée.
+- 510 des 630 vues non latérales ont une source indépendante vérifiée.
   Les 60 personnages des 17 intérieurs, les 13 adversaires du
-  [Défi des treize](docs/defi-des-treize.jpg) et les six boss de
-  [la procession](docs/meteo-et-procession.jpg) ont tous leurs six vues dessinées.
+  [Défi des treize](docs/defi-des-treize.jpg) et les douze boss de
+  [la procession](docs/meteo-et-procession.jpg) et des
+  [Serments de minuit](docs/serments-de-minuit.jpg) ont chacun six vues dessinées.
 - l’anti-fusion, le phase-lock, les axiales et diagonales passent les
   validateurs exhaustifs ;
 - les orientations historiques dérivées restent des projections propres, pas
@@ -88,7 +90,7 @@ Ces tâches passent avant l’ajout de nouveau contenu.
 
 Travail restant :
 
-- produire les 156 vues manquantes pour les 16 boss et les dix géants.
+- produire les 120 vues manquantes pour les dix boss et les dix géants.
 - conserver le contrat anti-composite et le phase-lock lors de ces remplacements ;
 - inspecter visuellement 100 % des boss et sous-boss après remplacement ;
 - valider le chargement à la demande et l’éviction du cache.
