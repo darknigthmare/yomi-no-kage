@@ -570,11 +570,53 @@ def fps_directional_weapon_rigs(
     return result
 
 
+def apply_fps_weapon_grips(folder: Path, sprite: dict[str, Any], rig: dict[str, Any]) -> None:
+    """Optional per-pose hand pixels when the outline follows a sleeve or belt.
+
+    weapon-grips.json maps animation -> view -> six [x, y, x2, y2, pitch?].
+    Coordinates are local to the original sheet cell. Pitch is in radians
+    for one-handed weapons whose axis is independent of the free hand.
+    """
+    path = folder / "weapon-grips.json"
+    if not path.is_file():
+        return
+    for animation, views in read_json(path).items():
+        for direction, poses in views.items():
+            label = f"{path.relative_to(ROOT)}: {animation}/{direction}"
+            if animation not in ANIMATIONS or direction not in rig["directions"] or len(poses) != 6:
+                raise ValueError(f"{label}: expected six poses in a declared direction")
+            sheet_path = sprite["fpsDirections"][direction]["animations"][animation]
+            with Image.open(ROOT / sheet_path) as sheet:
+                alpha = sheet.convert("RGBA").getchannel("A")
+            width, height = alpha.width // 6, alpha.height
+            frames = rig["directions"][direction]["animations"][animation]
+            for i, pose in enumerate(poses):
+                if len(pose) not in (4, 5) or any(type(v) is not int for v in pose[:4]):
+                    raise ValueError(f"{label}/{i}: expected two hand pixels and optional pitch")
+                hands = [(pose[0], pose[1]), (pose[2], pose[3])]
+                for x, y in hands:
+                    if (not 0 <= x < width or not 0 <= y < height
+                            or alpha.getpixel((i * width + x, y)) < 48):
+                        raise ValueError(f"{label}/{i}: hand outside sprite at {x},{y}")
+                primary, secondary = (normalized_point(hand, width, height) for hand in hands)
+                frames[i].update(
+                    primaryHand=primary,
+                    secondaryHand=secondary,
+                    angle=rounded(math.atan2(primary[1] - secondary[1], primary[0] - secondary[0])),
+                )
+                if len(pose) == 5:
+                    if type(pose[4]) not in (int, float) or not math.isfinite(pose[4]):
+                        raise ValueError(f"{label}/{i}: invalid pitch")
+                    frames[i]["pitch"] = pose[4]
+            if direction == "left":
+                rig["animations"][animation] = frames
+
+
 def lateral_render_scales(sprite: dict[str, Any]) -> dict[str, list[float]]:
     """Match the two preserved profiles to the six independently drawn poses.
 
-    Only change display geometry, never atlas pixels. The same factor applies
-    to body and attachments, around the ground anchor. Previously harmonized
+    Scale the body and its hand coordinates around the ground anchor. The
+    renderer preserves the weapon's projected length. Previously harmonized
     banks do not need a second adjustment.
     """
     banks = sprite.get("fpsDirections", {})
@@ -711,6 +753,7 @@ def main() -> int:
                 )
                 if directional_rigs:
                     fps_rig["directions"] = directional_rigs
+                    apply_fps_weapon_grips(fps_sprite_path.parent, fps_sprite, fps_rig)
                 pristine = fps_sprite_path.parent / "sources-authored-six-way-v1" / "lateral-pristine-v1"
                 if not pristine.is_dir():
                     factors = lateral_render_scales(fps_sprite)
