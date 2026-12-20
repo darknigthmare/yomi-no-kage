@@ -71,6 +71,33 @@ function fpsAnimationPaths(folder) {
   );
 }
 
+// Les prises sont mesurées sur la cellule exportée, indépendamment de la
+// taille d'affichage. Conserver intact le contrat des cinq poses de base.
+function playerActions(root, view) {
+  const fps = view === "fps";
+  const [width, height] = fps ? [960, 640] : [192, 160];
+  const sources = path.join(root, "sources-actions");
+  const hands = readJson(path.join(sources, "defense.json"));
+  if (!fps) Object.assign(hands, readJson(path.join(sources, "movement.json")));
+  const actions = ["guard", "parry", "dodge", "counter", "heavy"];
+  if (!fps) actions.push("jump", "sprint");
+  return Object.fromEntries(actions.map(name => {
+    const sheet = path.join(fps ? fpsPlayerBodyRoot : root, "sheets", name + ".png");
+    const png = fs.readFileSync(sheet);
+    if (png.readUInt32BE(16) !== width * 6 || png.readUInt32BE(20) !== height
+        || !Array.isArray(hands[name]) || hands[name].length !== 6) {
+      throw new Error(`Akio ${view}/${name} demande six poses et six prises`);
+    }
+    const frames = hands[name].map(([x, y, angle], i) => {
+      if (![x, y, angle].every(Number.isFinite) || x < 0 || y < 0 || x >= width || y >= height) {
+        throw new Error(`Akio ${view}/${name}/${i} prise invalide`);
+      }
+      return { primaryHand: [x / width, y / height], angle, scale: 1, layer: "front-body" };
+    });
+    return [name, { sheet: toWebPath(sheet), frames }];
+  }));
+}
+
 function fpsFramePaths(folder, sprite) {
   return Object.fromEntries(animationNames.map((animation) => {
     const declaredFrames = sprite?.animations?.[animation];
@@ -311,6 +338,10 @@ for (const category of categoryOrder) {
 
     if (category === "player" && entry.name === "akio" && fpsSprite) {
       Object.assign(character, {
+        actions: {
+          side: playerActions(path.join(characterRoot, category, entry.name), "side"),
+          fps: playerActions(fpsPlayerRoot, "fps"),
+        },
         fpsWeaponMounts: fpsWeaponMounts(fpsSprite),
         fpsWeaponsBakedIntoBody: fpsSprite.weaponsBakedIntoBody === true,
         fpsWeaponSprites: loreKatanaFpsSprites(),
@@ -431,6 +462,7 @@ const characterAssets = characters.map((character) => ({
   stats: character.stats,
   pattern: character.pattern,
   animations: character.animations,
+  actions: character.actions,
   frames: character.frames,
   weaponId: character.weaponId,
   weaponRoleOriginal: character.weaponRoleOriginal,

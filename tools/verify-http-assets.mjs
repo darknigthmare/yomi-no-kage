@@ -58,6 +58,9 @@ for (const asset of catalog.assets) {
 }
 for (const character of registry.characters) {
   Object.values(character.animations).forEach((file) => refs.add(file));
+  for (const view of Object.values(character.actions || {})) {
+    for (const { sheet } of Object.values(view)) refs.add(sheet);
+  }
   if (character.fpsAnimations) Object.values(character.fpsAnimations).forEach((file) => refs.add(file));
   for (const bank of Object.values(character.fpsDirections || {})) {
     Object.values(bank?.animations || {}).forEach((file) => refs.add(file));
