@@ -43,6 +43,10 @@
     idle: "REPOS",
     move: "DÉPLACEMENT",
     attack: "ATTAQUE",
+    combo2: "COMBO II",
+    combo3: "COMBO III",
+    stagger: "GARDE BRISÉE",
+    interact: "INTERACTION",
     hurt: "DÉGÂTS",
     death: "MORT",
     guard: "GARDE",
@@ -125,15 +129,17 @@
   function renderStats() {
     const characters = catalogCounts.characters ?? catalog.filter((asset) =>
       ["player", "legacy", "regular", "special", "miniboss", "boss", "giant"].includes(asset.type)).length;
-    const sheets = catalogCounts.animationSheets ?? characters * 5;
-    const frames = catalogCounts.framePngs ?? sheets * 6;
+    const actions = catalog.flatMap(asset => Object.values(asset.actions?.side || {}));
+    const sheets = (catalogCounts.animationSheets ?? characters * 5) + actions.length;
+    const frames = (catalogCounts.framePngs ?? characters * 30)
+      + actions.reduce((sum, action) => sum + action.frames.length, 0);
     const weapons = catalogCounts.weapons ?? catalog.filter((asset) => asset.type === "weapon").length;
     const decor = catalogCounts.environmentSprites ?? catalog.filter((asset) =>
       ["environment-layer", "platform", "prop"].includes(asset.type)).length;
     stats.innerHTML = `
       <span><b>${characters}</b><small>PERSONNAGES</small></span>
-      <span><b>${sheets}</b><small>PLANCHES</small></span>
-      <span><b>${frames}</b><small>FRAMES PNG</small></span>
+      <span><b>${sheets}</b><small>PLANCHES 2D</small></span>
+      <span><b>${frames}</b><small>POSES 2D</small></span>
       <span><b>${weapons}</b><small>ARMES</small></span>
       <span><b>${catalog.filter(hasOriginalViews).length}/${catalogCounts.enemies}</b><small>ENNEMIS À 6 VUES DESSINÉES</small></span>
       <span><b>${decor}</b><small>SPRITES DÉCOR</small></span>
@@ -261,6 +267,21 @@
     const dialogImage = document.getElementById("dialog-image");
     const animationPicker = document.getElementById("dialog-animations");
     const framePicker = document.getElementById("dialog-frames");
+    const preview = document.getElementById("dialog-preview");
+    const playback = document.getElementById("playback");
+    const play = playback.querySelector("button");
+    const slow = playback.querySelector("input");
+    let timer;
+    function stopPlayback() {
+      clearTimeout(timer);
+      preview.hidden = true;
+      play.textContent = "Lire les six poses";
+      play.disabled = false;
+    }
+    dialog.onclose = () => {
+      frameRequest++;
+      stopPlayback();
+    };
     dialogImage.crossOrigin = "anonymous";
     dialogImage.src = assetUrl(previewFile(asset));
     dialogImage.alt = asset.name;
@@ -305,6 +326,7 @@
       + (choices.length === 9 ? '<button type="button" data-compare aria-controls="dialog-comparison">Comparer les 8 vues</button>' : "");
     animationPicker.hidden = !animation;
     framePicker.hidden = !animation;
+    playback.hidden = !animation;
     const names = [...Object.keys(asset.animations || {}), ...Object.keys(asset.actions?.side || {})];
     animationPicker.innerHTML = names.map(name =>
       `<button type="button" data-animation="${escapeHtml(name)}">${escapeHtml(animationLabels[name] || name)}</button>`).join("");
@@ -333,12 +355,46 @@
     }
 
     function renderSheet() {
+      stopPlayback();
+      playback.hidden = compare;
       const bank = bankForView(direction);
       const base = direction === "fps" ? asset.fpsAnimations : bank?.animations || asset.animations;
       const actions = asset.actions?.[direction];
       if (!base[animation] && !actions?.[animation]) animation = "idle";
       const sheet = actions?.[animation]?.sheet || base[animation];
       const description = `${asset.name} — ${directionLabels[direction]} · ${animationLabels[animation] || animation}`;
+      play.onclick = () => {
+        if (!preview.hidden) return renderSheet();
+        const request = ++frameRequest;
+        const strip = new Image();
+        play.disabled = true;
+        strip.onerror = () => {
+          if (request === frameRequest) renderSheet();
+        };
+        strip.onload = () => {
+          if (request !== frameRequest || !dialog.open) return;
+          play.disabled = false;
+          play.textContent = "Pause";
+          dialogImage.hidden = true;
+          preview.hidden = false;
+          preview.setAttribute("aria-label", description);
+          preview.width = strip.naturalWidth / 6;
+          preview.height = strip.naturalHeight;
+          const ctx = preview.getContext("2d");
+          function drawPose(index) {
+            frame = index;
+            const { width, height } = preview;
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(strip, index * width, 0, width, height, 0, 0, width, height);
+            for (const button of framePicker.children) {
+              button.setAttribute("aria-pressed", String(Number(button.dataset.frameIndex) === index));
+            }
+            timer = setTimeout(() => drawPose((index + 1) % 6), slow.checked ? 300 : 100);
+          }
+          drawPose(frame ?? 0);
+        };
+        strip.src = assetUrl(sheet);
+      };
       sourceLabel.textContent = actions ? `${directionLabels[direction]} · ${Object.keys(base).length + Object.keys(actions).length} animations · Arme séparée`
         : direction === "side" ? "Planche de profil 2D"
         : ["left", "right"].includes(direction) ? "Profil latéral FPS"
@@ -418,7 +474,7 @@
     if (event.target === dialog) dialog.close();
   });
 
-  fetch(assetUrl("assets/modular/catalog.json?v=akio-v3"))
+  fetch(assetUrl("assets/modular/catalog.json?v=akio-v4"))
     .then((response) => {
       if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
       return response.json();

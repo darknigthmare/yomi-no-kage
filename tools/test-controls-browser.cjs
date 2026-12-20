@@ -81,6 +81,7 @@ async function run() {
     await page.waitForFunction((from) => KageGame.getState().player2d.x > from + 4, x);
     await page.keyboard.up("z");
     assert.equal(await page.textContent("#mode-toggle kbd"), "J");
+    assert.equal(await page.evaluate(() => KageControls.prompt("J · RIPOSTE")), "E · RIPOSTE");
     const start = (await state()).player2d.x;
     await page.evaluate(() => { pad.axes[0] = 1; });
     await page.waitForFunction((from) => KageGame.getState().player2d.x > from + 24, start);
@@ -92,6 +93,15 @@ async function run() {
     await hold(5, false);
     await hold(6, true);
     assert.equal((await state()).guarding, true);
+    await page.evaluate(() => {
+      KageGame.debug.setPlayerCombat({ invulnerable: 0 });
+      KageGame.debug.damagePlayer(12, { mode: "side" });
+      KageGame.debug.step(0);
+    });
+    assert.equal(await page.textContent("#hud-weapon-slot"), "X · RIPOSTE");
+    await hold(2, true);
+    assert.equal((await state()).counterTimer, 0);
+    await hold(2, false);
     await hold(6, false);
     await page.waitForFunction(() => !KageGame.getState().guarding);
     await tap(8);
@@ -123,7 +133,9 @@ async function run() {
     assert.equal((await state()).status, "paused");
     assert.deepEqual(errors, []);
     console.log("OK — manette standard simulée, menus, remappage, 2D, rotation FPS, déconnexion et mise en veille.");
-    await testTouch(browser, page.url());
+    const url = page.url();
+    await page.close();
+    await testTouch(browser, url);
   } finally {
     await browser.close();
   }
@@ -159,14 +171,61 @@ async function testTouch(browser, url) {
         assert.equal(result.mirrored, mirrored, label);
         assert.ok(result.heavy >= 44, label);
         if (width > height) assert.equal(result.heavy, mirrored ? 52 : 44, label);
+        if (width === 568 && !mirrored) await testMultiTouch(page, mode);
         await page.tap("#pause-button");
         assert.equal(await page.evaluate(() => KageGame.getState().status), "paused");
         await page.tap("#resume-button");
+        if (mode === "side") await page.waitForSelector('#touch-down[aria-pressed="false"]');
       }
     }
   }
   assert.deepEqual(errors, []);
   console.log("OK — commandes tactiles et scène dégagée en 2D et FPS sur six formats, configuration classique et inversée agrandie.");
+}
+
+// Un click synthétique ne reproduit pas l'absence de click du second doigt.
+async function testMultiTouch(page, mode) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const [guard, attack, right, swap] = await page.evaluate(mode => {
+    const { debug } = KageGame;
+    if (mode === "side") debug.clearSide();
+    else debug.clearFps();
+    for (let i = 0; i < 6; i++) debug.step(0.25);
+    document.getElementById("touch-guard").addEventListener("pointerdown", () => {
+      debug.setPlayerCombat({ invulnerable: 0 });
+      debug.damagePlayer(12, { mode });
+      debug.step(0);
+    }, { once: true });
+    return ["#touch-guard", "#touch-attack", ".movement .right", "#touch-weapon-swap"].map((selector, i) => {
+      const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2, id: i + 1 };
+    });
+  }, mode);
+  await touch("touchStart", guard);
+  assert.ok(await page.evaluate(() => ["touch-attack", "hud-weapon-slot"].every(id => {
+    const el = document.getElementById(id);
+    return el.innerText === "RIPOSTE" && el.clientWidth > 0 && el.scrollWidth <= el.clientWidth;
+  })), "Riposte entièrement lisible");
+  await touch("touchStart", guard, attack);
+  const state = await page.evaluate(() => KageGame.getState());
+  assert.ok(!state.counterTimer && state.attackTimer > 0, "Riposte à deux doigts en " + mode);
+  await touch("touchEnd");
+  if (mode === "side") {
+    await page.tap("#touch-down");
+    await page.waitForSelector('#touch-down[aria-pressed="true"]');
+    await touch("touchStart", right);
+    assert.ok(await page.evaluate(() => KageGame.debug.step(0.25).player2d.vx > 120), "Course tactile");
+    await touch("touchStart", right, swap);
+    await touch("touchEnd");
+    assert.equal(await page.evaluate(() => KageGame.getState().activeWeaponSlot), "secondary");
+    await page.tap("#touch-weapon-swap");
+    assert.equal(await page.evaluate(() => KageGame.getState().activeWeaponSlot), "primary", "Permutation unique");
+  } else {
+    assert.equal(await page.getAttribute("#touch-down", "aria-pressed"), null);
+    assert.match(await page.innerText("#touch-down"), /ARRIÈRE/);
+  }
+  await cdp.detach();
 }
 
 function inspectTouch() {

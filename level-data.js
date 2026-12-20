@@ -4812,7 +4812,8 @@
    * Les cinq missions FPS historiques restent aux indices 0..4. Ces missions
    * obligatoires ont désormais chacune leur propre plan aux indices 5..11.
    * Les seuils repérés par doorCells sont des panneaux sur des murs pleins.
-   * Chaque détour est indépendant de l'autel qui valide la mission.
+   * Chaque cache ouvre une traverse vers l'autel sans valider la mission.
+   * shortcut donne la case du mur et le sens des chevrons vers l'autel.
    * Aucun plan n'est genere aleatoirement : chaque profil de materiaux nomme
    * des usages semantiques de l'atlas (sol, enceinte, circulation, chambre,
    * autel).
@@ -4839,9 +4840,10 @@
       doorCells: [[13, 3], [14, 6], [9, 7], [13, 11]],
       detour: {
         id: "fps-detour-forest-root-heart",
-        x: 2.5, y: 15.5,
+        x: 4.5, y: 15.5,
+        shortcut: { x: 4, y: 13, dx: 0, dy: -1 },
         label: "Graine du pin noir",
-        hint: "Sous la fourche sud, suivez la racine vers l’ouest.",
+        hint: "À la fourche sud, contournez la racine par l’ouest puis longez le fond de la grotte.",
       },
       rosterIds: [
         "r06-yama-woodcutter",
@@ -4877,6 +4879,7 @@
       detour: {
         id: "fps-detour-bamboo-moon-sanctum",
         x: 17.5, y: 2.5,
+        shortcut: { x: 14, y: 2, dx: -1, dy: 0 },
         label: "Grelot de Shigure",
         hint: "Au-delà du jardin, longez la galerie est vers le nord.",
       },
@@ -4913,6 +4916,7 @@
       detour: {
         id: "fps-detour-fields-granary-cellar",
         x: 3.5, y: 14.5,
+        shortcut: { x: 6, y: 14, dx: 1, dy: 0 },
         label: "Gerbe de riz blanc",
         hint: "Contournez les silos par l’ouest et revenez au sud.",
       },
@@ -4950,6 +4954,7 @@
       detour: {
         id: "fps-detour-city-firewatch-vault",
         x: 20.5, y: 14.5,
+        shortcut: { x: 13, y: 8, dx: -1, dy: 0 },
         label: "Briquet du guetteur",
         hint: "Suivez le chemin de ronde est jusqu’au cellier sud.",
       },
@@ -4986,7 +4991,8 @@
       doorCells: [[3, 5], [19, 5], [9, 13], [13, 13]],
       detour: {
         id: "fps-detour-castle-yomi-threshold",
-        x: 2.5, y: 13.5,
+        x: 3.5, y: 14.5,
+        shortcut: { x: 3, y: 11, dx: 0, dy: -1 },
         label: "Sceau de la cour",
         hint: "Derrière le paravent ouest, descendez la galerie extérieure.",
       },
@@ -5024,6 +5030,7 @@
       detour: {
         id: "fps-detour-modern-lab-containment",
         x: 21.5, y: 16.5,
+        shortcut: { x: 21, y: 14, dx: 0, dy: -1 },
         label: "Échantillon intact",
         hint: "Depuis le sas sud, traversez vers la réserve est.",
       },
@@ -5060,9 +5067,10 @@
       doorCells: [[13, 4], [5, 9], [19, 9], [11, 16]],
       detour: {
         id: "fps-detour-cyber-yomi-mainframe",
-        x: 3.5, y: 22.5,
+        x: 11.5, y: 22.5,
+        shortcut: { x: 11, y: 20, dx: 0, dy: -1 },
         label: "Mémoire de secours",
-        hint: "Contournez les baies du sud et revenez vers l’ouest.",
+        hint: "Contournez les baies du sud par l’ouest puis longez la galerie vers l’est.",
       },
       rosterIds: [
         "new-cyber-neon-shinobi",

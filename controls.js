@@ -8,7 +8,7 @@
     ["a", "Vers la gauche"], ["d", "Vers la droite"],
     ["w", "Avancer en FPS"], ["s", "Reculer en FPS"],
     [" ", "Sauter", 0], ["shift", "Courir", 10],
-    ["j", "Combo léger", 2], ["l", "Attaque lourde", 3],
+    ["j", "Combo léger / riposte", 2], ["l", "Attaque lourde", 3],
     ["u", "Maintenir la garde", 6], ["h", "Esquiver", 1],
     ["k", "Projectile", 7], ["3", "Projectile alternatif"],
     ["1", "Arme principale", 14], ["2", "Arme secondaire", 15],
@@ -19,6 +19,11 @@
   // Ordre « standard » de la Gamepad API. Les quatre premiers boutons
   // sont respectivement en bas, à droite, à gauche et en haut.
   const buttons = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "SEL", "START", "L3", "R3", "↑", "↓", "←", "→"];
+  const touchLabels = {
+    a: "GAUCHE", d: "DROITE", w: "AVANT", s: "ARRIÈRE", " ": "SAUT", shift: "COURSE",
+    j: "COUP", l: "LOURD", u: "GARDE", h: "ESQ.", k: "TIR", q: "ARME",
+    e: "E", v: "VUE", p: "Ⅱ", i: "REFUGE",
+  };
   const keys = [..."abcdefghijklmnopqrstuvwxyz0123456789&é\"'(-è_çà,;:!", " ", "shift"];
   const keyLabel = (key) => ({ " ": "ESPACE", shift: "MAJ" })[key] || key.toUpperCase();
   const defaults = {
@@ -57,9 +62,7 @@
     });
 
   function glyph(id) {
-    if (device === "touch" && id === "e") return "E";
-    if (device === "touch" && id === "v") return "VUE";
-    if (device === "touch" && id === "j") return "COUP";
+    if (device === "touch" && touchLabels[id]) return touchLabels[id];
     if (device === "pad") {
       if (["a", "d", "w", "s"].includes(id)) return "L" + ({ a: "←", d: "→", w: "↑", s: "↓" })[id];
       return buttons[bindings.pad[id]];
@@ -72,9 +75,10 @@
     document.body.dataset.controls = device;
     for (const { element, id } of glyphs) {
       if (id !== "clic" && !Object.hasOwn(defaults.keyboard, id)) continue;
+      if (id === "1" || id === "2" || id === "c") element.hidden = device === "touch";
       if (id === "clic" || id === "3") {
-        element.hidden = device === "pad";
-        element.previousSibling.textContent = device === "pad" ? "" : " / ";
+        element.hidden = device !== "keyboard";
+        element.previousSibling.textContent = element.hidden ? "" : " / ";
         if (element.hidden) continue;
       }
       element.textContent = device === "pad" && id === "c" ? "B" : glyph(id);
@@ -422,6 +426,7 @@
       return Object.hasOwn(defaults.keyboard, value) ? null : value;
     },
     prompt(text) {
+      if (device === "touch" && text === "J · RIPOSTE") return "RIPOSTE";
       return String(text || "").replace(/(^| )(E(?= |$)|J(?= · RIPOSTE)|V(?= (?:pour|POUR)\b))/g,
         (_, space, id) => space + glyph(id.toLowerCase()));
     },

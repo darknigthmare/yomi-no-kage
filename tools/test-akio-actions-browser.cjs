@@ -24,7 +24,7 @@ async function scenario(view) {
   const key = (type, key, code) => window.dispatchEvent(new KeyboardEvent(type, { key, code }));
   advance(15, 0.2);
   check(state.status === "playing", "simulation en pause");
-  const p = state.side.player;
+  let p = state.side.player;
   const draw = ctx.drawImage.bind(ctx);
   // Les six cellules à haute résolution sont lues après la sélection du
   // geste et de la pose par le moteur, avec l'arme équipée au départ.
@@ -145,6 +145,78 @@ async function scenario(view) {
   debug.damagePlayer(2, { mode: view });
   check(state.health < hp && !state.counterTimer, "annulation sur blessure");
   advance(10, 0.1);
+
+  // Les trois frappes partent au clavier. Une pression trop tôt est ignorée,
+  // deux pressions dans la fenêtre d'anticipation ne coûtent qu'un coup.
+  const tap = () => {
+    key("keydown", "j", "KeyJ");
+    key("keyup", "j", "KeyJ");
+  };
+  const queueNext = () => {
+    const ki = state.stamina;
+    tap();
+    tap();
+    check(state.comboQueued && state.stamina === ki, "pression en attente sans coût");
+    advance(1, state.attackCooldown + 0.001);
+    check(!state.comboQueued && state.stamina < ki, "coût au départ de la frappe");
+  };
+  debug.setPlayerCombat({ stamina: 100 });
+  tap();
+  tap();
+  check(state.comboStep === 1 && !state.comboQueued, "pas de deuxième coup instantané");
+  for (const [i, name] of ["attack", "combo2", "combo3"].entries()) {
+    check(state.comboStep === i + 1, "ordre des frappes " + name);
+    observe(name, 80);
+    if (i < 2) {
+      advance(1, state.attackCooldown - 0.08);
+      queueNext();
+    }
+  }
+  advance(10, 0.1);
+  check(!state.comboStep, "fin du combo");
+  tap();
+  advance(2, (state.attackCooldown - 0.08) / 2);
+  tap();
+  check(state.comboQueued && KageGame.guard(), "interrompre le combo");
+  check(!state.comboQueued && !state.comboTimer, "annulation par garde");
+  advance(3, 0.1);
+  debug.setPlayerCombat({ playerPosture: 84, invulnerable: 0 });
+  updateHud();
+  const pressure = document.getElementById("hud-posture");
+  check(pressure.classList.contains("danger") && pressure.getAttribute("aria-valuenow") === "84",
+    "alerte de posture");
+  debug.damagePlayer(9, { mode: view, postureDamage: 24 });
+  check(state.guardBroken && !KageGame.attack() && !KageGame.dodge(), "rupture de garde");
+  observe("stagger", 90);
+  advance(3, 0.1);
+  check(!state.guardBroken && !state.attackTimer && pressure.style.width === "0%", "récupération");
+
+  if (fps) {
+    const mission = currentMission();
+    const altar = mission.altar;
+    debug.setFpsPlayer({ x: altar.x, y: altar.y });
+    // Au moins un infecté restant, l'autel doit révéler ses échos.
+    const enemy = mission.enemies[0];
+    Object.assign(enemy, { hp: 10, dead: false, dying: false });
+    KageGame.interact();
+    check(mission.echoes.some(e => e.enemy === enemy), "écho de l'autel");
+    debug.clearFps();
+  } else {
+    const area = Object.values(KageLevels.areas).find(a =>
+      a.portals?.some(portal => portal.type === "objective" && portal.requiresAreaClear));
+    const target = area.portals.find(portal => portal.type === "objective" && portal.requiresAreaClear);
+    debug.setSideArea(area.id, "campaignWest");
+    p = state.side.player;
+    debug.warpToPortal(target.id);
+    KageGame.interact();
+    check(!state.interactionTimer, "pas de geste sur un objectif bloqué");
+    debug.clearSide();
+    KageGame.interact();
+  }
+  check(state.interactionTimer > 0, "geste d’interaction");
+  observe("interact", 75);
+  advance(3, 0.1);
+  check(!state.interactionTimer, "fin de l’interaction");
   KageGame.pause();
   return { frames, stills };
 }
@@ -183,16 +255,20 @@ async function scenario(view) {
       for (const [action, image] of Object.entries(stills)) {
         fs.writeFileSync(path.join(dir, view + "-" + action + ".png"), Buffer.from(image, "base64"));
       }
-      assert.equal(Object.keys(frames).length, view === "side" ? 7 : 5);
+      assert.equal(Object.keys(frames).length, view === "side" ? 12 : 10);
       console.log(view, frames);
     }
     await page.goto(new URL("assets.html", page.url()).href);
     await page.locator('.asset-card[data-id="akio"]').click();
-    for (const [view, width, count] of [["side", 192, 12], ["fps", 960, 10]]) {
+    const stats = await page.locator("#collection-stats").innerText();
+    assert.match(stats, /541\s*PLANCHES 2D/);
+    assert.match(stats, /3246\s*POSES 2D/);
+    for (const [view, width, count] of [["side", 192, 16], ["fps", 960, 14]]) {
       await page.click('[data-view="' + view + '"]');
       const actions = page.locator("#dialog-animations button:visible");
       assert.equal(await actions.count(), count);
-      for (const name of ["guard", "parry", "counter", "dodge", "heavy", ...(view === "side" ? ["jump", "sprint"] : [])]) {
+      for (const name of ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3",
+        "interact", "stagger", ...(view === "side" ? ["jump", "sprint"] : [])]) {
         await page.click('[data-animation="' + name + '"]');
         await page.waitForFunction(([name, width]) => {
           const image = document.getElementById("dialog-image");
@@ -200,8 +276,27 @@ async function scenario(view) {
             && document.getElementById("dialog-file").textContent.endsWith("/" + name + ".png");
         }, [name, width]);
       }
+      const play = page.locator("#playback button");
+      await page.locator("#playback input").setChecked(view === "fps");
+      await play.click();
+      await page.waitForFunction(w => {
+        const preview = document.getElementById("dialog-preview");
+        return preview.width === w && !preview.hidden
+          && document.querySelector("[data-frame-index='0']").getAttribute("aria-pressed") === "false";
+      }, width);
+      await play.click();
+      assert.equal(await page.locator("#dialog-preview").isVisible(), false);
+      await page.click("[data-frame-index='0']");
+      // Repartir explicitement de la première pose, même si la lecture vient de boucler.
+      if (await page.getAttribute("[data-frame-index='0']", "aria-pressed") !== "true") {
+        await page.click("[data-frame-index='0']");
+      }
     }
+    await page.click("#playback button");
+    await page.waitForSelector("#dialog-preview:visible");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#dialog-preview[hidden]", { state: "attached" });
     assert.deepEqual(errors, []);
-    console.log("72 poses de combat et de déplacement vérifiées", dir);
+    console.log("132 poses de combat, de déplacement et d'interaction vérifiées", dir);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

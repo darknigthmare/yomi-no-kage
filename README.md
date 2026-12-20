@@ -35,6 +35,7 @@ la place laissée au jeu en portrait et en paysage.
 | Fragments du Yomi | 21, trois par acte |
 | Placements ennemis | 152 |
 | Missions FPS de campagne | 7, une par acte |
+| Raccourcis FPS persistants | 7, un par cache de campagne |
 | Missions FPS historiques conservées | 5 |
 | Sauvetages FPS | 5 missions, 10 lanternes |
 | Défi des treize | 13 duels FPS dans 4 arènes |
@@ -191,7 +192,10 @@ chercher les entrées et garde le récit de chaque sauvetage.
 Chaque mission principale comprend une boucle et un coffre facultatif.
 Le journal des fragments donne des indices. Le plan garde la trace de la
 progression dans la mission et du coffre aperçu. Le récupérer rapporte une
-cendre du Yomi, 250 points et jusqu’à 12 PV, une seule fois. À l’autel,
+cendre du Yomi, 250 points et jusqu’à 12 PV, une seule fois. La barre portant
+l’emblème du coffre libère un passage vers l’autel. Suivre les doubles chevrons
+verts au sol et sur le plan. Le passage reste ouvert après une reprise.
+[Comparer les sept passages avant et après la collecte](docs/raccourcis-fps.jpg). À l’autel,
 `E` indique en rouge la dernière position des infectés encore présents.
 Une fois le lieu purifié, on peut y revenir et ressortir avec `V`.
 
@@ -252,11 +256,12 @@ Les manifests sources déclarent :
 - des bâtiments, murs, tours, foyers, plateformes et objets de premier plan
   indépendants.
 
-Akio dispose de 72 poses en 2D et de 60 en FPS. La garde, la parade,
-la riposte, l’esquive et la frappe lourde ont chacune six poses dans les
-deux modes. Le sprint et le saut ont aussi leurs propres planches en 2D.
-[Voir les 72 nouvelles poses](docs/akio-actions.jpg) ou les examiner
-image par image dans l’artbook.
+Akio dispose de 96 poses en 2D et de 84 en FPS. Les trois frappes du combo,
+la rupture de garde et les interactions sont [visibles dans les deux modes](docs/combo-akio.jpg).
+Les [gestes de défense, la riposte et la frappe lourde](docs/akio-actions.jpg)
+ont aussi six poses chacun. Le sprint et le saut complètent la vue latérale.
+Dans l’artbook, choisir une animation puis **Lire les six poses**. Cocher
+**Ralenti** pour inspecter les transitions. Les armes sont montées en jeu.
 
 Les assets originaux générés avec OpenAI ImageGen conservent leurs sources et
 leur provenance dans les manifests. Les exports runtime se trouvent dans
@@ -266,7 +271,7 @@ leur provenance dans les manifests. Les exports runtime se trouvent dans
 ce cache. Après une édition directe, lancer `node tools/build-registry-cache.mjs`.
 
 En local, le jeu lit directement ces fichiers. Sur Vercel, `asset-runtime.js`
-charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/b951051d2f7c0a2158c1b1ced2339eb7f691b822).
+charge les ressources lourdes depuis le [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/00c321bb257d61d4558382e60a9530c5869c5928).
 Le moteur et l’interface restent ainsi sous la limite du plan Hobby.
 Après une mise à jour des planches, publier d’abord les dessins et leur registre
 puis actualiser `releaseRef` dans le moteur pour qu’ils soient servis ensemble.
@@ -290,6 +295,17 @@ L’artbook interactif est disponible sur
 
 ## Commandes
 
+**Enchaîner trois coups.** Appuyer trois fois sur `J` pour attaquer, remonter
+la lame puis porter l’estoc. Le jeu accepte la pression suivante pendant
+les 130 dernières millisecondes de récupération. Un « + » à côté du combo
+confirme qu’elle est enregistrée. La garde, l’esquive ou un coup reçu
+interrompent l’enchaînement. Le Ki est dépensé au départ de la frappe.
+
+**Surveiller sa garde.** La jauge orange sous le Ki mesure la pression des
+coups bloqués. Elle devient rayée à 75 %. Relâcher la garde pour la laisser
+retomber. À saturation ou si un blocage épuise le Ki, Akio perd sa garde
+et reste sonné pendant 0,62 seconde.
+
 **Riposter en 2D et en FPS.** Appuyer sur `U` dans les 0,18 s qui précèdent
 l’impact. Quand « RIPOSTE » apparaît, appuyer sur `J` dans les 0,72 s.
 La frappe coûte le Ki d’une attaque légère. Elle inflige un point de dégâts
@@ -299,6 +315,7 @@ pour reprendre la garde après la frappe.
 - `A` / `D` : déplacement latéral ;
 - `W` / `S` : avancer / reculer en FPS ;
 - `Espace` : saut en 2D ;
+- `Maj` pour courir. En 2D tactile, le bouton **COURSE** active ou coupe le sprint.
 - `J` ou clic gauche : combo léger ;
 - `L` : attaque lourde ;
 - `U` maintenu : garde et parade parfaite ;

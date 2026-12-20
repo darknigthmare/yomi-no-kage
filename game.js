@@ -18,7 +18,7 @@
   ctx.setTransform(RENDER_SCALE_X, 0, 0, RENDER_SCALE_Y, 0, 0);
   const TAU = Math.PI * 2;
   const FOV = Math.PI / 3;
-  const ASSET_VERSION = "akio-v3";
+  const ASSET_VERSION = "akio-v4";
   const REQUIRED_LEVEL_SCHEMA = 2;
   const REQUIRED_LEVEL_BUILD_ID = "20260719-complete-campaign-v2";
   const ALLOW_LEGACY_LAYOUT = typeof location !== "undefined"
@@ -68,6 +68,11 @@
   const ENEMY_HURT_DURATION = 0.34;
   const ENEMY_DEATH_DURATION = 0.78;
   const PLAYER_COMBO_WINDOW = 0.72;
+  const PLAYER_COMBO_BUFFER = 0.13;
+  const PLAYER_GUARD_BREAK_DURATION = 0.62;
+  const PLAYER_INTERACTION_DURATION = 0.48;
+  const LIGHT_ATTACK_POSES = ["attack", "combo2", "combo3"];
+  const ATTACK_POSES = [...LIGHT_ATTACK_POSES, "counter", "heavy"];
   const PLAYER_PARRY_WINDOW = 0.18;
   const PLAYER_GUARD_DURATION = 0.48;
   const PLAYER_PARRY_REACTION = 0.26;
@@ -1813,6 +1818,7 @@
     healthText: document.getElementById("hud-health-text"),
     stamina: document.getElementById("hud-stamina"),
     staminaText: document.getElementById("hud-stamina-text"),
+    posture: document.getElementById("hud-posture"),
     ammo: document.getElementById("hud-ammo"),
     seals: document.getElementById("hud-seals"),
     score: document.getElementById("hud-score"),
@@ -1822,6 +1828,7 @@
     activeWeaponName: document.getElementById("hud-weapon-name"),
     activeWeaponFamily: document.getElementById("hud-weapon-slot"),
     touchAttack: document.getElementById("touch-attack"),
+    touchDown: document.getElementById("touch-down"),
     mode: document.getElementById("view-mode-label"),
     hint: document.getElementById("context-hint"),
     bossBar: document.getElementById("boss-bar"),
@@ -1848,6 +1855,7 @@
     keys: new Set(),
     physicalKeys: new Map(),
     touches: new Map(),
+    touchSprint: false,
     jumpQueued: false,
     lookPointerId: null,
     lookLastX: 0,
@@ -1968,8 +1976,8 @@
       "100011100000100000001",
       "111001000110110000111",
       "110000001110010000011",
-      "110001100110000000011",
-      "111001110000111100011",
+      "100001100110000000011",
+      "101111110000111100011",
       "100001111111111100111",
       "100001111111111111111",
       "111111111111111111111",
@@ -2011,7 +2019,7 @@
       "100100000110011001001001",
       "100100100000000001001001",
       "100000100000000001000001",
-      "111001110011110011100011",
+      "101111110011110011100011",
       "100000100000000001000001",
       "100000100000000101000001",
       "100000100010010001001001",
@@ -2051,7 +2059,7 @@
       "10000100110001100100001",
       "10100000000000000000101",
       "10001100110001100110001",
-      "11101100111111100110111",
+      "10111100111111100110111",
       "10001100011111000110001",
       "10001110010001001110001",
       "10001000000000000010001",
@@ -2107,10 +2115,10 @@
       "1000011111110011111100001",
       "1000000000000000000100001",
       "1000000000000100000100001",
-      "1000010000000100000000001",
-      "1111111100000100000111111",
-      "1000000001111111111111111",
-      "1000000011111111111111111",
+      "1000011100000100000000001",
+      "1111110001111100000111111",
+      "1111100110000111111111111",
+      "1111100000000111111111111",
       "1111111111111111111111111",
     ],
   ];
@@ -2218,6 +2226,9 @@
       attackSpec: null,
       comboStep: 0,
       comboTimer: 0,
+      comboQueued: false,
+      interactionTimer: 0,
+      guardBroken: false,
       guardHeld: false,
       guardTimer: 0,
       parryTimer: 0,
@@ -2809,6 +2820,7 @@
     });
     const target = area.objectiveTargets?.find((entry) => entry.id === portal.objectiveTargetId);
     const cue = OBJECTIVE_CUES[target?.propFile];
+    performInteraction(portal.x);
     signalAt("objective", portal.x, portal.floorY ?? SIDE_GROUND_Y);
     if (cue && window.gameAudio?.playObjectiveCue) playAudio("playObjectiveCue", cue);
     else playAudio("playPickup");
@@ -2897,6 +2909,9 @@
     game.elapsed = Math.max(0, Number(progress.elapsed) || 0);
     game.timeByAct = progress.timeByAct || {};
     game.takenPickupIds = new Set(progress.takenPickupIds || []);
+    for (const mission of game.fps.missions) {
+      if (mission.detour && game.takenPickupIds.has(mission.detour.id)) openFpsShortcut(mission);
+    }
     game.consumedCheckpointIds = new Set(
       (progress.consumedCheckpointIds || []).filter(id => id !== "kai-forest-entry"),
     );
@@ -3936,7 +3951,7 @@
   function queueSideTravel(destination, label = "PASSAGE VERS UN AUTRE PLAN") {
     if (!destination?.areaId || !sideAreaById(destination.areaId)) return false;
     game.portalConfirmation = null;
-    clearHeldControls();
+    stopActionsForTravel();
     game.side.player.vx = 0;
     game.side.player.vy = 0;
     game.pendingTravel = {
@@ -4810,6 +4825,8 @@
     game.engagementGrace = Math.max(0, game.engagementGrace - dt);
     game.hurtTimer = Math.max(0, game.hurtTimer - dt);
     game.playerStagger = Math.max(0, game.playerStagger - dt);
+    if (game.playerStagger <= 0) game.guardBroken = false;
+    game.interactionTimer = Math.max(0, game.interactionTimer - dt);
     game.hitConfirm = Math.max(0, game.hitConfirm - dt);
     const previousAttackTimer = game.attackTimer;
     game.attackTimer = Math.max(0, game.attackTimer - dt);
@@ -4853,6 +4870,10 @@
       resolvePlayerAttack();
     }
 
+    if (game.comboQueued && game.attackCooldown <= 0) {
+      game.comboQueued = false;
+      if (game.comboTimer > 0) beginPlayerAttack("light");
+    }
     if (game.mode === "side") updateSide(dt);
     else updateFps(dt);
     if (game.duel?.victoryMs && currentMission().enemies.every(e => e.dead)) {
@@ -4872,9 +4893,11 @@
     const guarding = isPlayerGuarding();
     const dodging = game.dodgeTimer > 0;
     const controlsLocked = game.transition > 0.05 || game.playerStagger > 0 || dodging;
-    const sprint = !controlsLocked && !guarding && key("Shift") && game.stamina > 1 && (left || right);
+    const sprint = !controlsLocked && !guarding && (key("Shift") || input.touchSprint)
+      && game.stamina > 1 && (left || right);
     const speed = guarding ? 54 : (sprint ? 178 : 112);
     const dir = controlsLocked ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
+    if (dir || input.jumpQueued || !p.grounded) game.interactionTimer = 0;
 
     if (sprint) game.stamina = Math.max(0, game.stamina - 28 * dt);
     else {
@@ -5699,6 +5722,7 @@
         game.takenPickupIds.add(item.sourceId);
         let pickupMessage = "DÉCOCTION DE YOMOGI +28";
         if (item.kind === "fragment") {
+          performInteraction(item.x);
           pickupMessage = `FRAGMENT · ${item.title.toUpperCase()} — JOURNAL DU REFUGE`;
         } else if (item.kind === "ammo") {
           const rangedWeapon = currentRangedWeapon();
@@ -5750,10 +5774,23 @@
         profile.progress.takenPickupIds = [...game.takenPickupIds];
         window.KageSave.save(profile);
       }
-      playAudio("playPickup");
+      performInteraction();
+      playAudio("playObjectiveCue", "lantern");
       announce(lanternCount(mission) === mission.lanterns.length
         ? "DEUX LANTERNES · REJOIGNEZ L’AUTEL" : "PREMIÈRE LANTERNE RECUEILLIE");
     }
+  }
+
+  function openFpsShortcut(mission) {
+    const gate = mission.detour.shortcut;
+    if (!gate || mission.map[gate.y][gate.x] !== "1") return false;
+    // MAPS est partagé entre les parties. Ne modifier que le plan de cette mission.
+    const { x, y } = gate;
+    const row = mission.map[y];
+    mission.map = mission.map.slice();
+    mission.map[y] = row.slice(0, x) + "0" + row.slice(x + 1);
+    if (fpsInterior?.mission === mission) fpsInterior = null;
+    return true;
   }
 
   function collectFpsCache(mission) {
@@ -5763,6 +5800,7 @@
     if (Math.hypot(p.x - item.x, p.y - item.y) >= 0.62
         || !lineOfSight(mission, p.x, p.y, item.x, item.y)) return;
     game.takenPickupIds.add(item.id);
+    const opened = openFpsShortcut(mission);
     const profile = window.KageSave?.load?.();
     if (profile?.progress?.takenPickupIds?.includes(item.id)) return;
     game.score += 250;
@@ -5777,8 +5815,10 @@
       });
       window.KageSave.save(profile);
     }
-    playAudio("playPickup");
-    announce(`${item.label.toUpperCase()} · +1 CENDRE DU YOMI`);
+    performInteraction();
+    if (opened) playAudio("playObjectiveCue", "shortcut", { surface: fpsFootstepSurface() });
+    else playAudio("playPickup");
+    announce(`${item.label.toUpperCase()} · +1 CENDRE DU YOMI${opened ? " · RACCOURCI OUVERT" : ""}`);
   }
 
   function fpsForwardInput() {
@@ -6548,11 +6588,49 @@
       && !(game.attackTimer > 0 && game.attackSpec?.counter);
   }
 
+  function performInteraction(x) {
+    // Les objets restent ramassables en plein saut et pendant un combat.
+    // Le geste est cosmétique et ne retarde ni la collecte ni la sauvegarde.
+    if (game.attackTimer || game.rangedViewTimer || game.playerStagger
+        || game.dodgeTimer || isPlayerGuarding() || game.counterTimer) return;
+    if (game.mode === "side") {
+      const p = game.side.player;
+      if (!p.grounded || Math.abs(p.vx) > 8) return;
+      const dx = x - (p.x + p.w / 2);
+      if (Math.abs(dx) > 3) p.facing = Math.sign(dx);
+    }
+    game.interactionTimer = PLAYER_INTERACTION_DURATION;
+    requestBitmap((game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular).interact);
+  }
+
+  function endCombo() {
+    game.comboQueued = false;
+    game.comboStep = 0;
+    game.comboTimer = 0;
+  }
+
+  function stopActionsForTravel() {
+    // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
+    clearHeldControls();
+    endCombo();
+    game.attackTimer = game.rangedViewTimer = game.interactionTimer = 0;
+    game.guardTimer = game.parryTimer = game.counterTimer = 0;
+  }
+
+  function playGuardSound(cue, material) {
+    const weapon = currentPlayerWeapon();
+    playAudio("playCombatCue", cue, {
+      family: weaponFamilyKey(weapon || {}), weaponFamily: weapon?.family, material,
+    });
+  }
+
   function performGuard(active = true) {
     if (game.status !== "playing" || game.playerStagger > 0 || game.dodgeTimer > 0) return false;
     if (active && game.guardHeld) return true;
     game.guardHeld = Boolean(active);
     if (active) {
+      endCombo();
+      game.interactionTimer = 0;
       game.guardTimer = PLAYER_GUARD_DURATION;
       game.parryTimer = PLAYER_PARRY_WINDOW;
       game.attackTimer = 0;
@@ -6561,7 +6639,8 @@
       const set = game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular;
       requestBitmap(set.guard);
       requestBitmap(set.parry);
-      playAudio("playCombatCue", "guard", { family: weaponFamilyKey(currentPlayerWeapon() || {}) });
+      requestBitmap(set.stagger);
+      playGuardSound("guard");
     }
     return true;
   }
@@ -6582,6 +6661,8 @@
     const omamori = game.loadout?.omamori || [];
     const shadowCharm = omamori.includes("ombre") || game.loadout?.charm === "omamori-ombre";
     game.stamina -= 18;
+    endCombo();
+    game.interactionTimer = 0;
     game.dodgeTimer = PLAYER_DODGE_DURATION;
     game.dodgeCooldown = shadowCharm ? PLAYER_DODGE_COOLDOWN * 0.82 : PLAYER_DODGE_COOLDOWN;
     game.invulnerable = Math.max(game.invulnerable, PLAYER_DODGE_DURATION + (shadowCharm ? 0.08 : 0));
@@ -6612,12 +6693,19 @@
     const counter = game.counterTimer > 0 && kind === "light";
     if (
       game.status !== "playing"
-      || (game.attackCooldown > 0 && !counter)
       || game.transition > 0.05
       || game.playerStagger > 0
       || game.dodgeTimer > 0
       || (isPlayerGuarding() && !counter)
     ) return;
+    if (game.attackCooldown > 0 && !counter) {
+      // Une seule pression anticipée, sans coût ni dégâts avant le coup.
+      if (kind === "light" && game.comboStep > 0 && game.comboStep < 3
+          && game.comboTimer > 0 && game.attackCooldown <= PLAYER_COMBO_BUFFER) {
+        game.comboQueued = true;
+      }
+      return;
+    }
     const attackKind = kind === "heavy" ? "heavy" : "light";
     const comboStep = attackKind === "light"
       ? (game.comboTimer > 0 ? game.comboStep % 3 + 1 : 1)
@@ -6628,6 +6716,7 @@
       return false;
     }
     game.stamina = Math.max(0, game.stamina - spec.staminaCost);
+    game.interactionTimer = 0;
     game.counterTimer = 0;
     if (counter) {
       game.guardTimer = 0;
@@ -6636,14 +6725,25 @@
     game.hurtTimer = 0;
     game.attackKind = attackKind;
     game.attackSpec = spec;
-    game.comboStep = comboStep;
-    game.comboTimer = attackKind === "light" ? PLAYER_COMBO_WINDOW : 0;
+    endCombo();
+    const set = game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular;
+    if (attackKind === "light" && !counter) {
+      game.comboStep = comboStep;
+      // Même une arme lente laisse un battement après sa récupération.
+      game.comboTimer = Math.max(PLAYER_COMBO_WINDOW, spec.cooldown + 0.18);
+      requestBitmap(set[LIGHT_ATTACK_POSES[comboStep - 1]]);
+      if (comboStep < 3) requestBitmap(set[LIGHT_ATTACK_POSES[comboStep]]);
+    } else {
+      requestBitmap(counter ? set.counter : set.heavy);
+    }
     game.attackDuration = spec.duration;
     game.attackCooldown = spec.cooldown;
     game.attackTimer = spec.duration;
     game.attackHitApplied = false;
     playAudio("playWeapon", spec.family, attackKind, {
       comboStep,
+      activeAt: spec.duration * PLAYER_ATTACK_ACTIVE_AT,
+      weaponFamily: spec.weapon?.family,
       riposte: counter,
       heavy: attackKind === "heavy",
     });
@@ -6758,6 +6858,8 @@
     const rangedStats = rangedSpec.stats;
     const rangedDamage = rangedSpec.damage;
     game.ammo -= 1;
+    endCombo();
+    game.interactionTimer = 0;
     game.counterTimer = 0;
     if (game.duel?.oath) game.duel.fired = true;
     game.ammoByType[rangedAmmoType(rangedWeapon)] = game.ammo;
@@ -7089,7 +7191,7 @@
           game.stamina = Math.min(100, game.stamina + 10);
         }
       }
-      playAudio("playCombatCue", "perfect-parry", { family: weaponFamilyKey(currentPlayerWeapon() || {}), material });
+      playGuardSound("perfect-parry", material);
       announce("PARADE PARFAITE");
       return false;
     }
@@ -7110,16 +7212,17 @@
         game.invulnerable = 0.14;
         game.hurtTimer = Math.max(game.hurtTimer, 0.1);
         game.shake = Math.max(game.shake, 2.4);
-        playAudio("playCombatCue", "block", { family: weaponFamilyKey(currentPlayerWeapon() || {}), material });
+        playGuardSound("block", material);
         return false;
       }
       game.guardHeld = false;
       game.guardTimer = 0;
       game.parryTimer = 0;
       game.playerPosture = 0;
-      game.playerStagger = 0.62;
+      game.guardBroken = true;
+      game.playerStagger = PLAYER_GUARD_BREAK_DURATION;
       incomingDamage *= 0.62;
-      playAudio("playCombatCue", "guard-break", { family: weaponFamilyKey(currentPlayerWeapon() || {}), material });
+      playGuardSound("guard-break", material);
       announce("GARDE BRISEE");
     }
 
@@ -7129,8 +7232,10 @@
       material,
     });
     game.invulnerable = PLAYER_HURT_DURATION;
-    game.hurtTimer = PLAYER_HURT_DURATION;
+    game.hurtTimer = game.guardBroken ? 0 : PLAYER_HURT_DURATION;
     game.playerStagger = Math.max(game.playerStagger, 0.24);
+    endCombo();
+    game.interactionTimer = 0;
     game.counterTimer = 0;
     game.attackTimer = 0;
     game.rangedViewTimer = 0;
@@ -7276,7 +7381,8 @@
       // suivent pas les ennemis qui se déplacent ensuite dans les couloirs.
       mission.echoes = mission.enemies.filter(isEnemyAlive).map(enemy =>
         ({ enemy, x: enemy.x, y: enemy.y }));
-      playAudio("playPickup");
+      performInteraction();
+      playAudio("playObjectiveCue", "echo");
       announce("L’AUTEL RÉSISTE · ÉCHOS ROUGES SUR LE PLAN");
       return;
     }
@@ -7386,7 +7492,7 @@
   function enterFps(index, automatic) {
     if (game.status !== "playing") return;
     ensureFpsPlayerAssets();
-    clearHeldControls();
+    stopActionsForTravel();
     game.side.player.vx = 0;
     game.side.player.vy = 0;
     game.fps.current = clamp(
@@ -7436,7 +7542,7 @@
   }
 
   function returnToSide(automatic) {
-    clearHeldControls();
+    stopActionsForTravel();
     game.mode = "side";
     game.invulnerable = Math.max(game.invulnerable, 1);
     game.side.player.vx = 0;
@@ -10233,7 +10339,7 @@
       x: dx * Math.cos(angle) - dy * Math.sin(angle),
       y: dx * Math.sin(angle) + dy * Math.cos(angle),
     };
-    const progress = ["attack", "counter", "heavy"].includes(animation)
+    const progress = ATTACK_POSES.includes(animation)
       ? clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 1)
       : 0;
     const swing = Math.sin(progress * Math.PI);
@@ -10262,7 +10368,47 @@
     return true;
   }
 
-  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY) {
+  // Balayage entre les deux prises dessinées. Le poignet se déplace avec
+  // la lame, même pendant la fente. Aucun historique lié au débit d'images.
+  function drawBladeTrail(view, animation, frame, rotation, length) {
+    if (game.settings?.reducedMotion || !game.attackTimer || frame < 2 || frame > 4
+        || !ATTACK_POSES.includes(animation)) return;
+    const current = playerFrameWeaponRig(animation, frame, view);
+    const previous = playerFrameWeaponRig(animation, frame - 1, view);
+    if (!current || !previous) return;
+    const fps = view === "fps";
+    const dx = (previous.primaryHand[0] - current.primaryHand[0]) * (fps ? FPS_VIEWMODEL_RECT.width : 96);
+    const dy = (previous.primaryHand[1] - current.primaryHand[1]) * (fps ? FPS_VIEWMODEL_RECT.height : 80);
+    const arc = normalizeAngle(previous.angle - current.angle);
+    const thrust = animation === "combo3";
+    if (Math.hypot(dx, dy) + Math.abs(arc) * length < length * 0.14) return;
+    ctx.save();
+    const alpha = ctx.globalAlpha;
+    ctx.strokeStyle = thrust ? "#ffcf83" : animation === "counter" ? "#8fffea" : "#c0e8ff";
+    ctx.lineCap = "round";
+    // Une frange effilée en arrière du tranchant. Ne pas recouvrir la main.
+    let lastX, lastY;
+    for (let i = 12; i >= 0; i--) {
+      const t = i / 12;
+      const a = rotation + arc * t;
+      const reach = length * (0.66 - t * 0.09) * (1 + t * (previous.scale / current.scale - 1));
+      const x = t * dx + Math.cos(a) * reach;
+      const y = t * dy + Math.sin(a) * reach;
+      if (i < 12) {
+        ctx.globalAlpha = alpha * (1 - t) * (fps ? 0.32 : 0.62);
+        ctx.lineWidth = (fps ? 5 : 1.5) * (1 - t * 0.8);
+        ctx.beginPath();
+        ctx.moveTo(lastX, lastY);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      lastX = x;
+      lastY = y;
+    }
+    ctx.restore();
+  }
+
+  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY, frame = 0) {
     const fps = view === "fps";
     const meta = playerWeaponMeta(weapon);
     const family = weaponFamilyKey(weapon);
@@ -10290,7 +10436,6 @@
     } else if (family === "fan") {
       orientation = rotation + Math.PI / 2 - (weapon.id === "tessen-ouvert" ? 0.35 : 0);
     }
-    ctx.rotate(orientation);
     // Une lame diagonale est plus longue que son rectangle englobant.
     const axis = weaponVisualMetrics(image).sourceRotation;
     let length = (fps ? 268 : 49) * renderScale;
@@ -10299,6 +10444,10 @@
     if (weapon.id === "tanto" || weapon.id === "bajozutsu") length = fps ? 115 : 21;
     if (weapon.id === "yumi-hankyu") length = fps ? 201 : 42;
     if (fps && family === "firearm") length = Math.min(length, 166);
+    if (["katana", "blade", "shortBlade", "polearm"].includes(family)) {
+      drawBladeTrail(view, animation, frame, orientation + axis, length);
+    }
+    ctx.rotate(orientation);
     drawWeaponImage(image, {
       anchor: meta.anchor,
       maxDimension: length * Math.max(Math.abs(Math.cos(axis)), Math.abs(Math.sin(axis))),
@@ -10340,6 +10489,7 @@
       rig?.angle ?? fallback[2], rig?.scale ?? fallback[3],
       rig ? (rig.primaryHand[0] - 0.5) * 96 : fallback[0],
       rig ? (rig.primaryHand[1] - 1) * 80 : fallback[1],
+      frame,
     );
     ctx.restore();
     return drawn;
@@ -10367,8 +10517,12 @@
       return timedPlayerPose("death", game.deathTimer, PLAYER_DEATH_DURATION);
     }
     if (game.dodgeTimer > 0) return timedPlayerPose("dodge", game.dodgeTimer, PLAYER_DODGE_DURATION);
+    if (game.guardBroken) {
+      return timedPlayerPose("stagger", game.playerStagger, PLAYER_GUARD_BREAK_DURATION);
+    }
     if (game.attackTimer > 0) {
-      const action = game.attackSpec?.counter ? "counter" : game.attackKind === "heavy" ? "heavy" : "attack";
+      const action = game.attackSpec?.counter ? "counter" : game.attackKind === "heavy" ? "heavy"
+        : LIGHT_ATTACK_POSES[(game.attackSpec?.comboStep || 1) - 1];
       const progress = clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 0.999);
       // Les poses 3 et 4 des nouvelles frappes couvrent l'impact. Garder
       // le même instant physique pour toutes les vitesses d'arme.
@@ -10386,6 +10540,9 @@
       return timedPlayerPose("guard", game.parryTimer, PLAYER_PARRY_WINDOW);
     }
     if (game.hurtTimer > 0) return timedPlayerPose("hurt", game.hurtTimer, PLAYER_HURT_DURATION);
+    if (game.interactionTimer > 0) {
+      return timedPlayerPose("interact", game.interactionTimer, PLAYER_INTERACTION_DURATION);
+    }
     return null;
   }
 
@@ -10426,7 +10583,8 @@
     // Conserver l'intention et la prise de l'animation de repli pendant
     // le premier décodage. Une planche ancienne reste utilisable hors ligne.
     const fallback = animation === "sprint" ? "move"
-      : animation === "counter" || animation === "heavy" ? "attack"
+      : ATTACK_POSES.includes(animation) ? "attack"
+      : animation === "stagger" ? "hurt"
       : animation === "parry" ? "guard" : "idle";
     if (bitmapLoaded(set[fallback])) return { animation: fallback, frame: fallback === "idle" ? 0 : pose.frame };
     return { animation: availableAnimation(set, animation) || "idle", frame: 0 };
@@ -10464,7 +10622,7 @@
     const drawn = drawHeldWeapon(
       weapon, image, "fps", animation,
       (rig?.angle ?? fallback[2]) + FPS_KATANA_HAND_ALIGNMENT, rig?.scale ?? fallback[3],
-      mountX, mountY,
+      mountX, mountY, frame,
     );
     ctx.restore();
     // En gros plan, seules les parties opaques des poings recouvrent le
@@ -10603,7 +10761,7 @@
     const y = Math.round(p.y);
     const flip = p.facing;
     const blink = !game.settings?.reducedMotion && game.invulnerable > 0
-      && !game.dodgeTimer && !game.counterTimer && Math.floor(game.invulnerable * 8) % 2;
+      && !game.dodgeTimer && !game.counterTimer && !game.guardBroken && Math.floor(game.invulnerable * 8) % 2;
 
     const dying = game.status === "dying" || game.health <= 0;
     const { animation, frame } = displayPlayerPose(bitmapAssets.akioModular, sidePlayerPose(p));
@@ -11388,7 +11546,7 @@
     rect(59, 19, 138, 2, gold);
   }
 
-  function fpsPanel(interior, tile, lit, ceiling) {
+  function fpsPanel(interior, tile, lit, ceiling, locked = false) {
     const { scheme, atlas, lamp } = interior;
     const wood = scheme.atlasId === "feudal";
     const cyber = scheme.atlasId === "cyber";
@@ -11485,6 +11643,40 @@
         }
       }
     }
+    if (locked) {
+      // Même fermoir que sur la cache. La traverse suit les UV du battant.
+      rect(0, 115, 256, 27, "#03030899");
+      rect(0, 108, 256, 25, dark);
+      rect(0, 110, 256, 20, edge);
+      rect(0, 113, 256, 16, trim);
+      rect(0, 111, 256, 1, stud);
+      if (wood) {
+        for (let i = 0; i < 36; i++) rect(43 * i % 229, 114 + i % 14, 11 + i % 17, 1, "#b973412b");
+      } else {
+        rect(0, 117, 256, 6, dark);
+        rect(0, 119, 256, 2, cyber ? "#ec3598" : "#dc6336");
+      }
+      for (const x of [4, 33, 207, 236]) {
+        rect(x, 103, 16, 36, dark);
+        rect(x + 2, 105, 12, 31, edge);
+        rect(x + 3, 106, 10, 28, trim);
+        for (const y of [108, 128]) {
+          rect(x + 5, y, 6, 5, dark);
+          rect(x + 6, y, 4, 3, stud);
+        }
+      }
+      rect(99, 96, 58, 55, "#030308bb");
+      rect(96, 97, 64, 46, dark);
+      rect(101, 92, 54, 56, dark);
+      rect(104, 95, 48, 49, stud);
+      rect(105, 96, 46, 2, "#ffe8a0");
+      rect(106, 99, 44, 43, "#25101c");
+      c.save();
+      c.translate(128, 134);
+      c.scale(2, 2);
+      paintFpsChest(c);
+      c.restore();
+    }
     if (!ceiling && interior.court && tile === scheme.altarWall) drawDuelBanner(c, interior.court);
     return ceiling ? c.getImageData(0, 0, FPS_PLANE_SIZE, FPS_PLANE_SIZE).data : panel;
   }
@@ -11499,6 +11691,9 @@
     const lamp = court?.lamp || light?.lamp || [255, 192, 100];
     const air = fpsAirType(mission);
     const interior = { mission, scheme, lamp, court, atlas, source, air, walls: [] };
+    const gate = mission.detour?.shortcut;
+    if (gate && isFpsWalkableCell(mission.map[gate.y][gate.x])) interior.shortcut = gate;
+    else if (gate) interior.locked = gate;
     interior.shaft = fpsLightShaft(interior);
     interior.cells = fpsAirCells(mission);
     const ceilingTile = scheme.atlasId === "feudal" ? 0 : (scheme.atlasId === "cyber" ? 2 : 1);
@@ -11691,6 +11886,7 @@
     const floorScale = size * scheme.floorScale;
     const [r, g, b] = interior?.lamp || [0, 0, 0];
     const court = interior?.court;
+    const shortcut = interior?.shortcut;
     const centerX = court ? court.start[0] : 0;
     const centerY = court ? (court.start[1] + court.boss[1]) / 2 : 0;
     const [fogR, fogG, fogB] = scheme.fog;
@@ -11712,6 +11908,7 @@
       let cellY = NaN;
       let edges = 0;
       let lit = false;
+      let threshold = false;
       let ceiling;
       for (let column = 0; column < renderWidth; column++) {
         const x = Math.floor(worldX);
@@ -11719,6 +11916,7 @@
         if (x !== cellX || y !== cellY) {
           cellX = x;
           cellY = y;
+          threshold = shortcut && shortcut.x === x && shortcut.y === y;
           edges = interior?.edges[y]?.[x] || 0;
           lit = fpsCellLit(x, y);
           ceiling = interior?.ceiling[lit ? 1 : 0];
@@ -11748,6 +11946,16 @@
         output[floor++] = (source ? source.pixels[offset + 1] : pixel >> 8 & 255) * light + fogG * fog + g * glow;
         output[floor++] = (source ? source.pixels[offset + 2] : pixel >> 16 & 255) * light + fogB * fog + b * glow;
         output[floor++] = 255;
+        if (threshold) {
+          // Deux chevrons incrustés dans le sol pointent vers l'autel.
+          const across = Math.abs(shortcut.dx ? v - 0.5 : u - 0.5);
+          const along = (u - 0.5) * shortcut.dx + (v - 0.5) * shortcut.dy;
+          if (across < 0.34 && Math.abs(Math.abs(along + across * 0.7 - 0.12) - 0.16) < 0.045) {
+            output[floor - 4] += exposure * 42;
+            output[floor - 3] += exposure * 196;
+            output[floor - 2] += exposure * 146;
+          }
+        }
         const uv = (Math.floor(v * size) * size + Math.floor(u * size)) * 4;
         output[roof++] = ceiling ? ceiling[uv] * exposure + fogR * fog : fogR;
         output[roof++] = ceiling ? ceiling[uv + 1] * exposure + fogG * fog : fogG;
@@ -11799,10 +12007,15 @@
       let image = atlas;
       let [tileX, tileY, tileWidth, tileHeight] = fpsAtlasTileRect(scheme.atlasId, tile);
       if (interior) {
-        const lit = fpsCellLit(hit.mapX, hit.mapY)
-          && tile !== scheme.altarWall && tile !== scheme.doorWall;
-        const index = tile * 2 + (lit ? 1 : 0);
-        image = interior.walls[index] ||= fpsPanel(interior, tile, lit, false);
+        const gate = interior.locked;
+        if (gate && gate.x === hit.mapX && gate.y === hit.mapY) {
+          image = interior.shutter ||= fpsPanel(interior, scheme.doorWall, false, false, true);
+        } else {
+          const lit = fpsCellLit(hit.mapX, hit.mapY)
+            && tile !== scheme.altarWall && tile !== scheme.doorWall;
+          const index = tile * 2 + (lit ? 1 : 0);
+          image = interior.walls[index] ||= fpsPanel(interior, tile, lit, false);
+        }
         tileX = tileY = 0;
         tileWidth = tileHeight = image.width;
       }
@@ -12024,6 +12237,20 @@
     ctx.restore();
   }
 
+  function paintFpsChest(c) {
+    c.fillStyle = "#100d18";
+    c.fillRect(-10, -12, 20, 11);
+    c.fillRect(-8, -14, 16, 3);
+    c.fillStyle = "#8c3027";
+    c.fillRect(-9, -8, 18, 6);
+    c.fillRect(-8, -12, 16, 3);
+    c.fillStyle = "#c18a49";
+    for (const x of [-8, 6]) c.fillRect(x, -12, 2, 10);
+    c.fillStyle = "#ffce66";
+    c.fillRect(-10, -10, 20, 1);
+    c.fillRect(-2, -10, 4, 5);
+  }
+
   // Petit coffret laqué au sol, dessiné dans le même espace que les acteurs.
   function drawFpsCache(distance, angle) {
     const { screenX, groundY, height, corrected } = projectFpsEntity(distance, angle, 0.38);
@@ -12039,16 +12266,8 @@
       ctx.fillRect(-21, -36, 42, 42);
       ctx.fillStyle = "#100d18";
       ctx.fillRect(-12, -2, 24, 3);
-      ctx.fillRect(-10, -12, 20, 11);
-      ctx.fillRect(-8, -14, 16, 3);
-      ctx.fillStyle = "#8c3027";
-      ctx.fillRect(-9, -8, 18, 6);
-      ctx.fillRect(-8, -12, 16, 3);
-      ctx.fillStyle = "#c18a49";
-      for (const x of [-8, 6]) ctx.fillRect(x, -12, 2, 10);
+      paintFpsChest(ctx);
       ctx.fillStyle = "#ffce66";
-      ctx.fillRect(-10, -10, 20, 1);
-      ctx.fillRect(-2, -10, 4, 5);
       ctx.fillRect(-1, -26 + bob, 2, 9);
       ctx.fillRect(-3, -24 + bob, 6, 5);
       ctx.fillStyle = "#fff6bc";
@@ -12709,7 +12928,20 @@
       ctx.fillStyle = "#ff6465";
       ctx.fillRect(x - 1, y - 1, 3, 3);
     }
-    if (detour && !game.takenPickupIds.has(detour.id)) {
+    if (detour?.shortcut && game.takenPickupIds.has(detour.id)) {
+      const { x, y, dx, dy } = detour.shortcut;
+      ctx.save();
+      ctx.translate(Math.round((x + 0.5) * scale), Math.round((y + 0.5) * scale));
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.fillStyle = "#071119";
+      ctx.fillRect(-4, -3, 8, 6);
+      ctx.fillStyle = "#72ffb9";
+      for (let i = -2; i <= 2; i++) {
+        ctx.fillRect(-Math.abs(i), i, 2, 1);
+        ctx.fillRect(3 - Math.abs(i), i, 1, 1);
+      }
+      ctx.restore();
+    } else if (detour && !game.takenPickupIds.has(detour.id)) {
       const dx = detour.x - player.x;
       const dy = detour.y - player.y;
       const near = Math.hypot(dx, dy) < 1.6;
@@ -12776,10 +13008,20 @@
   }
 
   function updateHud() {
+    const sprintPressed = game.mode === "side" ? String(input.touchSprint) : null;
+    if (dom.touchDown && dom.touchDown.ariaPressed !== sprintPressed) dom.touchDown.ariaPressed = sprintPressed;
     dom.health.style.width = `${game.health}%`;
     hudText(dom.healthText, Math.ceil(game.health));
     dom.stamina.style.width = `${game.stamina}%`;
     hudText(dom.staminaText, Math.ceil(game.stamina));
+    if (dom.posture) {
+      const pressure = game.guardBroken ? 100 : Math.ceil(game.playerPosture);
+      if (dom.posture.style.width !== pressure + "%") {
+        dom.posture.style.width = pressure + "%";
+        dom.posture.setAttribute?.("aria-valuenow", String(pressure));
+        dom.posture.classList.toggle("danger", pressure >= 75);
+      }
+    }
     hudText(dom.ammo, game.ammo);
     const campaignSeals = campaignSealState();
     hudText(dom.seals, campaignSeals.total > 0
@@ -12806,6 +13048,8 @@
     hudText(dom.activeWeaponName, activeWeapon?.name || "KUROKAGE");
     const counterReady = game.counterTimer > 0;
     hudText(dom.activeWeaponFamily, counterReady ? controlPrompt("J · RIPOSTE")
+      : game.guardBroken ? "BRISÉE"
+      : game.comboTimer > 0 ? `COMBO ${game.comboStep}/3${game.comboQueued ? " +" : ""}`
       : game.activeWeaponSlot === "secondary" ? "SECONDAIRE" : "PRINCIPALE");
     hudText(dom.touchAttack, counterReady ? "RIPOSTE" : "COUP");
     dom.touchAttack?.classList.toggle("counter-ready", counterReady);
@@ -13078,8 +13322,10 @@
     input.keys.clear();
     input.physicalKeys.clear();
     input.touches.clear();
+    input.touchSprint = false;
     input.jumpQueued = false;
     resetTouchLook();
+    game.comboQueued = false;
     document.querySelectorAll(".touch-button.pressed").forEach((button) => button.classList.remove("pressed"));
     releaseGuard();
   }
@@ -13241,6 +13487,7 @@
   // Chaque doigt possède son maintien, indépendamment du clavier et du pad.
   function bindHeldButton(button, id) {
     const press = (event) => {
+      if (id === "s" && game.mode === "side") return;
       event.preventDefault();
       if (game.status !== "playing") return;
       button.setPointerCapture?.(event.pointerId);
@@ -13267,14 +13514,28 @@
     button.addEventListener("lostpointercapture", release);
   }
 
+  // Le deuxième doigt ne produit pas de clic pendant un déplacement ou
+  // une garde. Annuler le clic de compatibilité du premier doigt.
+  function bindTouchAction(button, press) {
+    button.addEventListener("touchstart", (event) => {
+      event.preventDefault();
+      if (game.status === "playing") press();
+    }, { passive: false });
+    button.addEventListener("click", press);
+  }
+
   document.querySelectorAll("[data-action]").forEach((button) => {
     if (button.dataset.action === "guard") bindHeldButton(button, "u");
+    else if (button.closest?.("#touch-controls")) bindTouchAction(button, () => handleAction(button.dataset.action));
     else button.addEventListener("click", () => handleAction(button.dataset.action));
   });
 
   document.querySelectorAll("[data-input]").forEach((button) => {
     const mapping = { left: "a", right: "d", up: "w", down: "s" };
     bindHeldButton(button, mapping[button.dataset.input]);
+    if (button === dom.touchDown) bindTouchAction(button, () => {
+      if (game.mode === "side" && game.status === "playing") input.touchSprint = !input.touchSprint;
+    });
   });
 
   window.KageGame = {
@@ -13357,6 +13618,9 @@
       attackKind: game.attackKind,
       comboStep: game.comboStep,
       comboTimer: game.comboTimer,
+      comboQueued: game.comboQueued,
+      guardBroken: game.guardBroken,
+      interactionTimer: game.interactionTimer,
       guarding: isPlayerGuarding(),
       parryTimer: game.parryTimer,
       counterTimer: game.counterTimer,

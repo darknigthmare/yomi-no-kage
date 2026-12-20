@@ -110,7 +110,7 @@ dialog[open] { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(18
   dialog[open] { height: 88vh; grid-template-rows: minmax(0, 1fr); }
 }
 .dialog-visual { display: grid; min-height: 65vh; place-items: center; overflow: hidden; background: #080a0f; }
-.dialog-visual img { width: 100%; height: min(78vh, 52rem); object-fit: contain; image-rendering: pixelated; }
+.dialog-visual img, .dialog-visual canvas { width: 100%; height: min(78vh, 52rem); object-fit: contain; image-rendering: pixelated; }
 .dialog-copy { padding: clamp(1.3rem, 3vw, 2.5rem); overflow: auto; }
 .dialog-copy h2 { margin: 0.4rem 0 0; font: 700 clamp(1.8rem, 4vw, 3.4rem)/0.95 Georgia, serif; }
 .dialog-copy .subtitle { color: #d44b48; font-weight: 900; }
@@ -149,6 +149,10 @@ dialog[open] { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(18
 }
 .dialog-frames span { position: absolute; right: 2px; bottom: 2px; padding: 1px 3px; background: #080a0edb; color: #d8c9a8; font-size: 0.5rem; }
 .dialog-frames button:hover { border-color: #d34646; }
+.dialog-frames button[aria-pressed="true"] { border-color: var(--bone); }
+#playback { align-items: center; gap: .75rem; }
+#playback label { display: flex; align-items: center; gap: .25rem; font-size: .72rem; color: var(--bone); }
+#playback input { accent-color: #d34646; }
 .dialog-copy dl div { padding: 0.8rem 0; border-top: 1px solid #34343a; }
 .dialog-copy dt { color: #6f7176; font-size: 0.58rem; letter-spacing: 0.15em; }
 .dialog-copy dd { margin: 0.25rem 0 0; color: #d9cfb7; font-size: 0.74rem; line-height: 1.5; overflow-wrap: anywhere; }
@@ -164,7 +168,7 @@ footer a { color: #a99674; }
   .toolbar { align-items: flex-start; flex-direction: column; }
   dialog[open] { display: block; overflow: auto; }
   .dialog-visual { min-height: 38vh; }
-  .dialog-visual img { height: 42vh; }
+  .dialog-visual img, .dialog-visual canvas { height: 42vh; }
   nav span, footer span { display: none; }
 }
 .stats { flex-wrap: wrap; max-width: 100%; }

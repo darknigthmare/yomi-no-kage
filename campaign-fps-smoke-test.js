@@ -201,14 +201,30 @@ function verifyMap(mission, snapshot) {
   const altar = key(...mission.altar);
   const cache = key(detour.x, detour.y);
   assert.ok(paths.has(cache), id + " : cache hors du plan");
-  const extra = paths.get(cache).length + pathsFrom(walkable, detour.x, detour.y).get(altar).length
-    - paths.get(altar).length;
+  const approach = paths.get(cache).length;
+  const closed = pathsFrom(walkable, detour.x, detour.y).get(altar).length;
+  const extra = approach + closed - paths.get(altar).length;
   assert.ok(extra >= 8, id + " : cache sur la route directe");
+  // Le trajet aller doit rester au moins aussi long que dans les plans
+  // précédents. Le gain de la traverse concerne le retour vers l'autel.
+  assert.ok(approach >= [10, 23, 20, 33, 23, 23, 16][mission.mapIndex - 5], id);
+  const { x, y, dx, dy } = detour.shortcut;
+  assert.ok(!walkable[y][x] && walkable[y - dy][x - dx] && walkable[y + dy][x + dx], id);
+  assert.ok(!doorCells.some(([u, v]) => u === x && v === y), id);
+  const opened = walkable.map(row => [...row]);
+  opened[y][x] = true;
+  const back = pathsFrom(opened, detour.x, detour.y).get(altar);
+  const savedSteps = closed - back.length;
+  assert.ok(savedSteps >= 4, id + " : aucun raccourci utile");
+  const toGate = pathsFrom(opened, detour.x, detour.y).get(key(x, y));
+  assert.deepEqual(toGate.at(-1), [dx, dy], id + " : chevrons inversés");
+  assert.equal(pathsFrom(opened, sx, sy).get(altar).length, paths.get(altar).length,
+    id + " : la traverse contourne la route principale");
   const blocked = new Set([cache, ...mission.enemies.map(cell => key(...cell))]);
   assert.equal(blocked.size, mission.enemies.length + 1, id + " : emplacements superposés");
   assert.ok(mission.enemies.every(([x, y]) => Math.hypot(x - sx, y - sy) >= 4),
     id + " : départ trop proche d'un adversaire");
-  return { blocked, openCells, extra };
+  return { blocked, openCells, extra, savedSteps };
 }
 
 // La caméra est orientée par le test. Akio avance avec la commande clavier,
@@ -346,9 +362,9 @@ function explore(mission, grid, blocked) {
       `${mission.id}: ennemi place dans un mur`,
     );
 
-    const { blocked, openCells, extra } = verifyMap(mission, mapSnapshot);
+    const { blocked, openCells, extra, savedSteps } = verifyMap(mission, mapSnapshot);
     plans.add(JSON.stringify(mapSnapshot.walkable));
-    geometry.push({ id: mission.id, openCells, extra });
+    geometry.push({ id: mission.id, openCells, extra, savedSteps });
     explore(mission, mapSnapshot.walkable, blocked);
     global.KageGame.interact();
 

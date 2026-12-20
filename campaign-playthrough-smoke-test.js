@@ -197,11 +197,18 @@ async function purify(portalId, explore = false) {
   assert.equal(getState().fpsRemaining, count - 1);
   settle();
   for (let i = 1; i < count; i++) knockOut(i, true);
+  const { detour, walkable } = debug.fpsMissionSnapshot();
+  if (detour) {
+    const { x, y } = detour.shortcut;
+    assert.equal(walkable[y][x], false, portalId + " : traverse ouverte avant la découverte");
+  }
   if (explore) {
-    const { detour } = debug.fpsMissionSnapshot();
     assert.equal(detour.found, false);
     const before = rewards();
     walkFps("detour");
+    const { x, y } = detour.shortcut;
+    walkable[y][x] = true;
+    assert.deepEqual(debug.fpsMissionSnapshot().walkable, walkable, portalId + " : traverse fermée");
     assert.ok(save.getProgress().takenPickupIds.includes(detour.id));
     assert.equal(rewards().currencies.yomiAsh, before.currencies.yomiAsh + 1);
     assert.equal(rewards().score, before.score + 250);
@@ -217,6 +224,7 @@ async function purify(portalId, explore = false) {
   settle();
   if (explore) {
     assert.equal(debug.fpsMissionSnapshot().detour.found, true);
+    assert.deepEqual(debug.fpsMissionSnapshot().walkable, walkable, portalId + " : traverse refermée à la reprise");
     walkFps("detour");
     assert.deepEqual(rewards(), before, portalId + " : double récompense pour la cache");
   }

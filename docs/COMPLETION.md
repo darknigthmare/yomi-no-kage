@@ -49,23 +49,35 @@ Les colonnes d’ennemis comptent les apparitions sur la route principale. Les v
 
 ## Exploration par acte
 
-Chacun des sept actes propose deux chemins en hauteur. Les [sept nouveaux
-parcours](parcours-hauts.jpg) ajoutent 18 plateformes et 32 sauts. Les 14
-chemins comptent 69 sauts en tout, réalisables sans sprint ni ennemis. Ils
-mènent à 14 des 21 fragments et rejoignent la rue. Les cinq accès aux
-sauvetages ajoutent 15 sauts. Dans les intérieurs, la colonne « Détour »
-mesure le supplément de cases du plus court trajet de l’entrée à l’autel
-en passant par le coffre, hors combat.
+Chacun des sept actes propose deux chemins en hauteur. Les [sept parcours
+ajoutés à la seconde passe](parcours-hauts.jpg) apportent 18 plateformes et
+32 sauts. Les 14 chemins comptent 69 sauts en tout, réalisables sans sprint
+ni ennemis. Ils mènent à 14 des 21 fragments. Les cinq accès aux sauvetages
+ajoutent 15 sauts.
 
-| Acte | Premier parcours | Nouveau parcours | Cases FPS praticables | Détour |
-|---|---|---|---:|---:|
-| I | Forêt noyée de Kai | Sanctuaire des racines | 155 | +12 |
-| II | Bambouseraie de Shigure | Clairière de la lune fendue | 238 | +20 |
-| III | Rizières de Tsuru | Rizières noyées | 262 | +28 |
-| IV | Ruelle des puits | Marché oriental | 240 | +38 |
-| V | Résidence du daimyō | Cour basse du château | 282 | +18 |
-| VI | Tokyo contemporain — quarantaine Yomi | Hôpital de quarantaine | 304 | +12 |
-| VII | Neo-Edo — secteur du Shōgun Zéro | Marché aux néons | 367 | +20 |
+En FPS, chaque coffre de campagne [ouvre un raccourci vers l’autel](raccourcis-fps.jpg).
+Les cases praticables sont comptées avant ouverture. Le détour indique les
+cases supplémentaires par rapport à la route directe, en prenant le coffre
+puis le passage ouvert. Les deux dernières colonnes isolent le trajet du
+coffre à l’autel sur le même plan, hors combat.
+
+| Acte | Deux parcours de fragments | Cases FPS | Détour | Passage fermé | Passage ouvert |
+|---|---|---:|---:|---:|---:|
+| I | Forêt noyée de Kai et Sanctuaire des racines | 155 | +14 | 26 | 20 |
+| II | Bambouseraie de Shigure et Clairière de la lune fendue | 238 | +10 | 19 | 9 |
+| III | Rizières de Tsuru et Rizières noyées | 261 | +30 | 35 | 29 |
+| IV | Ruelle des puits et Marché oriental | 240 | +32 | 22 | 16 |
+| V | Résidence du daimyō et Cour basse du château | 282 | +22 | 24 | 20 |
+| VI | Tokyo contemporain et Hôpital de quarantaine | 304 | +4 | 24 | 16 |
+| VII | Secteur du Shōgun Zéro et Marché aux néons | 362 | +14 | 23 | 13 |
+| **Total** | **14 parcours** | **1 842** | **+126** | **173** | **123** |
+
+L’ouverture économise 50 cases sur le retour cumulé, soit **28,9 %**.
+Les coffres des actes I, V et VII ont changé de position. En comptant aussi
+l’aller depuis chaque entrée, les sept itinéraires avec coffre passent de
+307 cases dans `ec962c69` à 285 cases, soit **7,2 %** de moins. Le chemin
+le plus court de chaque entrée à l’autel reste identique en longueur
+lorsqu’on ouvre le raccourci.
 
 Le **Chemin des foyers**, dans le refuge avec `C`, relie les zones sécurisées
 dont le foyer a été activé et le sceau éventuel purifié. Le journal donne un
@@ -171,18 +183,18 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Décors | 28 ambiances, 218 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent six plans, les huit zones panoramiques en ont cinq. |
 | Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis, des effets aux réceptions et collectes et de la végétation sous le vent dans dix zones. |
 | Lumière FPS | 7 variantes dans 17 intérieurs et 21 arènes | Projection, occultation, arrêt des particules en pause et option de réduction des mouvements dans les 38 salles. |
-| Journal et refuge | 21/21 fragments, 7/7 caches, 4/4 contrats, 3/3 intérieurs secrets | Collecte, rechargement et remise unique vérifiés. Les 28 foyers deviennent accessibles. Le test de voyage couvre la pause et une reprise entre les actes I et VII. |
+| Journal et refuge | 21/21 fragments, 7/7 caches et raccourcis, 4/4 contrats, 3/3 intérieurs secrets | Collecte, rechargement et remise unique vérifiés. Les 28 foyers deviennent accessibles. Le test de voyage couvre la pause et une reprise entre les actes I et VII. |
 | Dōjō | 53/53 entrées accessibles avant la dernière arène | Trois au départ. En ouvrant le dōjō avec `I`, les paliers de campagne donnent 9, 15, 22, 30, 39, 45 puis 53 entrées disponibles. Tests avec progression simulée. |
-| Animation 2D | 106 personnages, 537 planches, 3 222 poses | Cinq animations de base par personnage et sept animations supplémentaires pour Akio. |
-| [Gestes d’Akio](akio-actions.jpg) | 72 poses en 2D, 60 en FPS | Les 72 nouvelles poses ont été observées en jeu. Les douze planches sont consultables dans l’artbook. La garde, la parade, la riposte, l’esquive et la frappe lourde existent dans les deux modes. Le sprint et le saut complètent la vue latérale. |
+| Animation 2D | 106 personnages, 541 planches, 3 246 poses | Cinq animations de base par personnage et onze animations supplémentaires pour Akio. |
+| [Gestes d’Akio](akio-actions.jpg) | 96 poses en 2D et 84 en FPS | Les [trois coups du combo, la rupture de garde et l’interaction](combo-akio.jpg) ont chacun six poses par mode. Le test observe les 120 poses spécialisées et les 12 poses de la première frappe. Lecture normale et ralentie dans l’artbook. |
 | Bestiaire FPS | 105/105 ennemis, 840 banques, 4 200 planches, 25 200 poses | Le moteur peut charger huit angles pour chaque ennemi. Deux profils de référence et six autres angles indépendants par personnage. |
-| Pack modulaire | 34 548 PNG et 506 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
+| Pack modulaire | 34 564 PNG et 508 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs, 7 ambiances, 9 variations de boss, 10 effets liés aux objectifs | 46 rendus stéréo sans écrêtage couvrent 8 effets météo, les pas et réceptions sur 8 matières, 3 signaux de duel, 6 gestes de combat, 11 familles d’armes et 2 superpositions. Le mixage demande encore une écoute en partie réelle. |
-| Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](commandes-tactiles.jpg) sur six formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 24 configurations Chromium. |
-| Chargement | 35,96 Mo puis 6,74 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 894 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
-| Distribution | 5 080/5 080 URL locales accessibles | Le registre compressé, le catalogue et les douze nouvelles planches d’Akio du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/b951051d2f7c0a2158c1b1ced2339eb7f691b822) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 13 signaux d’interaction | 100 rendus stéréo sans écrêtage. Les 44 armes de mêlée sont testées sur les trois frappes. Un mix simulé de 120 s à plein volume atteint −1,4 dBTP. Une écoute en partie réelle reste nécessaire. |
+| Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](commandes-tactiles.jpg) sur six formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 24 configurations Chromium. [Riposte à deux doigts](riposte-tactile.jpg) en 2D et en FPS, bascule de course en 2D et permutation pendant la marche. |
+| Chargement | 35,96 Mo puis 6,76 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 894 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Distribution | 5 088/5 088 URL locales accessibles | Le registre compressé, le catalogue et les huit nouvelles planches d’Akio du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/00c321bb257d61d4558382e60a9530c5869c5928) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -248,7 +260,7 @@ Pour contrôler l’objectif artistique complet, lancer séparément `python3 to
 
 ## Conditions encore ouvertes pour la 1.0
 
-- Distinguer les trois coups légers, la rupture de garde, les interactions et le changement d’arme d’Akio. Vérifier en mouvement les transitions entre les diagonales et les profils historiques des adversaires.
+- Dessiner le dégainage, le changement d’arme et les interactions spécialisées d’Akio. Vérifier en mouvement les transitions entre les diagonales et les profils historiques des adversaires.
 - Éprouver les neuf combats de boss sans assistance, la variété des comportements, les choix d’équipement et l’économie du refuge en partie réelle.
 - Chronométrer au moins cinq personnes qui découvrent la campagne. L’objectif de huit à dix heures reste à démontrer.
 - Contrôler le son, la lisibilité et la fluidité sur téléphone et manette physiques, y compris pendant les foules et les grands combats.

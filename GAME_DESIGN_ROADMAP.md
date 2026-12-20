@@ -21,6 +21,7 @@ route complète de la forêt de Kai au Shogun Zero :
 | Plateformes | 264 |
 | Parcours en hauteur | 14 pour les fragments et 5 pour les sauvetages |
 | Caches FPS | 7 |
+| Passages ouverts par les caches | 7 |
 | Fragments narratifs | 21 |
 | Placements ennemis | 152 |
 | Missions FPS obligatoires | 7 |
@@ -240,7 +241,9 @@ observée et non la durée souhaitée.
 
 Les sept actes proposent chacun deux chemins en hauteur, trois fragments,
 un détour vers un coffre FPS et un raccourci persistant entre les foyers
-sécurisés. Les interactions modifient des éléments du décor au retour.
+sécurisés. Les [sept passages ouverts par les coffres](docs/raccourcis-fps.jpg)
+raccourcissent de 4 à 10 cases le retour à l’autel. Les interactions
+modifient des éléments du décor au retour.
 Il reste à mesurer la découverte spontanée de ces chemins et à vérifier
 que les choix proposés se distinguent suffisamment d’un acte à l’autre.
 
@@ -298,20 +301,18 @@ Critères de sortie :
 
 ### P1.4 — compléter les animations d’Akio
 
-Akio dispose de 12 animations en 2D et de 10 en FPS, soit 132 poses.
-Aux cinq états de base s’ajoutent la garde, la parade, la riposte,
-l’esquive et la frappe lourde dans les deux modes, ainsi que le sprint
-et le saut en 2D. [Voir les nouvelles planches](docs/akio-actions.jpg).
+Akio dispose de 16 animations en 2D et de 14 en FPS, soit 180 poses.
+Les [trois coups légers, la rupture de garde et le geste d’interaction](docs/combo-akio.jpg)
+complètent les [gestes de défense et de déplacement](docs/akio-actions.jpg).
 
 Prochaines animations à travailler
 
-1. Distinguer les trois frappes du combo léger et la rupture de garde.
+1. Animer le dégainage, le rangement et le changement d’arme. Décliner les
+   prises par famille, de la lame courte à l’arme à feu.
 2. Affiner les départs, les freinages et les réceptions, puis la charge
    et le relâchement des attaques lourdes.
-3. Dessiner les gestes d’interaction, d’ouverture, d’escalade et d’exécution.
-4. Animer le dégainage, le rangement et le changement d’arme. Décliner les
-   prises par famille, de la lame courte à l’arme à feu.
-5. Soigner les transitions d’entrée, de sortie et d’impact en FPS.
+3. Dessiner les gestes d’ouverture, d’escalade et d’exécution.
+4. Soigner les transitions d’entrée, de sortie et d’impact en FPS.
 
 Critères de sortie :
 

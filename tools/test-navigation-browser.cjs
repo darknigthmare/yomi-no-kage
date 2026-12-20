@@ -24,12 +24,13 @@ async function run() {
       let last;
       const { fillRect, fillText, strokeRect, restore } = ctx;
       ctx.strokeRect = function (...args) {
-        if (this.strokeStyle === "#897352") current = { cells: [], labels: [], cache: false, echoes: 0 };
+        if (this.strokeStyle === "#897352") current = { cells: [], labels: [], cache: false, shortcut: false, echoes: 0 };
         return strokeRect.apply(this, args);
       };
       ctx.fillRect = function (x, y, w, h) {
         if (current) {
           if (this.fillStyle === "#ffb54a" && w === 6 && h === 2) current.cache = true;
+          if (this.fillStyle === "#72ffb9") current.shortcut = true;
           if (this.fillStyle === "#ff6465") current.echoes++;
           if (this.fillStyle === "#161a25" || this.fillStyle === "#226563") {
             current.cells.push([x / w, y / h]);
@@ -77,6 +78,7 @@ async function run() {
         await frame();
         const { walkable, detour } = debug.fpsMissionSnapshot();
         checkHere(!last.cache, "détour révélé à l’entrée");
+        checkHere(!last.shortcut, "traverse révélée avant la collecte");
         checkHere(!last.echoes, "un écho subsiste après la disparition des infectés");
         const cells = new Set(last.cells.map(([x, y]) => x + "," + y));
         walkable.forEach((row, y) => row.forEach((open, x) => {
@@ -96,6 +98,9 @@ async function run() {
         debug.step();
         await frame();
         checkHere(debug.fpsMissionSnapshot().detour.found && !last.cache, "détour après collecte");
+        const gate = detour.shortcut;
+        checkHere(last.shortcut && last.cells.length === cells.size + 1
+          && last.cells.some(([x, y]) => x === gate.x && y === gate.y), "traverse absente du plan");
         debug.warpToAltar();
         KageGame.interact();
         checkHere(KageGame.getState().mode === "side", "sortie");
