@@ -79,13 +79,13 @@ function playerActions(root, view) {
   const sources = path.join(root, "sources-actions");
   const hands = readJson(path.join(sources, "defense.json"));
   if (!fps) {
-    for (const group of ["movement", "combo", "reactions"]) {
+    for (const group of ["movement", "combo", "reactions", "swap"]) {
       Object.assign(hands, readJson(path.join(sources, group + ".json")));
     }
   }
   const actions = ["guard", "parry", "dodge", "counter", "heavy"];
   if (!fps) actions.push("jump", "sprint");
-  actions.push("combo2", "combo3", "stagger", "interact");
+  actions.push("combo2", "combo3", "stagger", "interact", "stow", "draw");
   return Object.fromEntries(actions.map(name => {
     const sheet = path.join(fps ? fpsPlayerBodyRoot : root, "sheets", name + ".png");
     const png = fs.readFileSync(sheet);
@@ -99,8 +99,17 @@ function playerActions(root, view) {
       }
       // Pendant l'estoc, les deux poings s'éloignent du regard. Raccourcir
       // l'arme projetée tout en conservant le pivot au creux de la main.
-      const scale = fps && name === "combo3" ? [1, 1.08, 0.74, 0.56, 0.9, 1][i] : 1;
-      return { primaryHand: [x / width, y / height], angle, scale, layer: "front-body" };
+      let scale = fps && name === "combo3" ? [1, 1.08, 0.74, 0.56, 0.9, 1][i] : 1;
+      let layer = "front-body";
+      // La lame rentre dans le fourreau. Pendant la permutation, la main
+      // est seule à la ceinture ou tout en bas du champ en première personne.
+      if ((name === "stow" && i === 5) || (name === "draw" && i === 0)) {
+        layer = "hidden";
+      } else if (!fps && ((name === "stow" && i >= 3) || (name === "draw" && i === 1))) {
+        layer = "behind-body";
+        scale = i === 3 ? 0.76 : 0.38;
+      }
+      return { primaryHand: [x / width, y / height], angle, scale, layer };
     });
     return [name, { sheet: toWebPath(sheet), frames }];
   }));

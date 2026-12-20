@@ -374,16 +374,19 @@ assert(fpsDirectionalRigFrames === 25200, `sockets FPS directionnels: ${fpsDirec
 const player = (registry.characters || []).find((character) => character.category === "player");
 let actionFrames = 0;
 for (const view of ["side", "fps"]) {
-  const expected = ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3", "stagger", "interact"];
+  const expected = ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3", "stagger", "interact", "stow", "draw"];
   if (view === "side") expected.push("jump", "sprint");
   for (const name of expected) {
     const action = player?.actions?.[view]?.[name];
     const label = `akio/${view}/${name}`;
     assertPng(action?.sheet, label);
     assert(action?.frames?.length === 6, label + " demande six prises");
-    for (const frame of action?.frames || []) {
+    for (const [i, frame] of (action?.frames || []).entries()) {
+      const hidden = (name === "stow" && i === 5) || (name === "draw" && i === 0);
+      const tucked = view === "side" && ((name === "stow" && i >= 3) || (name === "draw" && i === 1));
       assert(frame.primaryHand?.length === 2 && frame.primaryHand.every(n => n >= 0 && n < 1)
-        && Number.isFinite(frame.angle) && frame.scale > 0 && frame.layer === "front-body",
+        && Number.isFinite(frame.angle) && frame.scale > 0
+        && frame.layer === (hidden ? "hidden" : tucked ? "behind-body" : "front-body"),
         label + " prise invalide");
       actionFrames++;
     }

@@ -51,6 +51,14 @@ GRIPS = {
         (329, 344, -2.34), (322, 344, -2.34), (317, 344, -2.34),
         (329, 344, -2.34), (322, 344, -2.34), (317, 344, -2.34),
     ],
+    "stow": [
+        (247, 221, -1.78), (166, 242, -2.30), (162, 263, -3.27),
+        (193, 272, -4.11), (134, 346, -4.71), (106, 406, -4.84),
+    ],
+    "draw": [
+        (134, 406, -4.84), (255, 325, -4.93), (295, 251, -4.23),
+        (318, 159, -3.47), (307, 149, -2.12), (230, 181, -1.81),
+    ],
 }
 
 
@@ -72,11 +80,14 @@ def main():
     parser.add_argument("--check", action="store_true", help="Comparer sans écrire")
     args = parser.parse_args()
     cells = {name: load_cells(name) for name in GRIPS}
-    scale = hero.global_scale(
+    action_scale = hero.global_scale(
         (cell for row in cells.values() for cell in row), hero.FPS_FRAME_SIZE, (8, 8)
     )
     mounts = {}
     for action, poses in cells.items():
+        # La pose de repos mesure 815 px dans l’export et 455 px
+        # dans la première case de rangement. Garder ce rapport en dégainant.
+        scale = 815 / 455 if action in ("stow", "draw") else action_scale
         sheet = Image.new("RGBA", (6 * WIDTH, HEIGHT))
         mounts[action] = []
         for index, (cell, grip) in enumerate(zip(poses, GRIPS[action], strict=True)):
@@ -103,6 +114,8 @@ def main():
         else:
             hero.save_png(sheet, path)
         print(f"{action} — 6 × {WIDTH}×{HEIGHT}")
+    if mounts["stow"][-1] != mounts["draw"][0]:
+        raise ValueError("Décalage de la prise au changement d’arme")
     path = SOURCES / "defense.json"
     if args.check:
         if mounts != json.loads(path.read_text(encoding="utf-8")):
