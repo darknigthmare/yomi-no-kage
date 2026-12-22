@@ -107,6 +107,10 @@
     const direction = wet || seed % 3 === 1 ? -1 : 1;
     const signals = [];
     let time = 0, cycle = 0, gust = 0, intensity = 0, wind = 0, sway = 0;
+    // Un front traverse la zone en une minute et demie. Couverture nuageuse,
+    // pluie et eau au sol suivent la même courbe que le ciel.
+    const baseCover = { storm: 0.92, rain: 0.8, snow: 0.72, ash: 0.62, embers: 0.55, leaves: 0.46, spores: 0.5 }[kind] ?? 0.4;
+    let pressure = 0.5, puddle = wet ? 0.6 : leak ? 0.5 : 0;
     let nextCue = wet ? 0.3 : 1.4 + (seed % 5) * 0.27;
     let beat = 0;
 
@@ -115,7 +119,13 @@
       time += dt;
       cycle = time % period;
       gust = exterior ? pulse((cycle - strike) / 3.8) : 0;
-      intensity = 0.46 + 0.22 * Math.sin(time * 0.87 + seed) + 0.32 * gust;
+      pressure = 0.5 + 0.5 * Math.sin(time * 0.068 + seed);
+      intensity = (0.46 + 0.22 * Math.sin(time * 0.87 + seed)) * (0.7 + 0.5 * pressure) + 0.32 * gust;
+      // Le sol se gorge d'eau vite et sèche lentement.
+      if (wet) {
+        const goal = Math.min(1, 0.35 + intensity * 0.75);
+        puddle += (goal - puddle) * dt * (goal > puddle ? 0.12 : 0.025);
+      }
       // Intégrale de la rafale. Les feuilles ne rebroussent pas chemin
       // lorsque le vent retombe, même au changement de période.
       const u = Math.max(-1, Math.min(1, (cycle - strike) / 3.8));
@@ -148,8 +158,10 @@
       const rain = wet;
       const lift = kind === "embers" || kind === "spores" || kind === "sparks";
       const luminous = lift || kind === "motes";
-      const count = rain ? (near ? 42 : 82) : near ? 12 : 28;
-      const offset = near ? 127 : 0;
+      // L'averse épaissit avec le front. Les premières gouttes restent les
+      // mêmes : aucune ne saute quand le nombre change.
+      const count = rain ? Math.round((near ? 42 : 82) * (0.7 + intensity * 0.9)) : near ? 12 : 28;
+      const offset = near ? 211 : 0;
       const velocity = rain ? 284 : kind === "data" ? 47 : kind === "snow" ? 29 : kind === "leaves" ? 26 : lift ? 21 : 9;
       for (let i = offset; i < offset + count; i++) {
         const z = (near ? 1.02 : 0.46) + fract(i * 0.4521) * 0.37;
@@ -392,6 +404,44 @@
       }
     }
 
+    // Reflet de la scène dans les flaques. `mirror` contient la bande située
+    // juste au-dessus du sol. Les flaques sont ancrées dans le monde.
+    function reflect(ctx, cam, mirror) {
+      if (puddle <= 0) return;
+      const depth = 15;
+      ctx.save();
+      for (let cell = Math.floor((cam - 90) / 74); cell * 74 < cam + width + 90; cell++) {
+        const size = fract(Math.sin(cell * 12.9898 + seed) * 43758.5453);
+        const half = (puddle * 1.25 - size * 0.8) * 62;
+        if (half < 5) continue;
+        const center = cell * 74 + 37 + Math.round((size - 0.5) * 40) - cam;
+        for (let row = 0; row < depth; row++) {
+          const v = (row + 0.5) / depth * 2 - 1;
+          const r = Math.round(half * Math.sqrt(1 - v * v));
+          const left = Math.max(0, center - r), right = Math.min(width, center + r);
+          if (right <= left) continue;
+          const y = ground + 1 + row;
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 0.35 + 0.4 * puddle;
+          ctx.fillStyle = "#070b16";
+          ctx.fillRect(left, y, right - left, 1);
+          // L'impact des gouttes et le vent décalent les lignes du reflet.
+          const wave = Math.round(Math.sin(row * 1.7 + time * 5 + cell) * (0.6 + intensity + gust));
+          const from = Math.max(0, Math.min(width - (right - left), left + wave));
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 1 - row * 0.03;
+          ctx.drawImage(mirror, from, mirror.height - 1 - row * 5, right - left, 1, left, y, right - left, 1);
+          // Tension de surface : un liseré du ciel sur le bord lointain.
+          if (row < 2) {
+            ctx.globalAlpha = 0.2;
+            ctx.fillStyle = light;
+            ctx.fillRect(left, y, right - left, 1);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
     function ripple(ctx, x, y, t, radius, color) {
       ctx.fillStyle = color;
       const r = Math.round(radius * (1 - (1 - t) ** 2));
@@ -450,7 +500,18 @@
     }
 
     return {
-      advance, lightning, rear, front, signal, propEffect, wet,
+      advance, lightning, rear, front, signal, propEffect, reflect, wet,
+      // État commun du ciel, des nuages et de l'éclairage.
+      get climate() {
+        const lit = storm ? pulse((cycle - strike) / 0.62) : 0;
+        const ordinal = seed + Math.floor(time / period);
+        return {
+          time, wind, puddle, intensity,
+          cover: Math.min(1, baseCover + (pressure - 0.5) * (wet ? 0.12 : 0.2)),
+          flash: lit,
+          strike: 100 + fract(ordinal * 0.618) * (width - 100),
+        };
+      },
       get sway() { return sway; },
       get mistShift() { return exterior ? wind * 0.65 : time * 1.8; },
     };

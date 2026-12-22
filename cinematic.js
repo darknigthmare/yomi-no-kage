@@ -120,6 +120,7 @@
   const settingsSfx = document.getElementById("settings-sfx-volume");
   const settingsAmbience = document.getElementById("settings-ambience-volume");
   const settingsMuted = document.getElementById("settings-muted");
+  const settingsQuality = document.getElementById("settings-quality");
   const settingsReducedMotion = document.getElementById("settings-reduced-motion");
   const settingsScreenShake = document.getElementById("settings-screen-shake");
   const settingsHighContrast = document.getElementById("settings-high-contrast");
@@ -155,6 +156,7 @@
       screenShake: true,
       highContrast: false,
       textScale: "normal",
+      quality: "auto",
     };
     try {
       const value = JSON.parse(window.localStorage?.getItem(settingsStorageKey) || "null");
@@ -173,6 +175,7 @@
         screenShake: value.screenShake !== false,
         highContrast: Boolean(value.highContrast),
         textScale: value.textScale === "large" ? "large" : "normal",
+        quality: ["high", "medium", "low"].includes(value.quality) ? value.quality : "auto",
       };
     } catch (_) {
       return defaults;
@@ -267,6 +270,7 @@
     if (settingsScreenShake) settingsScreenShake.checked = preferences.screenShake;
     if (settingsHighContrast) settingsHighContrast.checked = preferences.highContrast;
     if (settingsTextScale) settingsTextScale.value = preferences.textScale;
+    if (settingsQuality) settingsQuality.value = preferences.quality;
     syncMotionPreference();
 
     const audio = window.gameAudio;
@@ -291,6 +295,7 @@
       detail: {
         reducedMotion: effectiveReducedMotion(),
         screenShake: preferences.screenShake,
+        quality: preferences.quality,
       },
     }));
 
@@ -455,6 +460,11 @@
   });
   settingsTextScale?.addEventListener("change", () => {
     preferences.textScale = settingsTextScale.value === "large" ? "large" : "normal";
+    applyPreferences({ announce: true });
+  });
+
+  settingsQuality?.addEventListener("change", () => {
+    preferences.quality = settingsQuality.value;
     applyPreferences({ announce: true });
   });
 
