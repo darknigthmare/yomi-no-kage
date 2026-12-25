@@ -124,6 +124,30 @@ zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs 
 purifié les éventuels sceaux de ces zones. Le menu signale les fragments, les caches et
 les sauvetages restants. Le voyage est gratuit et se fait hors combat, en 2D.
 
+## Ciel, lumière et chargement
+
+[Comparer quatre zones avant et après](docs/ciel-et-lumiere.jpg).
+
+- **Nuages volumétriques.** Ils dérivent devant les ciels peints dans les
+  zones ouvertes. La lune visible les éclaire et ils peuvent la voiler.
+- **Météo liée au ciel.** Un même front règle la couverture nuageuse, la
+  pluie et les flaques. Le vent pousse les gouttes et les nuages. L’éclair
+  illumine le nuage qui le porte.
+- **Illumination globale 2D.** Flammes, lanternes et néons éclairent la rue par
+  cascades de radiance, avec ombres portées et rebonds. C’est un équivalent
+  de Lumen pour une scène latérale. Le jeu n’utilise pas Unreal Engine.
+- **Radiosité FPS.** Chaque salle calcule une fois ses lumières et trois
+  rebonds, sans traverser les murs. Ce calcul ne demande pas de GPU.
+- **Niveaux de détail.** Les murs, les sols et les accessoires FPS lointains
+  utilisent des réductions moyennées qui limitent le scintillement.
+- **Streaming.** Six images au plus se chargent à la fois. Le décor situé
+  devant Akio passe d’abord, puis la zone derrière la porte proche.
+
+Le réglage **Paramètres → Qualité graphique** propose Automatique, Élevée,
+Moyenne et Économe. En automatique, le jeu descend d’un palier sous
+45 images par seconde. Sans WebGL2 ni GPU, il garde le rendu Canvas. Le mode
+Économe désactive les nuages, l’éclairage 2D et les reflets.
+
 ## Défi des treize
 
 Dans une zone 2D, ouvre le refuge avec `C`, puis **Défi des treize** au Pin Noir.
@@ -378,6 +402,8 @@ node campaign-playthrough-smoke-test.js
 node dojo-rewards-smoke-test.js
 node audio-campaign-smoke-test.js
 node bitmap-cache-smoke-test.js
+node rendering-smoke-test.js
+node tools/test-rendering-browser.cjs
 node asset-runtime-smoke-test.js
 node campaign-runtime-smoke-test.js
 node campaign-fps-smoke-test.js

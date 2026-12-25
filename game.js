@@ -7766,11 +7766,19 @@
     ctx.save();
     ctx.translate(-cam, 0);
     const props = currentWorldProps();
+    sideEmitters = scene && activeRenderer() ? [] : null;
     drawVillage(side, props);
     drawSideEntranceWorld();
     drawActiveSideEncounterBarriers(props);
     drawSideDepthScene(side, props);
     for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
+    if (sideEmitters) {
+      // La lumière porte sur le monde. Les repères de jeu restent au-dessus.
+      ctx.translate(cam, 0);
+      drawPuddles(cam);
+      drawSideLight(cam, scene);
+      ctx.translate(-cam, 0);
+    }
     const rescue = currentSideArea()?.portals?.find(p => p.rescue);
     if (rescue && nearSideViewport(rescue.x - 105, 210)) {
       drawRescueLights(rescue, fpsMissionById(rescue.mission).purified, true);
@@ -8599,7 +8607,7 @@
     const distance = stationary ? span / 2 : clamp(cam - minimum, 0, span);
     const offset = Math.round((width - W - travel) * focus + distance * factor);
     ctx.drawImage(scenerySurface(image), -offset, baselineY, width, height);
-    return true;
+    return { x: -offset, y: baselineY, width, height };
   }
 
   function drawSideBackdrop(cam, scene) {
@@ -8642,6 +8650,7 @@
         ctx.fillStyle = shade;
         ctx.fillRect(0, 0, W, H);
       }
+      if (scene) drawVolumetricSky(index, sky);
       if (scene?.weather === "storm") weather?.lightning(ctx, cam);
       const city = index === 3 || index === 4;
       const horizon = city ? 214 : index === 0 ? 232 : 304;
@@ -8666,6 +8675,207 @@
     }
     if (scene) sideSceneryStrips(scene).canopy?.(cam);
     ctx.restore();
+  }
+
+  // Position de la lune sur chaque ciel peint, en fractions de l'image.
+  // Les nuages s'éclairent depuis ce point. Sans lune, la lumière vient de
+  // l'horizon et d'un ciel couvert, hors du cadre.
+  const SKY_LIGHTS = [
+    { color: [0.5, 0.47, 0.52], tint: [0.13, 0.13, 0.2], glow: [0.62, 0.24, 0.1], ambient: "#cdc8d6" },
+    { moon: [0.625, 0.33], color: [1, 0.3, 0.36], tint: [0.12, 0.1, 0.27], glow: [0.22, 0.13, 0.4], ambient: "#c9c6e0" },
+    { moon: [0.195, 0.16], color: [1, 0.48, 0.38], tint: [0.13, 0.15, 0.27], glow: [0.5, 0.13, 0.12], ambient: "#cbc9da" },
+    { moon: [0.3, 0.415], color: [0.6, 0.76, 1], tint: [0.1, 0.16, 0.34], glow: [0.1, 0.17, 0.3], ambient: "#c5cee2" },
+    { moon: [0.195, 0.2], color: [1, 0.24, 0.52], tint: [0.15, 0.09, 0.34], glow: [0.06, 0.34, 0.48], ambient: "#c6c2e4" },
+    { moon: [0.213, 0.165], color: [0.92, 0.95, 0.86], tint: [0.12, 0.16, 0.24], glow: [0.2, 0.2, 0.24], ambient: "#c6d0de" },
+    { color: [0.5, 0.4, 0.58], tint: [0.12, 0.13, 0.28], glow: [0.78, 0.34, 0.22], ambient: "#d0c8d6" },
+  ];
+
+  // Le palier « auto » exige un GPU et s'ajuste au temps d'image mesuré.
+  // Un choix explicite dans les paramètres n'est jamais modifié.
+  const rendering = { module: window.KageRendering, engine: null, quality: "auto", tier: "low", governor: null };
+
+  function applyRenderTier(tier) {
+    rendering.tier = tier;
+    if (tier !== "low") rendering.engine?.setTier(tier);
+  }
+
+  function setRenderQuality(quality) {
+    const next = ["high", "medium", "low"].includes(quality) ? quality : "auto";
+    if (rendering.quality === next && rendering.governor !== null) return;
+    rendering.quality = next;
+    const auto = next === "auto";
+    if (next !== "low" && (!rendering.engine || rendering.engine.lost)) {
+      rendering.engine = rendering.module?.create?.("high", !auto) || null;
+    }
+    applyRenderTier(!rendering.engine ? "low" : auto ? "high" : next);
+    rendering.governor = auto && rendering.engine
+      ? rendering.module.createGovernor(applyRenderTier) : false;
+  }
+
+  function activeRenderer() {
+    if (!rendering.module) return null;
+    if (rendering.governor === null) setRenderQuality(rendering.quality);
+    if (rendering.tier === "low" || !rendering.engine || rendering.engine.lost) return null;
+    rendering.engine.enter(currentSideArea()?.id);
+    return rendering.engine;
+  }
+
+  // En mouvement réduit, le ciel et les lampes restent éclairés mais figés.
+  function sideClimate() {
+    const climate = currentAtmosphere()?.climate;
+    if (!climate || !game.settings?.reducedMotion) return climate;
+    return { ...climate, time: 0, wind: 0, flash: 0 };
+  }
+
+  function drawVolumetricSky(index, sky) {
+    const renderer = activeRenderer();
+    const climate = renderer && sideClimate();
+    if (!climate) return;
+    const light = SKY_LIGHTS[index] || SKY_LIGHTS[0];
+    const moon = light.moon && sky
+      ? [Math.round(sky.x + sky.width * light.moon[0]), Math.round(sky.y + sky.height * light.moon[1])]
+      : [430, -60];
+    renderer.sky(ctx, {
+      moon, moonColor: light.color, skyTint: light.tint, glowTint: light.glow,
+      cover: climate.cover, flash: climate.flash, strike: climate.strike, time: climate.time,
+      // Le vent au sol pousse aussi les nuages, dans le même sens.
+      drift: [-climate.wind * 0.0018, climate.time * 0.007],
+      horizon: 226,
+    });
+  }
+
+  // Les sources lumineuses sont les pixels clairs des dessins eux-mêmes.
+  // Un masque réduit est calculé une fois par image.
+  const EMISSIVE_ART = /lantern|lanterne|foyer|brasero|burning|brulee|campfire|neon|vending|holo|battery|relay|charging|altar|autel|temporal|warp|yomi|koban|emergency|metro|coin|courier|cyber|energy|transit|maglev|coolant|cargo|ventilation|mushroom/;
+  const emissiveMasks = new WeakMap();
+  function emissiveMaskFor(image) {
+    if (emissiveMasks.has(image)) return emissiveMasks.get(image);
+    let mask = null;
+    const file = image.src?.split("/").pop() || "";
+    const bounds = EMISSIVE_ART.test(file) && opaqueGroundBoundsForImage(image);
+    if (bounds) {
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(bounds.w / 2));
+      c.height = Math.max(1, Math.round(bounds.h / 2));
+      const context = c.getContext("2d", { willReadFrequently: true });
+      context.drawImage(image, bounds.x, bounds.y, bounds.w, bounds.h, 0, 0, c.width, c.height);
+      try {
+        const frame = context.getImageData(0, 0, c.width, c.height);
+        if (rendering.module.emissiveMask(frame.data)) {
+          context.putImageData(frame, 0, 0);
+          mask = c;
+        }
+      } catch { /* Image illisible sous file:// : elle n'éclaire pas. */ }
+    }
+    emissiveMasks.set(image, mask);
+    return mask;
+  }
+
+  // Liste remplie pendant le dessin des décors, vidée par drawSideLight().
+  let sideEmitters = null;
+
+  function drawSideLight(cam, scene) {
+    const renderer = activeRenderer();
+    const climate = renderer && sideClimate();
+    const emitters = sideEmitters;
+    sideEmitters = null;
+    if (!climate || !emitters) return;
+    const { emission, occlusion } = renderer.beginLight();
+    const flicker = !game.settings?.reducedMotion;
+    for (const { image, x, y, w, h } of emitters) {
+      const mask = emissiveMaskFor(image);
+      if (!mask) continue;
+      const wave = flicker && /foyer|brasero|burning|brulee|campfire/.test(image.src)
+        ? 0.85 + 0.1 * Math.sin(climate.time * 9 + x) + 0.05 * Math.sin(climate.time * 23 + x * 2) : 0.95;
+      emission.globalAlpha = wave;
+      emission.drawImage(mask, x - cam, y, w, h);
+    }
+    emission.globalAlpha = 1;
+    for (const p of game.side.projectiles) {
+      emission.fillStyle = "#ffc56b";
+      emission.fillRect(p.x - cam - 4, p.y - 3, 8, 6);
+    }
+    occlusion.fillStyle = "#fff";
+    for (const p of currentSidePlatforms()) {
+      if (p.visual !== false) occlusion.fillRect(p.x - cam, p.y, p.w, Math.min(10, p.h));
+    }
+    occlusion.fillStyle = "#777";
+    for (const s of currentSideArea()?.groundSegments || []) occlusion.fillRect(s.x - cam, s.y + 3, s.w, s.h);
+    // Une silhouette retient une partie de la lumière et projette une ombre.
+    occlusion.fillStyle = "#3c3c3c";
+    const actors = [game.side.player, ...game.side.enemies.filter(isEnemyVisible)];
+    for (const a of actors) occlusion.fillRect(a.x - cam + a.w * 0.2, a.y + 4, a.w * 0.6, a.h - 6);
+
+    const sky = SKY_LIGHTS[currentSideEnvironmentIndex()] || SKY_LIGHTS[0];
+    const indoor = Boolean(scene.panorama && scene.panorama !== "clinic");
+    const open = indoor ? 0.3 : 0.52 - climate.cover * 0.16;
+    renderer.light(ctx, {
+      cam,
+      ambient: sky.ambient,
+      skyLight: sky.color.map((c, i) => (0.35 + 0.65 * c) * open + climate.flash * [0.5, 0.65, 0.9][i]),
+      scatter: 0.05 + (climate.puddle > 0 ? 0.05 * climate.intensity : 0),
+    });
+  }
+
+  // Une seule copie de l'écran par image, puis des lignes de cette copie.
+  let puddleMirror = null;
+  function drawPuddles(cam) {
+    const atmosphere = currentAtmosphere();
+    if (!activeRenderer() || !atmosphere?.climate?.puddle) return;
+    if (!puddleMirror) {
+      puddleMirror = document.createElement("canvas");
+      puddleMirror.width = W;
+      puddleMirror.height = 76;
+    }
+    const c = puddleMirror.getContext("2d");
+    c.drawImage(canvas, 0, (SIDE_GROUND_Y - 76) * RENDER_SCALE_Y, canvas.width, 76 * RENDER_SCALE_Y, 0, 0, W, 76);
+    atmosphere.reflect(ctx, cam, puddleMirror);
+  }
+
+  // Chargement anticipé, hors du dessin. Priorité au décor vers lequel la
+  // caméra avance, puis aux plans de la zone derrière la porte la plus proche.
+  const STREAM_SLOTS = 6;
+  function streamSideWorld() {
+    const area = currentSideArea();
+    if (!area || game.mode !== "side" || bitmapLoadMetrics.inFlight >= STREAM_SLOTS) return;
+    const camera = game.side.cameraX;
+    const heading = game.side.player.vx || game.side.player.facing || 1;
+    const ahead = W * (Math.abs(heading) > 140 ? 2 : 1.4);
+    const from = camera - (heading < 0 ? ahead : W * 0.4);
+    const to = camera + W + (heading > 0 ? ahead : W * 0.4);
+    const queue = [];
+    const add = (image, distance) => {
+      if (image?.__kageDeferredSrc) queue.push([distance, image]);
+    };
+    const center = camera + W / 2;
+    for (const prop of area.props || []) {
+      if (prop.x + prop.width < from || prop.x > to) continue;
+      add(worldPropImageByFile(prop.file), Math.abs(prop.x + prop.width / 2 - center));
+    }
+    for (const portal of area.portals || []) {
+      const gap = Math.abs(portal.x - game.side.player.x);
+      const next = gap < 900 && levelArea(portal.destination?.areaId);
+      if (!next) continue;
+      const set = bitmapAssets.parallaxBackgrounds[next.environmentIndex];
+      const panorama = bitmapAssets.panoramas[next.scenery?.panorama];
+      if (panorama) add(panorama, 2000 + gap);
+      else for (const image of Object.values(set || {})) add(image, 2000 + gap);
+      add(bitmapAssets.platformTiles[next.environmentIndex]?.ground, 2000 + gap);
+      const spawn = next.spawns?.[portal.destination.spawnId]?.x ?? 0;
+      for (const prop of next.props || []) {
+        if (Math.abs(prop.x - spawn) < W) add(worldPropImageByFile(prop.file), 3000 + gap);
+      }
+    }
+    queue.sort((a, b) => a[0] - b[0]);
+    for (const [, image] of queue.slice(0, STREAM_SLOTS - bitmapLoadMetrics.inFlight)) {
+      requestBitmap(image);
+      // Décodage hors du fil de rendu : le premier dessin ne bloque pas.
+      image.decode?.().catch(() => {});
+    }
+  }
+
+  function levelArea(id) {
+    return id ? window.KageLevels?.areas?.[id] : null;
   }
 
   function drawSideMist(color, offset, windShift, y) {
@@ -9428,6 +9638,7 @@
       visibleHeight,
       bounds,
     );
+    sideEmitters?.push({ image, x: Math.round(x), y: Math.round(groundY - visibleHeight), w: visibleWidth, h: visibleHeight });
     return { width: visibleWidth, height: visibleHeight };
   }
 
@@ -12291,6 +12502,7 @@
       Array.from(row, (_, x) => (!open(x - 1, y) ? 1 : 0) | (!open(x + 1, y) ? 2 : 0)
         | (!open(x, y - 1) ? 4 : 0) | (!open(x, y + 1) ? 8 : 0)));
     interior.props = fpsWallProps(interior);
+    interior.light = bakeFpsLight(interior);
     interior.wallTiles = mission.map.map((row, mapY) =>
       Array.from(row, (_, mapX) => fpsWallTileIndex({ mapX, mapY }, scheme)));
     fpsInterior = interior;
@@ -12377,6 +12589,54 @@
     return props;
   }
 
+  // Niveau de détail : la réduction moyennée la plus proche de la taille à
+  // l'écran. Un dessin plus grand que sa source reste au plus proche voisin.
+  const textureMips = new WeakMap();
+  function mipFor(image, bounds, shownWidth) {
+    const ratio = bounds.w / Math.max(1, shownWidth * RENDER_SCALE_X);
+    if (ratio < 2 || !rendering.module) return null;
+    let levels = textureMips.get(image);
+    if (!levels) {
+      levels = rendering.module.mipChain(image, bounds.x, bounds.y, bounds.w, bounds.h);
+      textureMips.set(image, levels);
+    }
+    return levels[Math.min(levels.length, Math.floor(Math.log2(ratio))) - 1] || null;
+  }
+
+  function drawFpsProp(image, x, ground, width) {
+    const bounds = opaqueGroundBoundsForImage(image);
+    const mip = bounds && mipFor(scenerySurface(image), bounds, width);
+    if (!mip) return drawGroundedWorldSprite(image, x, ground, width);
+    const height = Math.max(1, Math.round(width * bounds.h / bounds.w));
+    ctx.drawImage(mip, 0, 0, mip.width, mip.height, Math.round(x), ground - height, width, height);
+    return { width, height };
+  }
+
+  // Lampes, autel, coffre, lanternes et décors lumineux éclairent la salle.
+  function bakeFpsLight(interior) {
+    const { mission, lamp, cells } = interior;
+    if (!rendering.module) return null;
+    const unit = ([r, g, b]) => {
+      const mean = (r + g + b) / 3;
+      return [r, g, b].map(c => 0.45 + 0.55 * c / mean);
+    };
+    const sources = cells.filter(c => c.lit).map(c => ({ x: c.x, y: c.y, color: unit(lamp), power: 0.85 }));
+    const extra = (item, color, power) => {
+      if (item) sources.push({ x: item.x, y: item.y, color: unit(color), power });
+    };
+    if (!game.duel) extra(mission.altar, [255, 196, 92], 0.5);
+    for (const lantern of mission.lanterns || []) extra(lantern, [255, 128, 190], 0.4);
+    const glow = {
+      "brasero-fer": [255, 120, 48], "moss-stone-lantern": [255, 206, 120], "lanterne-pierre": [255, 206, 120],
+      "vending-machine": [120, 210, 255], "cyber-shrine-lantern": [255, 80, 190], "damaged-power-relay": [90, 200, 255],
+    };
+    for (const prop of interior.props) if (glow[prop.file]) extra(prop, glow[prop.file], 0.45);
+    return rendering.module.bakeInterior({
+      width: mission.map[0].length, height: mission.map.length,
+      open: (x, y) => isFpsWalkableCell(mission.map[y]?.[x]), sources,
+    });
+  }
+
   // Trier les accessoires avec les adversaires et les objectifs. Un objet
   // au premier plan s'estompe devant une cible, comme les paravents en 2D.
   function drawFpsSceneObjects(interior, player, objects = [], mission = null) {
@@ -12426,7 +12686,7 @@
         const shade = Math.ceil(w * 0.08);
         ctx.fillRect(center - w / 2, ground - shade, w, shade * 1.4);
         ctx.fillRect(center - w * 0.42, ground - shade / 2, w * 0.84, shade);
-        drawGroundedWorldSprite(prop.image, center - w / 2, ground, w);
+        drawFpsProp(prop.image, center - w / 2, ground, w);
       }
       ctx.restore();
     }
@@ -12572,6 +12832,26 @@
     ctx.restore();
   }
 
+  // Réductions du sol par moyenne de quatre texels. `step` est le nombre de
+  // texels sautés entre deux colonnes : au-delà d'un, le motif scintille.
+  function fpsFloorMip(source, step) {
+    source.mips ||= [{ pixels: source.pixels, size: source.size, shift: 0 }];
+    const level = clamp(Math.round(Math.log2(Math.max(1, step))), 0, 4);
+    while (source.mips.length <= level) {
+      const previous = source.mips.at(-1);
+      const size = previous.size / 2;
+      const pixels = new Uint8ClampedArray(size * size * 4);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) for (let c = 0; c < 4; c++) {
+        const at = (y * 2 * previous.size + x * 2) * 4 + c;
+        const row = previous.size * 4;
+        pixels[(y * size + x) * 4 + c] = (previous.pixels[at] + previous.pixels[at + 4]
+          + previous.pixels[at + row] + previous.pixels[at + row + 4]) / 4;
+      }
+      source.mips.push({ pixels, size, shift: previous.shift + 1 });
+    }
+    return source.mips[level];
+  }
+
   function drawFpsFloor(player, scheme, interior) {
     const source = interior?.source;
     const render = ensureFpsFloorRenderSurface();
@@ -12601,6 +12881,7 @@
     const planeY = directionX * planeScale;
     const size = FPS_PLANE_SIZE;
     const wrap = size - 1;
+    const baked = interior?.light;
     const floorScale = size * scheme.floorScale;
     const [r, g, b] = interior?.lamp || [0, 0, 0];
     const court = interior?.court;
@@ -12620,6 +12901,7 @@
       let worldY = player.y + distance * (directionY - planeY) + stepY / 2;
       const fog = clamp((distance - 1.2) / 13, 0, 0.9);
       const exposure = 1 - fog;
+      const texels = source && fpsFloorMip(source, 2 * distance * planeScale / renderWidth * floorScale);
       let floor = (horizon + row) * renderWidth * 4;
       let roof = (horizon - row - 1) * renderWidth * 4;
       let cellX = NaN;
@@ -12647,7 +12929,20 @@
         );
         const contact = Math.min(1, 0.37 + edge * 3.4);
         const pool = lit ? Math.max(0, 1 - 4 * ((u - .5) ** 2 + (v - .5) ** 2)) : 0;
-        const light = exposure * contact * (0.72 + 0.31 * pool);
+        let red = exposure * contact * (0.72 + 0.31 * pool), green = red, blue = red;
+        if (baked) {
+          // Interpolation bilinéaire de la carte de lumière.
+          const bx = clamp(worldX * baked.resolution - 0.5, 0, baked.width - 1.001);
+          const by = clamp(worldY * baked.resolution - 0.5, 0, baked.height - 1.001);
+          const ix = bx | 0, iy = by | 0, tx = bx - ix, ty = by - iy;
+          const at = (iy * baked.width + ix) * 3, under = at + baked.width * 3;
+          const map = baked.data;
+          const a = (1 - tx) * (1 - ty), b2 = tx * (1 - ty), c2 = (1 - tx) * ty, d2 = tx * ty;
+          const base = exposure * contact;
+          red = base * Math.min(1.6, 0.26 + map[at] * a + map[at + 3] * b2 + map[under] * c2 + map[under + 3] * d2);
+          green = base * Math.min(1.6, 0.26 + map[at + 1] * a + map[at + 4] * b2 + map[under + 1] * c2 + map[under + 4] * d2);
+          blue = base * Math.min(1.6, 0.26 + map[at + 2] * a + map[at + 5] * b2 + map[under + 2] * c2 + map[under + 5] * d2);
+        }
         let glow = exposure * pool * pool * 0.105;
         if (court) {
           // Cercles de pigment au sol, ancrés en coordonnées de la salle.
@@ -12658,11 +12953,12 @@
         }
         const fx = Math.floor(worldX * floorScale) & wrap;
         const fy = Math.floor(worldY * floorScale) & wrap;
-        const offset = (fy * size + fx) * 4;
+        const offset = texels
+          ? ((fy >> texels.shift) * texels.size + (fx >> texels.shift)) * 4 : 0;
         const pixel = source ? 0 : proceduralFpsFloorSample(worldX, worldY, scheme);
-        output[floor++] = (source ? source.pixels[offset] : pixel & 255) * light + fogR * fog + r * glow;
-        output[floor++] = (source ? source.pixels[offset + 1] : pixel >> 8 & 255) * light + fogG * fog + g * glow;
-        output[floor++] = (source ? source.pixels[offset + 2] : pixel >> 16 & 255) * light + fogB * fog + b * glow;
+        output[floor++] = (texels ? texels.pixels[offset] : pixel & 255) * red + fogR * fog + r * glow;
+        output[floor++] = (texels ? texels.pixels[offset + 1] : pixel >> 8 & 255) * green + fogG * fog + g * glow;
+        output[floor++] = (texels ? texels.pixels[offset + 2] : pixel >> 16 & 255) * blue + fogB * fog + b * glow;
         output[floor++] = 255;
         if (threshold) {
           // Deux chevrons incrustés dans le sol pointent vers l'autel.
@@ -12734,6 +13030,7 @@
           const index = tile * 2 + (lit ? 1 : 0);
           image = interior.walls[index] ||= fpsPanel(interior, tile, lit, false);
         }
+        image = mipFor(image, { x: 0, y: 0, w: image.width, h: image.height }, wallHeight) || image;
         tileX = tileY = 0;
         tileWidth = tileHeight = image.width;
       }
@@ -12742,6 +13039,21 @@
       if (hit.side === 1) {
         ctx.fillStyle = "rgba(5, 7, 11, .12)";
         ctx.fillRect(columnX, top, 2, Math.ceil(wallHeight));
+      }
+      const baked = interior?.light;
+      if (baked) {
+        // Lumière reçue juste devant la cloison, du côté du joueur.
+        const back = hit.side === 0 ? [hit.x < hit.mapX + 0.5 ? -0.07 : 0.07, 0] : [0, hit.y < hit.mapY + 0.5 ? -0.07 : 0.07];
+        const lx = clamp(Math.floor((hit.x + back[0]) * baked.resolution), 0, baked.width - 1);
+        const ly = clamp(Math.floor((hit.y + back[1]) * baked.resolution), 0, baked.height - 1);
+        const at = (ly * baked.width + lx) * 3;
+        const r = baked.data[at], g = baked.data[at + 1], b = baked.data[at + 2];
+        const level = Math.max(r, g, b, 0.001);
+        const shade = clamp(0.62 - level, 0, 0.5);
+        const [cr, cg, cb] = [r, g, b].map(c => Math.round(235 * c / level));
+        ctx.fillStyle = shade > 0.02 ? `rgba(4, 5, 14, ${shade.toFixed(3)})`
+          : `rgba(${cr}, ${cg}, ${cb}, ${clamp((level - 0.6) * 0.14, 0, 0.13).toFixed(3)})`;
+        ctx.fillRect(columnX, top, 2, wallHeight);
       }
       const fogAlpha = clamp((corrected - 2.2) / 15, 0, 0.78);
       if (fogAlpha > 0) {
@@ -13913,6 +14225,10 @@
       game.shake = Math.max(0, game.shake - dt * 22);
       if (game.deathTimer <= 0) finishGame(false);
     }
+    if (game.status === "playing") {
+      streamSideWorld();
+      if (game.mode === "side" && activeRenderer()) rendering.governor?.sample?.(activeSeconds * 1000);
+    }
     draw();
     rafId = requestAnimationFrame(frame);
   }
@@ -14267,6 +14583,7 @@
   window.addEventListener("yomi:settings-updated", (event) => {
     game.settings.reducedMotion = Boolean(event.detail?.reducedMotion);
     game.settings.screenShake = event.detail?.screenShake !== false;
+    if (event.detail?.quality) setRenderQuality(event.detail.quality);
     if (game.settings.reducedMotion) game.shake = 0;
   });
   window.addEventListener("yomi:save-updated", () => {
@@ -14478,6 +14795,12 @@
         evaluateCampaignObjectives(String(reason || ""), context),
       campaignQuestEvent: (eventName, context = {}) =>
         advanceQuestProgress(String(eventName || ""), context),
+      renderStatus: () => ({
+        quality: rendering.quality,
+        tier: rendering.tier,
+        accelerated: Boolean(rendering.engine && !rendering.engine.lost),
+        interiorLight: Boolean(fpsInterior?.light),
+      }),
       assetLoadMetrics: () => ({
         ...bitmapLoadMetrics,
         sideAnimationSets: modularRoster.animationSets.size,
