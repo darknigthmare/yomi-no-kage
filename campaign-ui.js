@@ -173,11 +173,12 @@
       <details class="progress-notes" ${notesOpen ? "open" : ""}><summary>Calcul des pourcentages</summary>
         <p>Chaque étape vaut un point sur ${overall.total}. La route en compte ${story.total}.
           Chaque zone inclut son objectif. Les contrats comptent pour la chronique entière.
-          Les sauvetages, les épreuves du refuge et l’arsenal sont suivis séparément.</p>
+          Les réserves, les sauvetages, les épreuves du refuge et l’arsenal sont suivis séparément.</p>
         <div>Objectifs<b>${ratio(progress.objectives)}</b></div>
       </details>
       <div>Sauvetages bonus<b>${ratio(progress.rescues)}</b></div>
       <div>Lanternes recueillies<b>${ratio(progress.lanterns)}</b></div>
+      <div>Réserves ouvertes<b>${ratio(progress.supplies)}</b></div>
       <div><button type="button" data-refuge-dojo aria-controls="dojo-screen">Arsenal · Dōjō ›</button><b>${ratio(progress.weapons)}</b></div>
       ${progress.pendingRewards ? `<small>À retirer au dōjō · ${progress.pendingRewards}</small>` : ""}
       <div>Temps de jeu<b>${duration(progress.elapsed)}</b></div>

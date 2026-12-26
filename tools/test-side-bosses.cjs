@@ -132,6 +132,8 @@ async function check(dt) {
     if (kind === "kick") {
       assert.equal(phase.boss().weakPoint.id, "hind-legs");
       assert.ok(phase.boss().weakPointTimer > 0);
+      for (let i = 0; i < 0.46 / dt; i++) debug.step(dt);
+      assert.equal(phase.boss().facing, 1, "Demi-tour prématuré après la ruade");
     }
   }
   assert.equal(game.getState().perfectParries, 2);

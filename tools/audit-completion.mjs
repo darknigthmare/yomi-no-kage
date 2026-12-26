@@ -82,6 +82,7 @@ const totals = areas => ({
   rescueRoutes: areas.filter(a => a.rescueRoute?.length).length,
   landscapes: areas.filter(a => a.scenery).length,
   props: areas.flatMap(a => a.props).length,
+  supplies: areas.filter(a => a.supply && a.props.some(p => p.id === a.supply.propId)).length,
   propModels: new Set(areas.flatMap(a => a.props.map(p => p.file))).size,
   roadside: roadsideCoverage(areas),
   portals: areas.flatMap(a => a.portals).filter(p => p.id.startsWith("campaign-")).length,
@@ -91,7 +92,7 @@ const acts = Object.values(levels.campaignActs).sort((a, b) => a.order - b.order
   const fps = missions.filter(m => m.actId === act.id);
   const counts = totals(areas);
   if (fps.length !== 1 || counts.fragments !== 3 || counts.zones !== act.areaIds.length
-      || counts.highRoutes < 2 || counts.landscapes !== counts.zones
+      || counts.highRoutes < 2 || counts.landscapes !== counts.zones || counts.supplies !== counts.zones
       || !fps[0].detour?.id || !fps[0].detour.shortcut) {
     errors.push("Contenu incomplet " + act.id);
   }
@@ -253,6 +254,7 @@ if (process.argv.includes("--json")) {
   console.log(`Missions et épreuves du refuge — ${playable.size} personnages, ${format(report.playableViews)} vues dessinées.`);
   console.log(`2D — ${sideSheets} planches de personnages, ${scenery} éléments de décor. Akio dispose aussi de ${playerSheets} planches FPS de base.`);
   const { props, propModels, roadside } = report.route;
+  console.log(`Réserves — ${report.route.supplies}/${route.length} zones, ${route.filter(a => a.supply?.kind === "health").length} soins et ${route.filter(a => a.supply?.kind === "ammo").length} recharges.`);
   console.log(`Décors 2D — ${props} placements, ${propModels} modèles. Hors fonds, ${roadside.placements} objets couvrent ${roadside.percent.toLocaleString("fr-FR")} % de la route. ${roadside.longGaps} intervalles libres d’au moins 128 px, maximum ${roadside.longest} px.`);
   console.log(`Akio — ${playerPoses.side} poses en 2D et ${playerPoses.fps} en FPS, dont ${playerActions.side.length} et ${playerActions.fps.length} actions spécialisées respectivement.`);
   console.log(`Exploration — ${report.route.platforms} plateformes, ${report.route.highRoutes} parcours de fragments (${report.route.highRouteJumps} sauts) et ${report.route.rescueRoutes} accès aux sauvetages, ${report.panoramas} panoramas supplémentaires, ${report.caches} caches et ${report.shortcuts} raccourcis FPS.`);

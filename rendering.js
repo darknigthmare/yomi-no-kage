@@ -330,6 +330,7 @@
     };
     const clouds = copy(), lightmap = copy();
     let place = null, cloudFrame = null, frameCount = 0, lightCam = 0, warm = false;
+    let pausedLight = null;
 
     function use(shader, target, textures, values) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target?.buffer || null);
@@ -396,7 +397,11 @@
     // L'appelant remplit les deux plans entre beginLight() et light().
     function light(ctx, view) {
       if (lost) return false;
-      const due = !warm || frameCount++ % tier.lightEvery === 0;
+      // Figer aussi les rebonds indirects en pause. Un nouveau décor chargé,
+      // un changement de caméra ou de qualité invalide la carte figée.
+      const paused = view.pauseKey != null;
+      const due = !warm || (paused ? pausedLight !== view.pauseKey : frameCount++ % tier.lightEvery === 0);
+      pausedLight = view.pauseKey;
       if (due) {
         for (const { canvas: c, texture: t } of [emission, occlusion]) {
           gl.activeTexture(gl.TEXTURE0);
@@ -443,6 +448,7 @@
       setTier(id) {
         tier = TIERS[id] || tier;
         cloudFrame = null;
+        warm = false;
       },
       dispose() { gl.getExtension("WEBGL_lose_context")?.loseContext(); },
     };

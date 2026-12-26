@@ -18,6 +18,7 @@ async function testJournal(page) {
   assert.match(await counters.innerText(), /3\/53/);
   assert.match(await counters.innerText(), /Sauvetages bonus\s*0\/5/);
   assert.match(await counters.innerText(), /Lanternes recueillies\s*0\/10/);
+  assert.match(await counters.innerText(), /Réserves ouvertes\s*0\/28/);
   assert.match(await page.innerText("#checkpoint-count"), /· 0$/);
   await page.click("#fragment-count");
   assert.equal(await page.locator("#fragment-list .missing-fragment").count(), 3);

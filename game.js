@@ -977,6 +977,10 @@
     };
   }
 
+  function baseSideReach(stats) {
+    return 30 + stats.reach * 0.38;
+  }
+
   function playerAttackSpec(weapon = currentPlayerWeapon(), options = {}) {
     const stats = normalizedWeaponStats(weapon);
     const upgradeLevel = persistedWeaponUpgradeLevel(weapon?.id);
@@ -988,7 +992,7 @@
     let duration = clamp(0.54 - stats.speed * 0.0032, 0.22, 0.52);
     let damage = clamp(Math.round(1 + stats.power / 42), 1, 4);
     let staminaCost = Math.max(4, stats.kiCost * 0.72);
-    let sideReach = 30 + stats.reach * 0.38;
+    let sideReach = baseSideReach(stats);
     let fpsReach = 1.02 + stats.reach * 0.012;
     let postureDamage = 12 + stats.posture * 0.34;
     let targets = ["polearm", "flexible", "staff", "capture"].includes(family)
@@ -5601,6 +5605,10 @@
         );
       }
 
+      // Garder le flanc exposé à la fin de la ruade, même si une parade
+      // a raccourci l'animation. Sinon le demi-tour annule le bonus affiché.
+      if (enemy.weakPointTimer > 0 && enemy.weakPoint.attachTo === "rearLegs" && enemy.attack <= 0) continue;
+
       const profile = applyAuthoredCombatStats(enemy, sideEnemyCombatProfile(enemy));
       const playerCenter = player.x + player.w / 2;
       const enemyCenter = enemy.x + enemy.w / 2;
@@ -5764,6 +5772,13 @@
     return supply && !game.openedSupplyIds.has(supply.id) ? supply : null;
   }
 
+  function canStrikeSupply(player, supply, reach) {
+    const center = player.x + player.w / 2;
+    const dx = supply.x - center;
+    return Math.abs(dx) < reach + 4 && (Math.sign(dx) === player.facing || Math.abs(dx) < 12)
+      && Math.abs(player.y + player.h - SIDE_GROUND_Y) < 30 && !sideStrikeBlocked(center, supply.x);
+  }
+
   function restoreSupplyDrop(supply) {
     if (!supply || !game.openedSupplyIds.has(supply.id) || game.takenPickupIds.has(supply.id)
         || game.side.pickups.some(item => item.sourceId === supply.id)) return;
@@ -5787,12 +5802,14 @@
         : material === "straw" ? ["#d9b560", "#f7e394", "#977238"]
         : material === "tech" ? ["#78fff8", "#fbbe49", "#7284a1"]
         : ["#e6f4ff", "#83a8bd", "#ffa352"];
-      for (let i = 0; i < 13; i++) {
-        const life = 0.25 + Math.random() * 0.38;
+      const count = sealed ? 13 : 24;
+      for (let i = 0; i < count; i++) {
+        const life = (sealed ? 0.25 : 0.45) + Math.random() * 0.38;
         game.side.particles.push({
-          kind: "splinter", x, y: SIDE_GROUND_Y - 16, life, max: life,
-          vx: (Math.random() - 0.5) * 156, vy: -42 - Math.random() * 95,
-          color: sealed && i < 3 ? "#eb4935" : palette[i % 3], size: 2 + i % 4,
+          kind: "splinter", x: sealed ? x : x + (Math.random() - 0.5) * 50,
+          y: SIDE_GROUND_Y - (sealed ? 16 : 28), life, max: life,
+          vx: (Math.random() - 0.5) * (sealed ? 156 : 300), vy: -42 - Math.random() * (sealed ? 95 : 175),
+          color: sealed && i < 3 ? "#eb4935" : palette[i % 3], size: (sealed ? 2 : 5) + i % 4,
           gravity: 480, spin: (i % 2 ? 1 : -1) * (9 + i),
         });
       }
@@ -6981,11 +6998,7 @@
       const p = game.side.player;
       const center = p.x + p.w / 2;
       const supply = sealedSupply();
-      if (supply && Math.abs(supply.x - center) < spec.sideReach + 4
-          && (Math.sign(supply.x - center) === p.facing || Math.abs(supply.x - center) < 12)
-          && Math.abs(p.y + p.h - SIDE_GROUND_Y) < 30 && !sideStrikeBlocked(center, supply.x)) {
-        openSupply(supply);
-      }
+      if (supply && canStrikeSupply(p, supply, spec.sideReach)) openSupply(supply);
       // Garder la portée mesurée sur les ennemis de 16 px. Sur une grande
       // silhouette, le flanc exposé reçoit le coup avant le centre du corps.
       const distance = enemy => Math.max(0,
@@ -7857,7 +7870,7 @@
     if (game.status === "title" || game.status === "briefing"
         || game.status === "campaign" || game.status === "loadout") return;
     ctx.save();
-    const effectiveShake = game.settings?.screenShake !== false && !game.settings?.reducedMotion
+    const effectiveShake = game.status !== "paused" && game.settings?.screenShake !== false && !game.settings?.reducedMotion
       ? game.shake
       : 0;
     const shakeX = effectiveShake ? Math.round((Math.random() - 0.5) * effectiveShake) : 0;
@@ -7904,7 +7917,12 @@
       drawRescueLights(rescue, fpsMissionById(rescue.mission).purified, true);
     }
     drawCheckpointSignal(cam);
-    drawSideObjectiveTargetMarkers();
+    // Les indicateurs d'interaction de la cloche du marché recouvraient
+    // la charge d'Aka-Ushi, en particulier sur les écrans compacts.
+    const bossWarning = side.enemies.some(e => e.boss && isEnemyAlive(e)
+      && ((e.attack > 0 && !e.attackHitApplied && e.bossStrike) || e.weakPointTimer > 0)
+      && nearSideViewport(e.x, e.w));
+    if (!bossWarning) drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
     for (const enemy of side.enemies) {
       if (enemy.boss && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
@@ -7917,9 +7935,10 @@
 
     if (scene) sideSceneryStrips(scene).verge?.(cam);
     if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.front(ctx, cam);
-    drawSideEntrancePrompt(cam);
+    if (!bossWarning) drawSideEntrancePrompt(cam);
     drawSideMiniMap();
     drawHitConfirm(cam);
+    if (bossWarning) return;
     const objectivePortal = currentSideObjectivePortal();
     const gateX = objectivePortal.x;
     const sx = gateX - cam;
@@ -8734,9 +8753,9 @@
     if (!entrance) {
       const supply = sealedSupply();
       const p = game.side.player;
-      const center = p.x + p.w / 2;
-      if (!supply || Math.abs(center - supply.x) > 66 || Math.abs(p.y + p.h - SIDE_GROUND_Y) >= 30
-          || game.attackTimer > 0 || sideStrikeBlocked(center, supply.x)) return;
+      if (!supply || game.attackTimer > 0 || Math.abs(p.x + p.w / 2 - supply.x) > 66) return;
+      const reach = baseSideReach(normalizedWeaponStats(currentPlayerWeapon()));
+      if (!canStrikeSupply(p, supply, reach)) return;
       const x = clamp(supply.x - cam, 78, W - 78);
       ctx.save();
       ctx.fillStyle = "rgba(14, 11, 18, .9)";
@@ -9050,6 +9069,7 @@
     const open = indoor ? 0.3 : 0.52 - climate.cover * 0.16;
     renderer.light(ctx, {
       cam,
+      pauseKey: game.status === "paused" ? `${cam}/${bitmapLoadMetrics.loaded}/${flicker}` : null,
       ambient: sky.ambient,
       skyLight: sky.color.map((c, i) => (0.35 + 0.65 * c) * open + climate.flash * [0.5, 0.65, 0.9][i]),
       scatter: 0.05 + (climate.puddle > 0 ? 0.05 * climate.intensity : 0),
@@ -13208,7 +13228,6 @@
     let levels = textureMips.get(image);
     if (!levels) {
       levels = rendering.module.mipChain(image, bounds.x, bounds.y, bounds.w, bounds.h);
-      for (const level of levels) level.kageScenerySource = image.kageScenerySource || image;
       textureMips.set(image, levels);
     }
     return levels[Math.min(levels.length, Math.floor(Math.log2(ratio))) - 1] || null;

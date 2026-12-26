@@ -151,7 +151,7 @@ async function audit() {
       const body = (await response.text()).replace("window.KageGame =", `
         window.yokeProbe = { ctx, game, currentMission, modularRoster, equipRosterEntry,
           weaponBitmapForEnemy, animationSetForRosterEntry, fpsAnimationSetForRosterEntry,
-          requestBitmap, drawFpsEnemy, drawZombie2d, drawDetachedEnemyEquipment,
+          requestBitmap, drawFpsEnemy, drawZombie2d, drawDetachedEnemyEquipment, drawSide,
           ENEMY_HURT_DURATION, ENEMY_DEATH_DURATION };
         window.KageGame =`);
       await route.fulfill({ response, body });
@@ -159,6 +159,31 @@ async function audit() {
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/");
     await page.waitForFunction(() => window.yokeProbe?.modularRoster.ready, null, { polling: 100 });
     const result = await page.evaluate(audit);
+    // Au niveau de la cloche, son panneau couvrait l'annonce de charge.
+    const prompts = await page.evaluate(async () => {
+      const { ctx, drawSide } = window.yokeProbe;
+      await KageGame.start();
+      const { debug } = KageGame;
+      debug.setSideArea("kurokawa-market-east", "bossCheckpoint");
+      debug.setPlayer2d({ x: 1205, y: 273, grounded: true });
+      const index = debug.areaSnapshot().enemies.findIndex(e => e.boss);
+      const text = [];
+      const write = ctx.fillText.bind(ctx);
+      ctx.fillText = (...args) => { text.push(args[0]); write(...args); };
+      const sample = patch => {
+        debug.setSideEnemy(index, patch);
+        text.length = 0;
+        drawSide();
+        return text.filter(s => /CHARGE|SANGLES|CLOCHE/.test(s));
+      };
+      return [
+        sample({ x: 1260, attack: 0.8, attackDuration: 1.08, attackKind: "charge", attackHitApplied: false,
+          bossStrike: { direction: -1, end: 1210, activeAt: 0.58 } }),
+        sample({ attack: 0, weakPointTimer: 1, weakPoint: { attachTo: "shoulders" } }),
+        sample({ weakPointTimer: 0 }),
+      ];
+    });
+    assert.deepEqual(prompts, [["CHARGE"], ["SANGLES EXPOSÉES"], ["CLOCHE D'INCENDIE"]]);
     assert.deepEqual(errors, []);
     assert.equal(result.poses, 240);
     assert.equal(result.contacts, 192);
