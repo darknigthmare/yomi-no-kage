@@ -101,6 +101,9 @@
   const PLAYER_PARRY_REACTION = 0.26;
   const PLAYER_COUNTER_WINDOW = 0.72;
   const PLAYER_LANDING_DURATION = 0.14;
+  const CLIMB_DURATION = 0.36;
+  const CHARGE_TIME = 0.65;
+  const CHARGE_KI = 8;
   const PLAYER_DODGE_DURATION = 0.32;
   const PLAYER_DODGE_COOLDOWN = 0.72;
   const PLAYER_GUARD_POSTURE_MAX = 100;
@@ -1836,6 +1839,7 @@
     briefing: document.getElementById("briefing-screen"),
     dojo: document.getElementById("dojo-screen"),
     campaign: document.getElementById("campaign-screen"),
+    encounter: document.getElementById("encounter-screen"),
     pause: document.getElementById("pause-screen"),
     end: document.getElementById("end-screen"),
     startButton: document.getElementById("start-button"),
@@ -2154,6 +2158,17 @@
     ],
   ];
 
+  // Cloisons entre deux couloirs déjà accessibles, hors des traverses des caches.
+  const FPS_BREACHES = {
+    "contaminated-sanctuary": [6, 1], "kurokawa-donjon": [10, 11],
+    "kurokawa-sick-house": [11, 10], "market-road-shrine": [5, 4], "daimyo-archive": [5, 12],
+    "forest-root-heart": [10, 7], "bamboo-moon-sanctum": [13, 11],
+    "fields-granary-cellar": [17, 10], "city-firewatch-vault": [5, 6],
+    "castle-yomi-threshold": [7, 5], "modern-lab-containment": [6, 15],
+    "cyber-yomi-mainframe": [7, 16], "rescue-watchfire": [5, 7],
+    "rescue-wind": [9, 11], "rescue-mill": [11, 7], "rescue-platform": [18, 7],
+    "rescue-relay": [12, 15],
+  };
   const FPS_DEFS = [
     ...(window.KageLevels?.annexFpsMissions || []),
     ...(window.KageLevels?.campaignFpsMissions || []),
@@ -2253,9 +2268,127 @@
     "cyber-shogun-core": [["drone", 181, 288], ["drone", 949, 1108], ["moth", 1822, 1950]],
   };
 
+  // Les identifiants de sauvegarde dépendent du lieu et du rôle. Les noms
+  // et les répliques peuvent ainsi changer sans perdre une livraison.
+  const TRAVELLERS = {
+    "kai-forest-pass": {
+      pilgrim: ["Nao", "Pèlerine", "Mon frère dort au sanctuaire. Porte-lui cette sandale. Je l’ai retrouvée au bord du torrent.", "Il reconnaîtra la tresse. Nous avons appris à la nouer ensemble."],
+    },
+    "forest-abandoned-camp": {
+      watch: ["Gen", "Intendant du camp", "Les bûcherons ont laissé deux ballots. J’en garde un pour le chemin du retour.", "Ne marche pas sur les cendres. Sous la croûte, le bois brûle encore."],
+    },
+    "forest-root-sanctuary": {
+      pilgrim: ["Sōta", "Bûcheron blessé", "J’ai traversé le torrent sur un pied. Ma sœur n’aurait jamais dû remonter la rive.", "Le torrent a baissé. Je peux presque voir le sentier de Nao."],
+    },
+    "shigure-bamboo-grove": {
+      pilgrim: ["Ichi", "Facteur de flûtes", "Dans le dernier bambou coupé, j’ai trouvé ce billet. La dame à l’ombrelle doit le lire.", "J’ai taillé une flûte pour ma fille. Depuis le départ des soldats, j’ose à peine en jouer."],
+      watch: ["Bun", "Éclaireur", "Une tige casse à droite et l’écho répond à gauche. Regarde les ombres.", "La pluie étouffe enfin le bruit des pas."],
+    },
+    "bamboo-hollow-path": {
+      umbrella: ["Kaede", "Messagère", "J’attends un signal du bois de Shigure. J’ai déjà compté trois fausses alertes.", "Le papier huilé tient mieux la pluie que la soie."],
+    },
+    "bamboo-moon-clearing": {
+      pilgrim: ["Kiyo", "Colporteuse", "Je vends ce que mon dos peut porter. Choisis bien, je reprends la route ce soir.", "Sous cette lune fendue, j’ai vu deux ombres suivre un seul homme."],
+    },
+    "tsuru-rice-fields": {
+      farmer: ["Chika", "Rizicultrice", "Le moulin manque de semences saines. Confie ces grains à Minoru. Garde le sachet au sec.", "Les aigrettes ne se posent que dans les parcelles épargnées."],
+    },
+    "fields-drowned-paddies": {
+      umbrella: ["Mio", "Passeuse", "La crue m’a pris ma barque. Mes réserves, elles, sont restées sur la digue.", "Au prochain éclair, regarde la ligne des piquets. L’ancien chemin passe là."],
+      watch: ["Jirō", "Garde des digues", "Sur les passerelles, on voit venir les porteurs de peste bien avant le gué.", "Encore un orage comme celui-là et les vannes céderont."],
+    },
+    "fields-mill-road": {
+      farmer: ["Minoru", "Meunier", "J’ai arrêté la roue. Un seul sac de riz noir et tout le village tombe malade.", "La farine colle aux doigts quand la pluie vient des rizières."],
+      watch: ["Yori", "Veilleur", "Nous avons abrité les enfants au moulin. Marche doucement.", "Écoute. Ils recommencent à chanter."],
+    },
+    "fields-burning-granary": {
+      farmer: ["Tae", "Glaneuse", "Les sacs portent tous la même marque. Le grenier livrait le château.", "J’ai gardé un peu de paille pour couvrir le puits."],
+      watch: ["Isao", "Porte-feu", "Le vent pousse les flammes vers le nord. Reste à l’écart des braseros.", "Ton passage a soulevé une nuée d’étincelles."],
+    },
+    "kurokawa-main-street": {
+      pilgrim: ["Fumi", "Sœur du temple", "Le puits de l’est est souillé. Apporte ce ruban rouge à Rin pour qu’elle en ferme l’accès.", "Que la cloche sonne assez fort pour couvrir les cris."],
+      watch: ["Dai", "Sonneur", "Une corde neuve attend sous la cloche. Tire dessus pour réveiller la rue.", "J’entends la cloche même quand elle se tait."],
+    },
+    "kurokawa-back-street": {
+      umbrella: ["Rin", "Puisatière", "J’ai noué le seau du couchant. Je ne sais rien du puits de l’est.", "Les toits donnent de l’eau claire quand il pleut."],
+    },
+    "kurokawa-market-east": {
+      watch: ["Tora", "Garde du marché", "D’ici je vois les cornes du bœuf avant qu’il charge. Attire-le vers les palissades.", "Je descendrai quand le pavé cessera de trembler."],
+    },
+    "city-castle-approach": {
+      pilgrim: ["Yae", "Marchande du rempart", "Je liquide le dernier paquet de l’échoppe. Au château, les prix doubleront.", "Mon échoppe ouvrira de nouveau au printemps."],
+      watch: ["Ken", "Sentinelle", "Les meurtrières surveillent la route. Fais passer un garde devant le tireur.", "La relève ne viendra plus. Je reste."],
+    },
+    "castle-lower-court": {
+      watch: ["Hiko", "Guetteur des coursives", "Le registre a quitté la cour. Demande à Ume dans la résidence.", "Les scribes ont laissé de l’encre sur les marches."],
+    },
+    "castle-residence": {
+      watch: ["Ume", "Scribe du clan", "J’ai copié la dernière page du registre. Porte-la à Jin dans le donjon avant qu’on brûle les preuves.", "Le nom du Kanrei revient sur chaque commande de riz."],
+    },
+    "castle-armory": {
+      watch: ["Hana", "Quartier-maître", "Le magasin ferme au coucher du soleil. J’ai droit à un seul retrait par voyageur.", "Huile ta lame avant que la brume ne la pique."],
+    },
+    "castle-donjon": {
+      watch: ["Jin", "Archiviste", "Quelqu’un a arraché la dernière page du registre. Le sceau de la commande a disparu avec elle.", "Cette cire rouge vient du bureau du Kanrei."],
+    },
+    "castle-yomi-rift": {
+      watch: ["Gorō", "Garde de la faille", "J’ai entendu un train au fond du puits. Qu’est-ce qu’un train, Akio ?", "La voix répète que les portes vont se fermer."],
+    },
+    "tokyo-contemporary-rift": {
+      umbrella: ["Maki", "Infirmière", "Mon badge a encore du courant. Donne-le à Aoi, à l’hôpital. Elle pourra ouvrir la chambre froide.", "La ligne de secours passe sous le métro."],
+      watch: ["Ren", "Agent de quarantaine", "Les lignes blanches au sol marquent la dernière zone propre.", "Le courant saute chaque fois que l’orage approche."],
+    },
+    "modern-subway-station": {
+      commuter: ["Saki", "Responsable du kiosque", "Le dernier train est parti. Il reste un colis à retirer au guichet.", "Je garde les portes du quai fermées. Quelque chose rôde dans le tunnel."],
+      watch: ["Jun", "Chef de quai", "Le quai fantôme apparaît sur les anciens plans. Cherche un accès au-dessus des voies.", "Même l’horloge de la gare a pris du retard."],
+    },
+    "modern-quarantine-hospital": {
+      commuter: ["Aoi", "Biologiste", "Sans le badge de Maki, les poches de sang resteront sous clé.", "Le voyant vert s’allume encore une fois par heure."],
+      watch: ["Kō", "Vigile", "La neige s’infiltre par les verrières. Garde ton souffle pour le labo.", "Le silence est revenu dans l’aile nord."],
+    },
+    "modern-metropolitan-lab": {
+      watch: ["Ena", "Technicienne de garde", "Au sous-sol, le jet de la pompe peut refroidir un générateur en feu.", "J’ai isolé le circuit du laboratoire."],
+      commuter: ["Kiri", "Interne", "Une copie des analyses a traversé la faille. Le fichier porte une date dans mille ans.", "J’ai coupé le réseau. La copie continue de répondre."],
+    },
+    "neo-edo-cyber-rift": {
+      commuter: ["Nagi", "Moine-mémoire", "Le réseau efface nos noms. Livre cette clef à Sen au centre de données avant la prochaine purge.", "Ce sont les noms de ceux qui n’ont pas pu franchir la faille."],
+    },
+    "cyber-neon-market": {
+      umbrella: ["Aya", "Courtière", "Le terminal accepte encore tes pièces anciennes. Tu peux réserver un lot.", "Le néon tient grâce aux batteries du maglev."],
+    },
+    "cyber-maglev-ruins": {
+      commuter: ["Toki", "Conducteur", "Le dernier wagon transportait des souvenirs. Le train roulait à vide.", "Les rails vibrent quand le Shōgun rêve."],
+    },
+    "cyber-yomi-datacenter": {
+      watch: ["Sen", "Gardienne des archives", "La purge a emporté tous les noms. Il reste une prise de secours sur le serveur.", "Je surveille la copie hors réseau."],
+    },
+    "cyber-shogun-core": {
+      drone: ["K-07", "Relais de maintenance", "Accès local. Une surcharge des relais allume les dalles au pied des machines.", "Identifiant Akio reconnu. Liaison locale rétablie."],
+    },
+  };
+  const ROAD_MAIL = [
+    { from: "kai-forest-pass", to: "forest-root-sanctuary", item: "La sandale tressée", reply: "La tresse de Nao ! Elle a noué un brin de jonc pour chaque jour où je lui ai manqué.",
+      thanks: "Sōta a repris la route. J’ai reconnu sa façon de siffler de l’autre côté du torrent." },
+    { from: "shigure-bamboo-grove", to: "bamboo-hollow-path", item: "Le billet du flûtiste", reply: "Trois traits bleus… La patrouille a retrouvé la piste des convois. Je pars prévenir Tsuru.",
+      thanks: "Kaede a fait porter la nouvelle à Tsuru. Les convois pourront passer cette nuit." },
+    { from: "tsuru-rice-fields", to: "fields-mill-road", item: "Les grains de Tsuru", reply: "Des grains blancs, enfin ! Je les garde pour les semis. Nous mangerons les racines cet hiver.",
+      thanks: "Minoru a mis les grains de côté. Au printemps, la première botte de riz sera pour lui." },
+    { from: "kurokawa-main-street", to: "kurokawa-back-street", item: "Le ruban rouge", reply: "Je ferme le puits de l’est. Préviens Fumi que la réserve de pluie suffira.",
+      thanks: "Rin a fermé le puits à temps. J’ai rempli les jarres du temple avec l’eau de pluie." },
+    { from: "castle-residence", to: "castle-donjon", item: "La page dérobée", reply: "Voilà le sceau ! La commande venait du Kanrei lui-même. Je vais mettre la copie à l’abri.",
+      thanks: "Jin a caché la page. Que le Kanrei brûle le registre, il restera un témoin." },
+    { from: "tokyo-contemporary-rift", to: "modern-quarantine-hospital", item: "Le badge de Maki", reply: "La serrure répond. Dis à Maki que le sang pourra partir avec le prochain convoi.",
+      thanks: "Le convoi de sang est arrivé. Aoi avait glissé mon badge dans la poche du chauffeur." },
+    { from: "neo-edo-cyber-rift", to: "cyber-yomi-datacenter", item: "La clef des noms", reply: "Les noms reviennent, un par un. J’en vois un que j’avais oublié. Celui de ma mère.",
+      thanks: "Sen a sauvé nos noms. Je les récite chaque matin, au cas où la machine oublierait encore." },
+  ];
+  const ROAD_SHOPS = ["forest-abandoned-camp", "bamboo-moon-clearing", "fields-drowned-paddies",
+    "city-castle-approach", "castle-armory", "modern-subway-station", "cyber-neon-market"];
+
   function roadsideLife(areaId) {
     return (ROADSIDE_ROUTES[areaId] || []).map(([kind, left, right, y = SIDE_GROUND_Y], i) => ({
       kind, left, right, y, x: (left + right) / 2, facing: i % 2 ? -1 : 1,
+      person: kind === "drone" && i > 0 ? null : TRAVELLERS[areaId]?.[kind],
       wait: 0, alarm: 0, time: left % 11, stride: 0, lift: 0, walking: false,
     }));
   }
@@ -2332,6 +2465,7 @@
       brokenScenery: new Map(),
       sceneryFires: new Map(),
       sceneryFlights: [],
+      looseArmor: [],
       restoringProgress: false,
       loadout,
       activeWeaponSlot: "primary",
@@ -2995,6 +3129,7 @@
     game.sceneryFires = new Map(Object.entries(progress.sceneryFireEnds || {}).map(([id, end]) => [id, { end }]));
     for (const mission of game.fps.missions) {
       if (mission.detour && game.takenPickupIds.has(mission.detour.id)) openFpsShortcut(mission);
+      if (mission.breach && game.brokenScenery.has(mission.breach.id)) openFpsCell(mission, mission.breach);
     }
     game.consumedCheckpointIds = new Set(
       (progress.consumedCheckpointIds || []).filter(id => id !== "kai-forest-entry"),
@@ -3094,6 +3229,8 @@
       dead: Boolean(enemy.dead || enemy.dying || enemy.hp <= 0),
       detachablePartAttached: enemy.detachablePartAttached !== false,
       brokenPropIds: enemy.brokenPropIds || [],
+      armGuard: enemy.armGuard || 0,
+      legGuard: enemy.legGuard || 0,
       detachedEquipment: enemy.detachedEquipment
         ? {
             weaponId: String(enemy.detachedEquipment.weaponId || ""),
@@ -3281,6 +3418,8 @@
             : enemy.massivePhase;
           enemy.detachablePartAttached = runtime.detachablePartAttached !== false;
           enemy.brokenPropIds = runtime.brokenPropIds || [];
+          enemy.armGuard = runtime.armGuard;
+          enemy.legGuard = runtime.legGuard;
           enemy.detachedEquipment = runtime.detachedEquipment
             ? {
                 ...runtime.detachedEquipment,
@@ -3473,6 +3612,7 @@
       });
     }
     const missionId = def.id || `fps-mission-${index}`;
+    const weakWall = !def.crest && FPS_BREACHES[missionId];
     enemies.forEach((enemy, slot) => {
       // Les ennemis FPS sont des emplacements d'une formation, pas des
       // identités du bestiaire (le même dessin peut revenir dans une salle).
@@ -3507,6 +3647,7 @@
       player: { x: def.start[0], y: def.start[1], angle: def.start[2] },
       altar: { x: def.altar[0], y: def.altar[1] },
       detour: def.detour ? { ...def.detour } : null,
+      breach: weakWall ? { id: "breach-" + missionId, x: weakWall[0], y: weakWall[1] } : null,
       enemies,
       particles: [],
       purified: persistedPurification,
@@ -3556,8 +3697,58 @@
     return SIDE_CHAPTER_RULES[game.chapter] || SIDE_CHAPTER_RULES[0];
   }
 
+  // Les deux abscisses sont des arêtes de plateformes existantes. Les
+  // traverses du foyer restent au-dessus de la rue et ne ferment aucun accès.
+  const HEARTH_SPANS = {
+    "kai-forest-pass": [2352, 2790], "forest-abandoned-camp": [501, 637],
+    "shigure-bamboo-grove": [687, 930], "bamboo-hollow-path": [562, 631],
+    "bamboo-moon-clearing": [748, 861], "tsuru-rice-fields": [642, 1050],
+    "fields-mill-road": [308, 628], "fields-burning-granary": [551, 876],
+    "kurokawa-main-street": [422, 541], "kurokawa-back-street": [420, 548],
+    "castle-yomi-rift": [563, 889], "modern-subway-station": [788, 880],
+    "modern-quarantine-hospital": [312, 412], "cyber-yomi-datacenter": [1236, 1384],
+  };
+
+  function wakeHearth(area, point) {
+    const side = game.side;
+    side.guide = { x: point.x, y: SIDE_GROUND_Y - 15, time: 0 };
+    const span = HEARTH_SPANS[area.id];
+    if (!span) return;
+    const [x, end] = span;
+    const a = area.platforms.find(p => p.x + p.w === x);
+    const b = area.platforms.find(p => p.x === end);
+    if (!a || !b || Math.abs(a.y - b.y) > 4) return;
+    const beam = {
+      id: "hearth-" + area.id, x, w: end - x, y: Math.round((a.y + b.y) / 2), h: 5,
+      surface: "tech", collision: "oneWay", hearth: true, visual: true,
+      baselineY: SIDE_GROUND_Y, depthBias: -0.5,
+    };
+    side.litPlatforms = [...area.platforms, beam];
+  }
+
+  function updateHearthGuide(side, dt) {
+    const guide = side.guide;
+    if (!guide) return;
+    const area = currentSideArea();
+    const fragment = side.pickups.find(item => item.kind === "fragment" && !item.taken);
+    const supply = area.supply;
+    const target = fragment || (supply && !game.takenPickupIds.has(supply.id) ? supply : null);
+    guide.target = target;
+    if (!target) return;
+    const center = side.player.x + side.player.w / 2;
+    const still = game.settings?.reducedMotion;
+    if (!still) guide.time += dt;
+    // L'oiseau attend Akio et revient le chercher s'il fait demi-tour.
+    const x = clamp(target.x, center - 122, center + 122);
+    const y = Math.min(196, (fragment?.y ?? SIDE_GROUND_Y) - 30);
+    if (Math.abs(x - guide.x) > 1) guide.facing = Math.sign(x - guide.x);
+    guide.x = still ? target.x : approach(guide.x, x, 203 * dt);
+    guide.y = still ? y : approach(guide.y, y, 122 * dt);
+  }
+
   function currentSidePlatforms() {
     const area = currentSideArea();
+    if (game.side.litPlatforms && previewEnvironmentIndex == null) return game.side.litPlatforms;
     if (area) return area.platforms || [];
     return SIDE_PLATFORM_LAYOUTS[game.chapter] || SIDE_PLATFORM_LAYOUTS[0];
   }
@@ -3965,7 +4156,9 @@
   function setCurrentSideArea(areaId, spawnId, resetProjectiles = false) {
     const targetArea = sideAreaById(areaId);
     if (!targetArea) return false;
-    if (game.side.areaId !== areaId || resetProjectiles) game.sceneryFlights.length = 0;
+    if (game.side.areaId !== areaId || resetProjectiles) {
+      game.sceneryFlights.length = game.looseArmor.length = 0;
+    }
     const side = game.side;
     if (side.areaId && side.enemies && side.pickups) {
       side.areaStates[side.areaId] = {
@@ -3986,6 +4179,9 @@
     if (side.areaId !== areaId && !game.restoringProgress) game.activeCheckpointId = null;
     side.areaId = areaId;
     side.roadside = roadsideLife(areaId);
+    side.guide = side.litPlatforms = null;
+    const hearth = targetArea.checkpoints?.[0];
+    if (hearth && game.consumedCheckpointIds.has(hearth.id)) wakeHearth(targetArea, hearth);
     side.width = targetArea.width || 2500;
     side.enemies = runtime.enemies;
     side.pickups = runtime.pickups;
@@ -4003,6 +4199,8 @@
       facing: spawn.facing || 1,
       grounded: true,
       walkDistance: 0,
+      climb: null,
+      brake: 0,
     });
     side.cameraAnchor = W * (side.player.facing < 0 ? 0.65 : 0.32);
     side.cameraX = clamp(
@@ -4064,6 +4262,7 @@
     const checkpoint = checkpoints.find((entry) => Math.abs(playerCenter - entry.x) <= 34);
     if (!checkpoint || checkpoint.id === game.activeCheckpointId) return false;
     game.activeCheckpointId = checkpoint.id;
+    if (!game.side.guide) wakeHearth(currentSideArea(), checkpoint);
     if (game.consumedCheckpointIds.has(checkpoint.id)) {
       /*
        * Une sauvegarde antérieure peut déjà connaître ce foyer sans connaître
@@ -4179,7 +4378,7 @@
 
   function showOnly(screen) {
     if (screen) clearHeldControls();
-    [dom.title, dom.briefing, dom.dojo, dom.campaign, dom.pause, dom.end]
+    [dom.title, dom.briefing, dom.dojo, dom.campaign, dom.encounter, dom.pause, dom.end]
       .filter(Boolean)
       .forEach((el) => {
         const active = el === screen;
@@ -4429,6 +4628,17 @@
       completion: chronicleProgress(profile, acts),
       duels: duelRoster(profile),
       travel: linkedCheckpoints(profile),
+      mail: travelJournal(profile.decisions || {}),
+      // Le suivi des chemins facultatifs ne modifie pas les points de la chronique.
+      passages: {
+        bridges: acts.flatMap(act => (act.areaIds || []).filter(id => HEARTH_SPANS[id]).map(id => {
+          const zone = sideAreaById(id);
+          return { name: zone.label, open: game.consumedCheckpointIds.has(zone.checkpoints[0].id) };
+        })),
+        walls: game.fps.missions.filter(m => m.breach).map(m => ({
+          name: m.label, open: game.brokenScenery.has(m.breach.id),
+        })),
+      },
       actBonus: campaignActCompletionReward(),
       area: {
         id: game.side.areaId,
@@ -4954,8 +5164,10 @@
     game.interactionTimer = Math.max(0, game.interactionTimer - dt);
     game.hitConfirm = Math.max(0, game.hitConfirm - dt);
     const previousAttackTimer = game.attackTimer;
-    game.attackTimer = Math.max(0, game.attackTimer - dt);
-    game.attackCooldown = Math.max(0, game.attackCooldown - dt);
+    const attackDelta = previousAttackTimer && game.attackSpec?.heldFor != null
+      ? advanceHeavyCharge(dt) : dt;
+    game.attackTimer = Math.max(0, game.attackTimer - attackDelta);
+    game.attackCooldown = Math.max(0, game.attackCooldown - attackDelta);
     game.comboTimer = Math.max(0, game.comboTimer - dt);
     if (game.comboTimer <= 0 && game.attackTimer <= 0) game.comboStep = 0;
     game.guardTimer = Math.max(0, game.guardTimer - dt);
@@ -4993,6 +5205,7 @@
     }
     if (game.sceneryFlights.length) updateSceneryFlights(dt);
     if (game.sceneryFires.size) updateSceneryFires();
+    while (game.looseArmor.length && game.elapsed - game.looseArmor[0].time > 4) game.looseArmor.shift();
 
     if (
       previousAttackTimer > 0
@@ -5066,6 +5279,49 @@
     }
   }
 
+  // Une deuxième pression de saut vise le rebord devant la main libre.
+  // La trajectoire reste du côté autorisé de chaque porte et de l'arène.
+  function climbableLedge(p) {
+    if (p.grounded || p.climb || p.vy < -140 || p.vy > 190 || game.attackTimer || game.weaponSwap
+        || game.dodgeTimer || game.hurtTimer || game.rangedViewTimer || isPlayerGuarding()
+        || game.transition > 0.05 || game.playerStagger || game.side.activeEncounterId) return;
+    const center = p.x + p.w / 2;
+    for (const deck of currentSidePlatforms()) {
+      const rise = p.y + p.h - deck.y;
+      const edge = p.facing > 0 ? deck.x : deck.x + deck.w;
+      const gap = (edge - center) * p.facing;
+      if (rise < 10 || rise > 40 || gap < 6 || gap > 32 || deck.w < p.w || deck.y + 26 > SIDE_GROUND_Y) continue;
+      const endX = edge + p.facing * Math.min(deck.w / 2, 15) - p.w / 2;
+      const limit = currentSideRules();
+      if (endX < limit.minX || endX > limit.maxX || sideStrikeBlocked(center, endX + p.w / 2)
+          || resolveSideDoorCollision(p.x, endX, p.w) !== endX) continue;
+      return { edge, deck, endX, startX: p.x, startY: p.y, age: 0 };
+    }
+  }
+
+  function advanceClimb(p, dt) {
+    const c = p.climb;
+    c.age = Math.min(CLIMB_DURATION, c.age + dt);
+    const edgeX = c.edge - p.w / 2;
+    const y = c.deck.y - p.h;
+    const grab = Math.min(1, c.age / 0.085);
+    const pull = clamp((c.age - 0.11) / 0.08, 0, 1);
+    const vault = clamp((c.age - 0.19) / (CLIMB_DURATION - 0.19), 0, 1);
+    // Paume des images 2 et 3 de la prise, puis passage du bassin au-dessus du bord.
+    const gripX = edgeX - p.facing * (24 - 3 * pull);
+    const gripY = y + 26 - 7 * pull;
+    const x = c.startX + (gripX - c.startX) * grab + (c.endX - gripX) * vault;
+    if (sideStrikeBlocked(p.x + p.w / 2, x + p.w / 2) || resolveSideDoorCollision(p.x, x, p.w) !== x
+        || !currentSidePlatforms().includes(c.deck) || game.side.activeEncounterId) {
+      p.climb = null;
+      return;
+    }
+    p.x = x;
+    p.y = c.startY + (gripY - c.startY) * grab + (y - gripY) * vault - 52 * vault * (1 - vault);
+    p.vx = p.vy = 0;
+    if (c.age === CLIMB_DURATION) p.climb = null;
+  }
+
   function updateSide(dt) {
     const side = game.side;
     const p = side.player;
@@ -5073,18 +5329,34 @@
     const right = key("d") || key("ArrowRight");
     const guarding = isPlayerGuarding();
     const dodging = game.dodgeTimer > 0;
-    const controlsLocked = game.transition > 0.05 || game.playerStagger > 0 || dodging;
-    const sprint = !controlsLocked && !guarding && (key("Shift") || input.touchSprint)
+    if (input.jumpQueued && !p.grounded && !p.climb) {
+      p.climb = climbableLedge(p);
+      if (p.climb) {
+        requestBitmap(bitmapAssets.akioModular.interact);
+        requestBitmap(bitmapAssets.akioModular.jump);
+        playAudio("playFootstep", sideFootstepSurface(p.climb.deck));
+      }
+    }
+    const winding = game.attackTimer > 0 && game.attackSpec?.heldFor != null;
+    const controlsLocked = game.transition > 0.05 || game.playerStagger > 0 || dodging || p.climb;
+    const sprint = !controlsLocked && !guarding && !winding && (key("Shift") || input.touchSprint)
       && game.stamina > 1 && (left || right);
-    const speed = guarding ? 54 : (sprint ? 178 : 112);
+    const speed = guarding || winding ? 54 : (sprint ? 178 : 112);
     const dir = controlsLocked ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
+    if (controlsLocked || !p.grounded || input.jumpQueued || guarding || game.attackTimer) {
+      p.brake = 0;
+    } else if (Math.abs(p.vx) > 135 && p.vx * dir <= 0 && !p.brake) {
+      p.brake = 0.18;
+      signalAt("step", p.x + p.w / 2, p.y + p.h, 0.95);
+      playAudio("playLanding", p.footstepSurface, 0.38);
+    } else p.brake = Math.max(0, (p.brake || 0) - dt);
     if (dir || input.jumpQueued || !p.grounded) {
       if (game.interactionTimer && PICKUP_COLORS[game.interaction.kind]) game.interaction.carry = true;
       else game.interactionTimer = 0;
     }
 
     if (sprint) game.stamina = Math.max(0, game.stamina - 28 * dt);
-    else {
+    else if (!winding) {
       game.stamina = Math.min(
         100,
         game.stamina
@@ -5099,7 +5371,7 @@
         (game.playerStagger > 0 ? 240 : (dir ? 760 : 980)) * dt,
       );
     }
-    if (dir) p.facing = dir;
+    if (dir && !(p.brake && p.vx * dir < 0)) p.facing = dir;
     if (!controlsLocked && input.jumpQueued && p.grounded) {
       p.vy = -235;
       p.grounded = false;
@@ -5121,18 +5393,25 @@
       p.vx = 0;
     }
     const activeEncounter = updateSideEncounterLock();
+    const climbing = p.climb;
+    if (climbing) advanceClimb(p, dt);
     const previousBottom = p.y + p.h;
-    const fallingSpeed = p.grounded ? 0 : p.vy;
-    p.vy += 590 * dt;
+    // Les dalles reliées par le foyer ont jusqu'à deux pixels de dénivelé
+    // par raccord. Garder l'appui à la descente permet de sauter sur le joint.
+    const bridge = side.litPlatforms?.at(-1);
+    const stepDown = p.grounded && bridge && Math.abs(bridge.y - previousBottom) <= 2
+      && p.x + p.w >= bridge.x - 12 && p.x <= bridge.x + bridge.w + 12 ? 2 : 0;
+    const fallingSpeed = climbing && !p.climb ? 90 : p.grounded ? 0 : p.vy;
+    if (!p.climb) p.vy += 590 * dt;
     p.y += p.vy * dt;
     p.grounded = false;
 
     // Les surfaces sont triées du haut vers le bas afin qu'un grand pas de
     // simulation ne traverse pas une plateforme pour finir sur le sol.
     let landedSurface = null;
-    for (const platform of currentSideSurfaces()) {
+    for (const platform of p.climb ? [] : currentSideSurfaces()) {
       const overlapsX = p.x + p.w > platform.x && p.x < platform.x + platform.w;
-      const crossedTop = previousBottom <= platform.y + 3 && p.y + p.h >= platform.y;
+      const crossedTop = previousBottom <= platform.y + 3 && p.y + p.h + stepDown >= platform.y;
       if (p.vy >= 0 && overlapsX && crossedTop) {
         p.y = platform.y - p.h;
         p.vy = 0;
@@ -5178,6 +5457,7 @@
     updateSideProjectiles(dt);
     updateSidePickups();
     updateSideCheckpoint();
+    updateHearthGuide(side, dt);
     updateRoadsideLife(side, dt);
     updateParticles(side.particles, dt);
     const cameraMin = activeEncounter?.bounds
@@ -5406,18 +5686,42 @@
     };
   }
 
+  // Les chefs humains alternent leur ouverture habituelle avec une technique
+  // qui se lit au sol. Ne pas changer le coup armé lors du passage à mi-vie.
+  const SIDE_SIGNATURES = {
+    "06-daimyo-corrupted": { label: "IAÏ", reach: 58, charge: true, travel: 30,
+      attackDuration: 0.92, activeAt: 0.68, recovery: 0.94 },
+    "boss-14-maitre-shinobi-kumo": { label: "FAUCHAGE", low: true, reach: 66, charge: true, travel: 51,
+      attackDuration: 0.74, activeAt: 0.59, recovery: 0.65 },
+    "boss-11-brigadier-engeki": { label: "PILON", reach: 48, postureDamage: 47,
+      attackDuration: 1.14, activeAt: 0.64, recovery: 1.05, charge: false, attackKind: "smash" },
+    "new-cyber-yomi-hacker": { label: "SURTENSION", reach: 145, low: true, safe: 40,
+      attackDuration: 1.08, activeAt: 0.62, recovery: 0.98, minRange: 0 },
+    "new-cyber-shogun-zero": { label: "ÉCLAIR", reach: 106, charge: true, travel: 78,
+      attackDuration: 0.96, activeAt: 0.6, recovery: 0.82, minRange: 0, ranged: false },
+  };
+
   function applyAuthoredCombatStats(enemy, profile) {
     const stats = enemy.authoredStats;
-    if (!stats) return profile;
-    const speedMultiplier = stats.speed
-      ? clamp(stats.speed, 0.55, 1.65)
-      : 1;
+    if (enemy.boss && !game.duel && !isMassiveEnemy(enemy)
+        && (enemy.attack > 0 ? enemy.signature : enemy.strikeIndex % 2 === 1)) {
+      const id = enemy.modularEntry?.id;
+      const technique = game.mode === "side" ? SIDE_SIGNATURES[id]
+        : id === "06-daimyo-corrupted" ? { label: "IAÏ", charge: true, reach: 1.52,
+          attackDuration: 1.04, activeAt: 0.65, aimWidth: 0.32, sound: "katana" }
+        : id === "mb-18-onmyoji-renard" ? { label: "SCEAU", family: "spirit", ranged: true, reach: 3.8,
+          attackDuration: 1.16, activeAt: 0.68, aimWidth: 0.38, sound: "fan" } : null;
+      if (technique) profile = { ...profile, ...technique, attackKind: technique.charge ? "charge" : profile.attackKind };
+    }
+    if (!stats && !enemy.armGuard && !enemy.legGuard) return profile;
+    const limp = enemy.legGuard === 2 ? 0.72 : 1;
     return {
       ...profile,
-      speed: profile.speed * speedMultiplier,
-      damage: stats.damage
-        ? clamp(Math.round(stats.damage), 6, 60)
-        : profile.damage,
+      speed: profile.speed * (stats?.speed ? clamp(stats.speed, 0.55, 1.65) : 1) * limp,
+      travel: profile.charge ? (profile.travel || 18) * limp : 0,
+      damage: stats?.damage ? clamp(Math.round(stats.damage), 6, 60) : profile.damage,
+      postureDamage: enemy.armGuard === 2 ? Math.round(profile.postureDamage * 0.65) : profile.postureDamage,
+      recovery: profile.recovery + (enemy.armGuard === 2 ? 0.16 : 0),
     };
   }
 
@@ -5742,9 +6046,11 @@
       if (gap > 0) reach = Math.min(reach, gap);
     }
     if (profile.attackKind === "kick") enemy.facing = -direction;
+    enemy.signature = profile.label;
     enemy.bossStrike = {
       direction, center, end: center + direction * reach,
-      travel: profile.charge ? clamp(Math.abs(dx) - enemy.w / 2, 0, profile.travel || 18) : 0,
+      safe: profile.safe || 0,
+      travel: profile.charge ? clamp(Math.abs(dx) - (profile.label ? 15 : enemy.w / 2), 0, profile.travel || 18) : 0,
       low: Boolean(profile.low), activeAt: profile.activeAt,
     };
   }
@@ -5884,13 +6190,17 @@
           if (strike) enemy.strikeIndex = (enemy.strikeIndex || 0) + 1;
           const center = enemy.x + enemy.w / 2;
           const inReach = strike
-            ? (playerCenter - center) * strike.direction >= 0
+            ? (playerCenter - center) * strike.direction >= (strike.safe || 0)
               && (playerCenter - strike.end) * strike.direction <= 0
             : (Math.sign(dx) === enemy.facing || Math.abs(dx) < Math.max(10, enemy.w * 0.7))
               && Math.abs(dx) <= profile.reach + 6;
           const connects = inReach && feetGap < (strike?.low ? 24 : 55)
             && !sideStrikeBlocked(center, playerCenter) && !sideAllyAhead(enemy, player);
-          if (strike) exposeBossWeakPoint(enemy, strike, !connects || game.invulnerable > 0);
+          if (strike) {
+            const missed = !connects || game.invulnerable > 0;
+            exposeBossWeakPoint(enemy, strike, missed);
+            if (missed && enemy.signature) enemy.attackCooldown = Math.max(enemy.attackCooldown, enemy.attack + 1);
+          }
           if (connects) {
             const damaged = damagePlayer(profile.damage, {
               attacker: enemy,
@@ -6285,12 +6595,12 @@
   }
 
   function breakFpsScenery(mission, reach, victim, heavy = false) {
-    if (game.duel || fpsInterior?.mission !== mission) return;
+    if (game.duel) return;
     const p = mission.player;
     const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
     let best = victim ? (victim.x - p.x) * cos + (victim.y - p.y) * sin : Infinity;
     let target;
-    for (const prop of fpsInterior.props) {
+    for (const prop of fpsInterior?.mission === mission ? fpsInterior.props : []) {
       if (!SCENERY_MATERIAL[prop.file] || game.brokenScenery.has(prop.id)) continue;
       const dx = prop.x - p.x, dy = prop.y - p.y;
       const depth = dx * cos + dy * sin;
@@ -6302,6 +6612,23 @@
       target = prop;
     }
     if (target) breakScenery(target, mission, heavy);
+    else if (heavy && !victim && aimedAtBreach(mission, reach)) {
+      const breach = mission.breach;
+      if (!openFpsCell(mission, breach)) return;
+      game.brokenScenery.set(breach.id, -1);
+      persistRunProgress();
+      playAudio("playObjectiveCue", "breach");
+      announce("PASSAGE OUVERT · CLOISON BRISÉE");
+      if (!game.settings?.reducedMotion) {
+        game.shake = Math.max(game.shake, 4);
+        for (let i = 0; i < 24; i++) {
+          const life = 0.34 + (i % 5) * 0.053;
+          mission.particles.push({ kind: "splinter", screen: true, x: W / 2, y: H / 2,
+            vx: (i % 2 ? -1 : 1) * (48 + i * 14), vy: (i * 43 % 290) - 205,
+            spin: 3 + i, gravity: 720, color: i % 3 ? "#bd9276" : "#ffdd82", size: i % 9 + 3, life, max: life });
+        }
+      }
+    }
   }
 
   function restoreSupplyDrop(supply) {
@@ -6495,8 +6822,20 @@
     }
   }
 
+  function aimedAtBreach(mission, reach) {
+    const gate = mission.breach;
+    if (!gate || game.duel || mission.map[gate.y]?.[gate.x] !== "1") return false;
+    const p = mission.player;
+    if (Math.hypot(p.x - gate.x - 0.5, p.y - gate.y - 0.5) > reach + 0.71) return false;
+    const hit = castRay(mission, p.angle);
+    return hit.mapX === gate.x && hit.mapY === gate.y && hit.rawDistance <= reach;
+  }
+
   function openFpsShortcut(mission) {
-    const gate = mission.detour.shortcut;
+    return openFpsCell(mission, mission.detour.shortcut);
+  }
+
+  function openFpsCell(mission, gate) {
     if (!gate || mission.map[gate.y][gate.x] !== "1") return false;
     // MAPS est partagé entre les parties. Ne modifier que le plan de cette mission.
     const { x, y } = gate;
@@ -6548,12 +6887,13 @@
     const turnKeys = (key("ArrowRight") ? 1 : 0) - (key("ArrowLeft") ? 1 : 0);
     const turning = controlsLocked ? 0 : (turnKeys || controls?.turn() || 0);
     const guarding = isPlayerGuarding();
-    const sprint = !guarding && key("Shift") && game.stamina > 1 && (forward || strafe);
-    const speed = (sprint ? 3.55 : 2.25) * dt;
+    const winding = game.attackTimer > 0 && game.attackSpec?.heldFor != null;
+    const sprint = !guarding && !winding && key("Shift") && game.stamina > 1 && (forward || strafe);
+    const speed = (winding ? 1.1 : sprint ? 3.55 : 2.25) * dt;
 
     p.angle = normalizeAngle(p.angle + turning * 1.9 * dt);
     if (sprint) game.stamina = Math.max(0, game.stamina - 30 * dt);
-    else {
+    else if (!winding) {
       game.stamina = Math.min(
         100,
         game.stamina
@@ -6566,6 +6906,11 @@
     // Compter le déplacement réel. Ni tourner ni pousser un mur ne crée de pas.
     const distance = Math.hypot(p.x - startX, p.y - startY);
     mission.walking = distance > 0.0001;
+    if (mission.running && !forward && !strafe && !controlsLocked) {
+      mission.brake = 0.18;
+      playAudio("playLanding", fpsFootstepSurface(), 0.38);
+    } else mission.brake = mission.walking ? 0 : Math.max(0, (mission.brake || 0) - dt);
+    mission.running = Boolean(sprint && mission.walking);
     if (mission.walking) {
       mission.walkDistance = ((mission.walkDistance || 0) + distance) % 1.68;
       mission.stride = (mission.stride || 0) + distance;
@@ -7127,14 +7472,19 @@
         enemy.attack = Math.max(0, enemy.attack - dt);
         const progress = 1 - enemy.attack / enemy.attackDuration;
         if (profile.charge && progress < profile.activeAt) {
-          moveFpsEnemyToward(
-            mission,
-            enemy,
-            player.x,
-            player.y,
-            profile.speed * 2.15 * dt,
-            dt,
-          );
+          // Une charge annoncée suit l'axe initial, même si Akio esquive.
+          const pace = profile.speed * 2.15 * dt;
+          if (enemy.signature && profile.aimWidth) {
+            const heading = ai.heading;
+            const ux = Math.cos(heading), uy = Math.sin(heading);
+            const gap = dx * ux + dy * uy - 0.48;
+            if (gap > 0) {
+              moveFpsEnemyToward(mission, enemy, enemy.x + ux, enemy.y + uy, Math.min(gap, pace), dt);
+              ai.heading = heading;
+            }
+          } else {
+            moveFpsEnemyToward(mission, enemy, player.x, player.y, pace, dt);
+          }
         }
         if (!enemy.attackHitApplied && progress >= profile.activeAt) {
           enemy.attackHitApplied = true;
@@ -7143,6 +7493,7 @@
           const angle = normalizeAngle(targetHeading - ai.heading);
           const targetInFront = Math.abs(angle) <= Math.PI * 0.38
             && (!profile.aimWidth || Math.abs(Math.sin(angle) * distance) <= profile.aimWidth);
+          if (enemy.boss && !game.duel && !isMassiveEnemy(enemy)) enemy.strikeIndex = (enemy.strikeIndex || 0) + 1;
           if (profile.sound) playAudio("playWeapon", profile.sound, profile.ranged ? "ranged" : "swing");
           if (
             targetInFront
@@ -7198,7 +7549,7 @@
           // vers Akio. Chercher encore un flanc lui ferait perdre sa cible.
           const flank = enemy.duelist
             ? partner && !profile.ranged && (crowded || attackLaneBlocked)
-            : profile.ranged || distance > profile.reach || attackLaneBlocked;
+            : (profile.ranged && !profile.label) || distance > profile.reach || attackLaneBlocked;
           // Conserver le flanc dégagé jusqu'au tir. Revenir dès que l'allié
           // sort du viseur ferait osciller l'archer au bord de sa silhouette.
           const seekOpening = grouped && (profile.ranged || attackLaneBlocked);
@@ -7248,6 +7599,7 @@
           ) {
             ai.heading = targetHeading;
             enemy.pressureTime = 0;
+            enemy.signature = profile.label;
             enemy.attackDuration = profile.attackDuration;
             enemy.attack = profile.attackDuration;
             enemy.attackKind = profile.attackKind;
@@ -7335,7 +7687,7 @@
     // Maintenir la touche permet de refermer la garde après la riposte,
     // sans obtenir une seconde parade gratuite pendant la frappe.
     return Boolean(game.guardHeld || game.guardTimer > 0)
-      && !(game.attackTimer > 0 && game.attackSpec?.counter);
+      && !(game.attackTimer > 0 && (game.attackSpec?.counter || game.attackSpec?.finisher));
   }
 
   function performInteraction(kind, x, y) {
@@ -7359,6 +7711,8 @@
   }
 
   function interruptPlayerAction() {
+    game.side.player.climb = null;
+    game.side.player.brake = 0;
     game.weaponSwap = null;
     game.interactionTimer = 0;
     game.comboQueued = false;
@@ -7369,7 +7723,7 @@
   function stopActionsForTravel() {
     game.recoil = null;
     // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
-    game.sceneryFlights.length = 0;
+    game.sceneryFlights.length = game.looseArmor.length = 0;
     clearHeldControls();
     interruptPlayerAction();
     game.attackTimer = game.rangedViewTimer = 0;
@@ -7446,16 +7800,68 @@
     return true;
   }
 
+  function advanceHeavyCharge(dt) {
+    const spec = game.attackSpec;
+    const held = key("l");
+    const before = spec.heldFor;
+    if (held) spec.heldFor += dt;
+    if (before < CHARGE_TIME && spec.heldFor >= CHARGE_TIME) {
+      if (game.stamina >= CHARGE_KI) playAudio("playObjectiveCue", "charge-ready");
+      else announce("KI INSUFFISANT POUR CHARGER");
+    }
+    // Geler ensemble le geste et la récupération avant la zone active.
+    if (held && spec.heldFor < 1.3 && (spec.heldFor < CHARGE_TIME || game.stamina >= CHARGE_KI)) {
+      return clamp(game.attackTimer - spec.duration * 0.72, 0, dt);
+    }
+    if (spec.heldFor >= CHARGE_TIME && game.stamina >= CHARGE_KI) {
+      spec.charged = true;
+      game.stamina -= CHARGE_KI;
+      spec.damage = Math.round(spec.damage * 1.5);
+      spec.postureDamage *= 1.5;
+    }
+    spec.heldFor = null;
+    playAttackSound(spec);
+    return dt;
+  }
+
+  function sideMeleeTargets(reach) {
+    const p = game.side.player;
+    const center = p.x + p.w / 2;
+    // Sur une grande silhouette, le flanc reçoit le coup avant le centre du corps.
+    const distance = e => Math.max(0,
+      Math.abs(e.x + e.w / 2 - center) - Math.max(0, e.w - 16) / 2);
+    return game.side.enemies
+      .filter(e => isEnemyAlive(e) && distance(e) < reach
+        && Math.abs(e.y + e.h - p.y - p.h) < 46
+        && (Math.sign(e.x + e.w / 2 - center) === p.facing || distance(e) < 16)
+        && !sideStrikeBlocked(center, e.x + e.w / 2))
+      .sort((a, b) => distance(a) - distance(b));
+  }
+
+  function finishingTarget() {
+    if (game.status !== "playing" || game.playerStagger || game.dodgeTimer || game.transition > 0.05
+        || (game.attackTimer > 0 && !game.attackHitApplied)) return null;
+    const field = game.mode === "side" ? game.side : currentMission();
+    const exposed = e => isEnemyAlive(e) && e.postureBrokenTimer > 0
+      && !e.boss && !isMassiveEnemy(e) && e.hp <= e.maxHp * 0.4;
+    if (!field.enemies.some(exposed)) return null;
+    const spec = playerAttackSpec(currentPlayerWeapon(), { kind: "heavy" });
+    const target = game.mode === "side" ? sideMeleeTargets(spec.sideReach)[0]
+      : nearestFpsTarget(field, spec.fpsReach, 0.5);
+    return exposed(target) ? target : null;
+  }
+
   function beginPlayerAttack(kind = "light") {
     const counter = game.counterTimer > 0 && kind === "light";
+    const finisher = kind === "heavy" && finishingTarget();
     if (
       game.status !== "playing"
       || game.transition > 0.05
       || game.playerStagger > 0
       || game.dodgeTimer > 0
-      || (isPlayerGuarding() && !counter)
+      || (isPlayerGuarding() && !counter && !finisher)
     ) return;
-    if (game.attackCooldown > 0 && !counter) {
+    if (game.attackCooldown > 0 && !counter && !finisher) {
       // Une seule pression anticipée, sans coût ni dégâts avant le coup.
       if (kind === "light" && game.comboStep > 0 && game.comboStep < 3
           && game.comboTimer > 0 && game.attackCooldown <= PLAYER_COMBO_BUFFER) {
@@ -7468,6 +7874,12 @@
       ? (game.comboTimer > 0 ? game.comboStep % 3 + 1 : 1)
       : 1;
     const spec = playerAttackSpec(currentPlayerWeapon(), { kind: attackKind, comboStep, counter });
+    if (finisher) {
+      spec.finisher = finisher;
+      spec.duration = 0.39;
+      spec.cooldown = 0.58;
+      spec.targets = 1;
+    } else if (attackKind === "heavy" && key("l")) spec.heldFor = 0;
     if (game.stamina < spec.staminaCost) {
       announce("KI INSUFFISANT");
       return false;
@@ -7475,7 +7887,7 @@
     game.stamina = Math.max(0, game.stamina - spec.staminaCost);
     interruptPlayerAction();
     game.counterTimer = 0;
-    if (counter) {
+    if (counter || finisher) {
       game.guardTimer = 0;
       game.parryTimer = 0;
     }
@@ -7491,21 +7903,25 @@
       requestBitmap(set[poses[comboStep - 1]]);
       if (comboStep < 3) requestBitmap(set[poses[comboStep]]);
     } else {
-      requestBitmap(counter ? set.counter : set.heavy);
+      requestBitmap(counter || finisher ? set.counter : set.heavy);
     }
     game.attackDuration = spec.duration;
     game.attackCooldown = spec.cooldown;
     game.attackTimer = spec.duration;
     game.attackHitApplied = false;
-    playAudio("playWeapon", spec.family, attackKind, {
-      comboStep,
-      activeAt: spec.duration * PLAYER_ATTACK_ACTIVE_AT,
+    if (spec.heldFor == null) playAttackSound(spec);
+    return true;
+  }
+
+  function playAttackSound(spec) {
+    playAudio("playWeapon", spec.family, spec.attackKind, {
+      comboStep: spec.comboStep,
+      activeAt: Math.max(0, game.attackTimer - spec.duration * (1 - PLAYER_ATTACK_ACTIVE_AT)),
       weaponFamily: spec.weapon?.family,
-      riposte: counter,
-      heavy: attackKind === "heavy",
+      riposte: spec.counter,
+      heavy: spec.attackKind === "heavy",
     });
     if (!window.gameAudio?.playWeapon) playAudio("playKatana");
-    return true;
   }
 
   function performAttack() {
@@ -7552,6 +7968,26 @@
     }
   }
 
+  function resolveMeleeHit(enemy, spec) {
+    // Le coup engagé ne peut pas transférer la finition à un autre adversaire.
+    const finisher = spec.finisher === enemy;
+    hitEnemy(enemy, finisher ? enemy.hp : weaponDamageAgainst(enemy, spec), {
+      mode: game.mode,
+      weaponId: spec.weapon?.id,
+      direction: game.mode === "side" ? game.side.player.facing : undefined,
+      postureDamage: spec.postureDamage,
+      heavy: spec.attackKind === "heavy",
+      counter: spec.counter,
+      charged: Boolean(spec.charged),
+      finisher,
+    });
+    if (finisher) {
+      playAudio("playObjectiveCue", "finisher");
+      game.hitStop = Math.max(game.hitStop, 0.09);
+    }
+    applyPlayerWeaponPassive(enemy, spec);
+  }
+
   function resolvePlayerAttack() {
     if (game.attackHitApplied || game.status !== "playing") return;
     game.attackHitApplied = true;
@@ -7561,48 +7997,18 @@
     });
     if (game.mode === "side") {
       const p = game.side.player;
-      const center = p.x + p.w / 2;
       const supply = sealedSupply();
       if (supply && canStrikeSideProp(p, supply.x, spec.sideReach)) openSupply(supply);
       else {
         const prop = sideSceneryTarget(spec.sideReach);
         if (prop) breakScenery(prop, null, spec.attackKind === "heavy");
       }
-      // Garder la portée mesurée sur les ennemis de 16 px. Sur une grande
-      // silhouette, le flanc exposé reçoit le coup avant le centre du corps.
-      const distance = enemy => Math.max(0,
-        Math.abs(enemy.x + enemy.w / 2 - center) - Math.max(0, enemy.w - 16) / 2);
-      const targets = game.side.enemies
-        .filter((e) =>
-          isEnemyAlive(e)
-          && distance(e) < spec.sideReach
-          && Math.abs((e.y + e.h) - (p.y + p.h)) < 46)
-        .filter((e) => Math.sign(e.x + e.w / 2 - center) === p.facing || distance(e) < 16)
-        .filter((e) => !sideStrikeBlocked(center, e.x + e.w / 2))
-        .sort((a, b) => distance(a) - distance(b));
-      targets.slice(0, spec.targets).forEach((enemy) => {
-        hitEnemy(enemy, weaponDamageAgainst(enemy, spec), {
-          mode: "side",
-          weaponId: spec.weapon?.id,
-          direction: p.facing,
-          postureDamage: spec.postureDamage,
-          heavy: spec.attackKind === "heavy",
-        });
-        applyPlayerWeaponPassive(enemy, spec);
-      });
+      for (const enemy of sideMeleeTargets(spec.sideReach).slice(0, spec.targets)) resolveMeleeHit(enemy, spec);
     } else {
       const mission = currentMission();
       const target = nearestFpsTarget(mission, spec.fpsReach, 0.5);
       breakFpsScenery(mission, spec.fpsReach, target, spec.attackKind === "heavy");
-      if (target) {
-        hitEnemy(target, weaponDamageAgainst(target, spec), {
-          mode: "fps",
-          weaponId: spec.weapon?.id,
-          postureDamage: spec.postureDamage,
-          heavy: spec.attackKind === "heavy",
-        });
-        applyPlayerWeaponPassive(target, spec);
-      }
+      if (target) resolveMeleeHit(target, spec);
     }
   }
 
@@ -7698,7 +8104,7 @@
     return isMassiveEnemy(enemy) ? 0.99 : (enemy.boss ? 1.25 : 1.14);
   }
 
-  function fpsImpactPoint(enemy) {
+  function fpsImpactPoint(enemy, level = 0.42) {
     const mission = currentMission();
     const p = mission.player;
     const dx = enemy.x - p.x;
@@ -7708,15 +8114,16 @@
     const projection = projectFpsEntity(distance, relativeAngle, fpsEnemyWorldHeight(enemy), 1);
     return {
       x: clamp(projection.screenX, 8, W - 8),
-      y: clamp(projection.top + projection.height * 0.42, 12, H - 18),
+      y: clamp(projection.top + projection.height * level, 12, H - 18),
     };
   }
 
-  function spawnImpactParticles(enemy, material, mode) {
+  function spawnImpactParticles(enemy, material, mode, part) {
     const particles = mode === "side" ? game.side.particles : currentMission().particles;
+    const level = part === "legGuard" ? 0.7 : 0.42;
     const point = mode === "side"
-      ? { x: enemy.x + enemy.w / 2, y: enemy.y + 8 }
-      : fpsImpactPoint(enemy);
+      ? { x: enemy.x + enemy.w / 2, y: enemy.y + (part ? enemy.h * level : 8) }
+      : fpsImpactPoint(enemy, level);
     const palette = material === "armor"
       ? ["#fff4b0", "#e9b84f", "#ffffff"]
       : material === "spirit"
@@ -7745,6 +8152,62 @@
     game.hitConfirmPoint = point;
   }
 
+  // Les géants ont déjà leur équipement de phase. Ne pas recouvrir le
+  // joug, les cornes ou les bras surnuméraires d'une armure humaine.
+  const PLATED_FIGHTERS = new Set([
+    ...ARMOR_IMPACT_IDS, "mb-01-gunso-croc-fer", "mb-10-forgeron-hibana",
+    "mb-11-hatamoto-inazuma", "mb-12-gardien-masque-fer", "mb-20-capitaine-byakko",
+    "boss-14-maitre-shinobi-kumo", "boss-11-brigadier-engeki",
+    "new-modern-riot-host", "new-modern-response-officer", "new-cyber-oni-frame",
+    "new-cyber-yomi-hacker", "new-cyber-shogun-zero",
+  ]);
+
+  function armorFinish(enemy) {
+    const id = enemy.modularEntry?.id;
+    if (game.duel || !PLATED_FIGHTERS.has(id)) return null;
+    return id.startsWith("new-cyber") ? "neon" : id.startsWith("new-modern") ? "steel" : "lacquer";
+  }
+
+  function shedArmor(enemy, leg, finish, mode) {
+    const mission = mode === "fps" ? currentMission() : null;
+    const x = mission ? enemy.x : enemy.x + enemy.w / 2;
+    const y = mission ? enemy.y : enemy.y + enemy.h;
+    let dx, dy = 0;
+    if (mission) {
+      const bearing = Math.atan2(y - mission.player.y, x - mission.player.x) + (leg ? 1 : -1) * 1.15;
+      dx = Math.cos(bearing) * 0.34;
+      dy = Math.sin(bearing) * 0.34;
+      if (!lineOfSight(mission, x, y, x + dx, y + dy)) dx = dy = 0;
+    } else {
+      const band = sideEnemyNavigationBand(enemy);
+      dx = clamp(x - enemy.facing * (leg ? 16 : 26), band.minX, band.maxX + enemy.w) - x;
+      if (sideStrikeBlocked(x, x + dx)) dx = 0;
+    }
+    game.looseArmor.push({ x, y, dx, dy, leg, finish, mission, time: game.elapsed });
+    playAudio("playObjectiveCue", "armor-break");
+  }
+
+  // 0 = protection intacte, 1 = pièce perdue, 2 = membre affaibli.
+  // Les tirs visent les jambes, les coups lourds le bras qui tient l'arme.
+  function resolveGuardHit(enemy, hit, mode, postureBroken) {
+    if (game.duel || isMassiveEnemy(enemy) || !enemy.modularEntry || hit.finisher) return;
+    const finish = armorFinish(enemy);
+    const leg = Boolean(hit.ranged);
+    const part = leg ? "legGuard" : "armGuard";
+    const aimed = leg || hit.heavy || hit.counter || hit.charged;
+    if (!aimed && (!finish || enemy[part] || !postureBroken)) return;
+    if (enemy[part] === 2) return;
+    if (finish && !enemy[part]) shedArmor(enemy, leg, finish, mode);
+    const wound = !finish || hit.counter || hit.charged || enemy[part] === 1;
+    if (enemy.hp <= 0) return part;
+    enemy[part] = wound ? 2 : 1;
+    enemy.guardNotice = {
+      label: wound ? (leg ? "RALENTI" : "BRAS AFFAIBLI") : leg ? "CUISSARD" : "ÉPAULIÈRE",
+      broken: !wound, end: game.elapsed + 0.92,
+    };
+    return part;
+  }
+
   function hitEnemy(enemy, damage, options = {}) {
     if (!isEnemyAlive(enemy)) return false;
     const normalized = typeof options === "string" ? { mode: options } : options;
@@ -7760,6 +8223,7 @@
     enemy.posture = Math.min(enemy.maxPosture, (Number(enemy.posture) || 0) + postureDamage);
     enemy.postureDelay = 1.15;
     const postureBroken = enemy.posture >= enemy.maxPosture;
+    const part = resolveGuardHit(enemy, normalized, mode, postureBroken);
     if (postureBroken) {
       if (game.duel?.oath) game.duel.brokePosture = true;
       enemy.posture = 0;
@@ -7779,7 +8243,7 @@
     game.hitStop = material === "armor" ? 0.055 : 0.042;
     game.score += 25;
     playAudio("playImpact", material);
-    spawnImpactParticles(enemy, material, mode);
+    spawnImpactParticles(enemy, material, mode, part);
     if (mode === "side") {
       const direction = normalized.direction || Math.sign(enemy.x - game.side.player.x) || 1;
       const knockback = isMassiveEnemy(enemy)
@@ -8096,6 +8560,183 @@
     });
   }
 
+  // Le premier habitant de chaque lieu tient le courrier ou la boutique.
+  // Les autres ont leurs propres souvenirs, y compris après un changement d'acte.
+  const MAIL_FEE = 80;
+  // Ne jamais débiter un lot que la normalisation du profil écrêterait.
+  const MARKET_LOTS = [
+    { key: "supplies", label: "1 provision", price: 80, full: p => p.hub.supplies >= 9999 },
+    { key: "tamahagane", label: "1 tamahagane", price: 160, full: p => p.currencies.tamahagane >= 999999 },
+  ];
+
+  function travelJournal(decisions) {
+    function stop(id) {
+      const [name] = Object.values(TRAVELLERS[id])[0];
+      return name + " · " + (sideAreaById(id)?.label || id);
+    }
+    return ROAD_MAIL.map(({ from, to, item }, i) => {
+      const shop = ROAD_SHOPS[i];
+      return {
+        item, from: stop(from), to: stop(to), fee: MAIL_FEE,
+        state: decisions["mail:" + from], market: stop(shop),
+        sold: Boolean(decisions["lot:" + shop]),
+      };
+    });
+  }
+
+  function nearbyTraveller() {
+    const side = game.side;
+    const p = side.player;
+    if (game.mode !== "side" || game.pendingTravel || game.transition > 0.05 || game.duel
+        || side.activeEncounterId || !p.grounded || game.attackTimer || game.rangedViewTimer
+        || game.hurtTimer || game.dodgeTimer || game.playerStagger) return null;
+    const x = p.x + p.w / 2;
+    return side.roadside.find(a => a.person && Math.abs(a.x - x) <= 56
+      && Math.abs(a.y - (p.y + p.h)) <= 10 && !sideStrikeBlocked(x, a.x));
+  }
+
+  function travellerInDanger(actor) {
+    return game.side.enemies.some(e => isEnemyAlive(e) && !sideStrikeBlocked(actor.x, e.x + e.w / 2)
+      && (Math.abs(e.x + e.w / 2 - actor.x) < 105 || e.attack > 0 || e.ai?.state === "pursue"));
+  }
+
+  function travellerPrompt(actor) {
+    return travellerInDanger(actor) ? "Hors combat uniquement" : "E · Parler à " + actor.person[0];
+  }
+
+  function leaveTraveller() {
+    if (game.status !== "encounter") return;
+    game.status = "playing";
+    game.traveller = null;
+    document.body.dataset.state = "playing";
+    lastTime = performance.now();
+    showOnly(null);
+    // Exiger le relâchement du bouton de validation avant de reprendre le combat.
+    clearHeldControls();
+    canvas.focus();
+    updateHud();
+  }
+
+  function speakToTraveller(actor) {
+    if (travellerInDanger(actor)) {
+      announce("REVIENS APRÈS LE COMBAT");
+      return;
+    }
+    const p = game.side.player;
+    actor.facing = Math.sign(p.x + p.w / 2 - actor.x) || actor.facing;
+    actor.walking = false;
+    p.facing = -actor.facing;
+    p.vx = 0;
+    requestBitmap(bitmapAssets.akioModular.stow);
+    game.traveller = actor;
+    game.status = "encounter";
+    document.body.dataset.state = "encounter";
+    showOnly(dom.encounter);
+    exchangeWithTraveller();
+  }
+
+  // Relire la décision à chaque validation. La remise et son paiement font
+  // l'objet d'une seule écriture, même en cas de double clic ou de reprise.
+  function exchangeWithTraveller(action) {
+    const actor = game.traveller;
+    if (game.status !== "encounter" || !actor || !game.side.roadside.includes(actor)) return;
+    const area = currentSideArea();
+    const id = area.id;
+    const [name, role, first, again] = actor.person;
+    const main = actor.person === Object.values(TRAVELLERS[id])[0];
+    const profile = window.KageSave.load();
+    const choices = profile.decisions;
+    const metKey = "met:" + id + ":" + actor.kind;
+    const met = choices[metKey] === true;
+    let line = met ? again : first;
+    let note = met ? "Retrouvailles" : "Première rencontre";
+    const offers = [];
+    let changed = false;
+    if (main && ROAD_SHOPS.includes(id)) {
+      const key = "lot:" + id;
+      const lot = MARKET_LOTS.find(l => l.key === action);
+      if (!choices[key] && lot && !lot.full(profile) && profile.currencies.mon >= lot.price) {
+        profile.currencies.mon -= lot.price;
+        if (lot.key === "supplies") profile.hub.supplies++;
+        else profile.currencies.tamahagane++;
+        choices[key] = lot.key;
+        changed = true;
+      }
+      if (choices[key]) {
+        line = again;
+        note = (changed ? "Achat enregistré" : "Stock épuisé") + " · "
+          + (MARKET_LOTS.find(l => l.key === choices[key])?.label || "Lot déjà retiré");
+      } else {
+        note = "Un seul lot au choix pour toute la chronique.";
+        for (const offer of MARKET_LOTS) {
+          const full = offer.full(profile);
+          const label = offer.label + " · " + (full ? "Maximum" : offer.price + " mon");
+          offers.push([offer.key, label, full || profile.currencies.mon < offer.price]);
+        }
+        if (MARKET_LOTS.every(l => l.full(profile))) note = "Réserves pleines. Le lot reste de côté.";
+        else if (offers.every(o => o[2])) note = "Pas assez de mon. Reviens avec la paie d’une livraison.";
+      }
+    } else if (main) {
+      const mail = ROAD_MAIL.find(m => m.from === id || m.to === id);
+      if (mail) {
+        const key = "mail:" + mail.from;
+        const sender = id === mail.from;
+        if (sender && action === "take" && !choices[key]) {
+          choices[key] = "carrying";
+          changed = true;
+        }
+        const fullPurse = profile.currencies.mon > 9999999 - MAIL_FEE;
+        if (!sender && action === "give" && choices[key] === "carrying" && !fullPurse) {
+          choices[key] = "delivered";
+          profile.currencies.mon += MAIL_FEE;
+          changed = true;
+        }
+        if (choices[key] === "delivered") {
+          line = sender ? mail.thanks : mail.reply;
+          note = mail.item + " · Livraison terminée" + (changed ? " · +" + MAIL_FEE + " mon" : "");
+        } else if (sender) {
+          const [recipient] = Object.values(TRAVELLERS[mail.to])[0];
+          const carried = choices[key] === "carrying";
+          line = carried ? again : first;
+          note = (carried ? "En route vers " : "Livrer à ") + recipient + " · " + sideAreaById(mail.to).label;
+          if (!carried) offers.push(["take", "Accepter · " + MAIL_FEE + " mon à l’arrivée"]);
+        } else if (choices[key] === "carrying") {
+          line = first;
+          note = fullPurse ? "Bourse pleine. Fais de la place pour la récompense." : mail.item + " · Destinataire trouvé";
+          offers.push(["give", "Remettre · +" + MAIL_FEE + " mon", fullPurse]);
+        }
+      }
+    }
+    if (!changed && game.sceneryFires.size && area.props.some(p => game.sceneryFires.has(p.id)
+        && Math.abs(sceneryX(p) - actor.x) < 132 && !sideStrikeBlocked(sceneryX(p), actor.x))) {
+      line = "Au feu ! Éloigne-toi des braises ! " + line;
+    }
+    if (!met || changed) {
+      choices[metKey] = true;
+      window.KageSave.save(profile);
+      if (changed) playAudio("playPickup");
+    }
+    if (window.KageSave.storageStatus().fallback) note += " · Sauvegarde limitée à cette session";
+    const el = key => document.getElementById("encounter-" + key);
+    el("place").textContent = area.label;
+    el("purse").textContent = profile.currencies.mon + " MON";
+    el("name").textContent = name + " · " + role;
+    el("line").textContent = "«\u00a0" + line + "\u00a0»";
+    el("note").textContent = note;
+    const buttons = [el("accept"), el("alt")];
+    buttons.forEach((button, i) => {
+      const offer = offers[i];
+      button.hidden = !offer;
+      button.disabled = !offer || Boolean(offer[2]);
+      button.textContent = offer?.[1] || "";
+      button.onclick = offer ? () => exchangeWithTraveller(offer[0]) : null;
+    });
+    el("close").onclick = leaveTraveller;
+    const focus = buttons.find(b => !b.disabled) || el("close");
+    focus.focus({ preventScroll: true });
+    dom.encounter.firstElementChild.scrollTop = 0;
+  }
+
   function interact() {
     // Une seconde interaction sur le seuil de départ pourrait charger son
     // intérieur FPS pendant que la sauvegarde bascule sur le foyer d'arrivée.
@@ -8104,6 +8745,8 @@
     if (game.mode === "side") {
       const portal = nearestSidePortal();
       if (!portal) {
+        const traveller = nearbyTraveller();
+        if (traveller) return speakToTraveller(traveller);
         announce("APPROCHEZ-VOUS DE L'ENTRÉE");
         return;
       }
@@ -8436,7 +9079,7 @@
       p.vx *= p.drag ?? 1;
       p.vy *= p.drag ?? 1;
       p.vy += (p.gravity ?? (p.screen ? 0 : 150)) * dt;
-      if (p.kind === "splinter" && p.y >= SIDE_GROUND_Y - 2) {
+      if (p.kind === "splinter" && !p.screen && p.y >= SIDE_GROUND_Y - 2) {
         p.y = SIDE_GROUND_Y - 2;
         p.vy *= -0.25;
         p.vx *= 0.58;
@@ -8452,7 +9095,8 @@
     if (game.status === "title" || game.status === "briefing"
         || game.status === "campaign" || game.status === "loadout") return;
     ctx.save();
-    const effectiveShake = game.status !== "paused" && game.settings?.screenShake !== false && !game.settings?.reducedMotion
+    const effectiveShake = game.status !== "paused" && game.status !== "encounter"
+      && game.settings?.screenShake !== false && !game.settings?.reducedMotion
       ? game.shake
       : 0;
     const shakeX = effectiveShake ? Math.round((Math.random() - 0.5) * effectiveShake) : 0;
@@ -8500,6 +9144,7 @@
       drawRescueLights(rescue, fpsMissionById(rescue.mission).purified, true);
     }
     drawCheckpointSignal(cam);
+    if (scene && side.guide?.target) drawHearthGuide(side.guide);
     // Les indicateurs d'interaction de la cloche du marché recouvraient
     // la charge d'Aka-Ushi, en particulier sur les écrans compacts.
     const bossWarning = side.enemies.some(e => e.boss && isEnemyAlive(e)
@@ -8625,8 +9270,10 @@
     ctx.fillStyle = "#ad9781";
     ctx.fillRect(7, 25, width - 14, 1);
     for (const surface of currentSidePlatforms()) {
+      if (surface.hearth) ctx.fillStyle = "#69ebda";
       ctx.fillRect(mapX(surface.x), mapY(surface.y), Math.max(2, mapX(surface.x + surface.w) - mapX(surface.x)), 2);
     }
+    if (side.guide?.target) mapDiamond(mapX(side.guide.target.x), 18, "#75efdf");
     for (const portal of portals) {
       if (portal.rescue) {
         mapDiamond(mapX(portal.x), mapY(portal.floorY) - 2, fpsMissionById(portal.mission).purified ? "#78ebcd" : "#ffd071");
@@ -9335,6 +9982,29 @@
   function drawSideEntrancePrompt(cam) {
     const entrance = nearestSidePortal();
     if (!entrance) {
+      const actor = game.traveller || nearbyTraveller();
+      if (actor) {
+        const x = Math.round(actor.x - cam);
+        const y = actor.y - (actor.kind === "drone" ? 107 : actor.kind === "umbrella" ? 69 : 58);
+        ctx.save();
+        ctx.fillStyle = "#ffda8b";
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y - 4);
+        ctx.lineTo(x + 4, y - 4);
+        ctx.lineTo(x, y);
+        ctx.fill();
+        if (!game.traveller) {
+          const label = clamp(x, 78, W - 78);
+          ctx.fillStyle = "rgba(14, 11, 18, .94)";
+          ctx.fillRect(label - 74, y - 24, 148, 18);
+          ctx.fillStyle = "#ffda8b";
+          ctx.font = "bold 10px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(controlPrompt(travellerPrompt(actor)), label, y - 12, 140);
+        }
+        ctx.restore();
+        return;
+      }
       const supply = sealedSupply();
       const p = game.side.player;
       if (game.attackTimer > 0 || Math.abs(p.y + p.h - SIDE_GROUND_Y) >= 30) return;
@@ -10417,6 +11087,34 @@
     return metrics;
   }
 
+  // Mesurer une bande opaque autour de chaque attache. Une main tendue
+  // ou un pan de cape ne doit pas déporter l'armure hors du torse.
+  function plateSocket(pixels, width, height, top, bottom, fraction) {
+    const span = bottom - top + 1;
+    const y = Math.round(top + span * fraction);
+    const margin = Math.max(1, Math.round(span * 0.036));
+    const opaque = (x, row) => pixels[(row * width + x) * 4 + 3] >= 128;
+    let best = 0, end, run = 0;
+    for (let x = 0; x < width; x++) {
+      if (opaque(x, y) && opaque(x, y - margin) && opaque(x, y + margin)) run++;
+      else run = 0;
+      if (run > best) {
+        best = run;
+        end = x + 1;
+      }
+    }
+    if (best < span * 0.06) return null;
+    // Garder les rivets à l'intérieur de la silhouette, du côté du bras
+    // armé. Recentrer la pièce si le corps est vu de profil.
+    const inset = Math.min(best / 2, span * (fraction < 0.5 ? 0.085 : 0.105));
+    // Quand le bras se tend ou que la cape s'ouvre, ne pas déplacer la
+    // protection jusqu'au poignet ou au bord du tissu.
+    const edge = Math.min(best / 2 - inset, span * 0.12);
+    const center = end - best / 2;
+    return { x: (center - edge) / width, rearX: (center + edge) / width,
+      y: (y + 0.5) / height, span: best / width };
+  }
+
   function opaqueAnimationFrameBounds(animationSet, animation, frame) {
     const image = animationSet && animationSet[animation];
     if (!bitmapReady(image)) return null;
@@ -10494,6 +11192,8 @@
           h: Math.max(1, bottom - y),
           footCenter: ((leftFoot + rightFoot + 1) * inverse / 2 - x) / (right - x),
           footSpan: (rightFoot + 1 - leftFoot) * inverse / (right - x),
+          shoulder: plateSocket(pixels, sampleWidth, sampleHeight, minY, maxY, 0.33),
+          thigh: plateSocket(pixels, sampleWidth, sampleHeight, minY, maxY, 0.65),
         };
       }
     } catch (_) {
@@ -11236,6 +11936,12 @@
 
   function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
+    if (previewEnvironmentIndex == null) {
+      for (const piece of game.looseArmor) {
+        if (!piece.mission) sceneEntries.push({ kind: "armor", payload: piece,
+          baseline: piece.y, depthBias: 0, tieOrder: 1.5, x: piece.x });
+      }
+    }
     if (previewEnvironmentIndex == null && !game.settings?.reducedMotion) {
       for (const flight of game.sceneryFlights) {
         if (!flight.mission) sceneEntries.push({ kind: "flight", payload: flight,
@@ -11311,6 +12017,10 @@
       else if (entry.kind === "platform") drawPlatform(entry.payload);
       else if (entry.kind === "pickup") drawPickup(entry.payload);
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
+      else if (entry.kind === "armor") {
+        const piece = entry.payload;
+        drawLooseArmor(piece, piece.x + piece.dx * armorTravel(piece), piece.y, 52);
+      }
       else if (entry.kind === "enemy") drawZombie2d(entry.payload);
       else drawSamurai2d(entry.payload);
     }
@@ -11433,13 +12143,22 @@
     }
   }
 
-  function drawPasserby({ kind, time, lift, stride, walking }, era) {
+  const TRAVELLER_ROBES = {
+    "Sōta": ["#815037", "#dbaa60"], Kiyo: ["#65375e", "#eb97ab"],
+    Fumi: ["#91695c", "#eec598"], Yae: ["#613544", "#ed7764"],
+    Minoru: ["#52623c", "#b2be71"], Jin: ["#43345e", "#b39adc"],
+    Ume: ["#61354d", "#d38484"], Aoi: ["#547185", "#b9edff"],
+    Nagi: ["#533477", "#d792ff"], Sen: ["#196474", "#91e4f6"],
+  };
+
+  function drawPasserby({ kind, time, lift, stride, walking, person }, era) {
     const guard = kind === "watch", umbrella = kind === "umbrella";
     const modern = era === 3 || era === 4;
     const neon = era === 4;
     const ink = "#161224", shade = "#242038", skin = "#d09772";
-    const coat = guard ? "#34465b" : umbrella ? "#8f4048" : kind === "farmer" ? "#966039" : "#40636c";
-    const trim = guard ? "#c8874e" : umbrella ? "#de765e" : kind === "farmer" ? "#d29c54" : "#79a19d";
+    const robe = TRAVELLER_ROBES[person?.[0]];
+    const coat = robe ? robe[0] : guard ? "#34465b" : umbrella ? "#8f4048" : kind === "farmer" ? "#966039" : "#40636c";
+    const trim = robe ? robe[1] : guard ? "#c8874e" : umbrella ? "#de765e" : kind === "farmer" ? "#d29c54" : "#79a19d";
     const accent = neon ? "#fb74d4" : modern ? "#80e3ea" : "#f9bf64";
     const phase = stride * 0.27;
     const step = walking ? Math.sin(phase) : 0;
@@ -11652,7 +12371,10 @@
           const t = time * (1 + i * 0.3) + i * 2;
           drawLampWing(Math.cos(t) * (18 + lift * 35), -47 - i * 10 + Math.sin(t * 2) * 10 - lift * 30, t * 9, era === 4);
         }
-      } else drawPasserby(actor, era);
+      } else {
+        ctx.scale(1.16, 1.16);
+        drawPasserby(actor, era);
+      }
       ctx.restore();
     }
   }
@@ -11759,8 +12481,89 @@
     6: { beam: 0.57, roof: 0.41, scaffold: 0.18 },
   };
 
+  function drawHearthGuide(guide) {
+    if (!nearSideViewport(guide.x - 26, 52)) return;
+    const t = guide.time;
+    const wing = Math.round(7 * Math.sin(t * 9));
+    const cyber = currentSideEnvironmentIndex() === 4;
+    const accent = cyber ? "#88cbff" : "#7ffad8";
+    ctx.save();
+    ctx.translate(Math.round(guide.x), Math.round(guide.y + 3 * Math.sin(t * 4)));
+    ctx.scale(guide.facing || 1, 1);
+    ctx.globalAlpha = 0.4;
+    fpsPropGlow(0, 0, 24, "#2ab7b7");
+    ctx.globalAlpha = 1;
+    // Grue de papier. Les plis des deux ailes passent de part et d'autre du corps.
+    const fold = (color, ...points) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(points[0], points[1]);
+      for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+      ctx.fill();
+    };
+    fold("#2d747e", -5, 1, 1, -6 - wing, 4, 1);
+    fold(accent, -15, -4, 4, 3, 10, -5, 16, -2, 9, -8, 3, -1);
+    fold("#fff3c2", -5, 2, 3, 4, 10, -6, 1, 0);
+    fold("#d6fff5", -11, -5 - wing, -2, 3, 4, 1);
+    fold("#52c9bf", -11, -5 - wing, -2, 3, -4, 0);
+    ctx.fillStyle = "#f57045";
+    ctx.fillRect(8, -8, 3, 2);
+    if (!game.settings?.reducedMotion) {
+      for (let i = 0; i < 7; i++) {
+        const k = (t + i / 7) % 1;
+        ctx.globalAlpha = 1 - k;
+        ctx.fillStyle = accent;
+        ctx.fillRect(-8 - Math.round(k * 23), Math.round(4 * Math.sin(6 * k + t) + 10 * k), 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawHearthBridge(p) {
+    const t = game.settings?.reducedMotion ? 0 : game.elapsed;
+    const modern = [3, 4].includes(currentSideEnvironmentIndex());
+    const gold = modern ? "#8ba6e2" : "#eaac54";
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = "#081925cc";
+    ctx.fillRect(0, 0, p.w, 6);
+    ctx.fillStyle = "#64edd0";
+    ctx.fillRect(0, 0, p.w, 1);
+    ctx.fillStyle = "#368d93";
+    ctx.fillRect(0, 4, p.w, 1);
+    const n = Math.round(p.w / 13);
+    for (let j = 0; j < n; j++) {
+      const start = Math.round(j * p.w / n), end = Math.round((j + 1) * p.w / n);
+      const wave = Math.sin(t * 4 - j * 0.7);
+      ctx.fillStyle = wave > 0.6 ? "#dffff3" : "#68b9b7";
+      ctx.fillRect(start + 1, 1, end - start - 2, 2);
+      if ((j + 2) % 4) continue;
+      ctx.fillStyle = gold;
+      ctx.fillRect(start - 1, 0, 2, 8);
+      ctx.fillStyle = "#fff4c9";
+      ctx.fillRect(start - 2 + Math.round(wave), 8, 4, 5);
+      ctx.fillStyle = modern ? "#927ae4" : "#a63731";
+      ctx.fillRect(start - 1 + Math.round(wave), 9, 2, 2);
+    }
+    for (const u of [0, p.w]) {
+      ctx.fillStyle = "#1f1923";
+      ctx.fillRect(u - 4, -10, 8, 18);
+      ctx.fillStyle = gold;
+      ctx.fillRect(u - 3, -8, 6, 14);
+      ctx.fillStyle = "#194555";
+      ctx.fillRect(u - 2, -6, 4, 11);
+      ctx.fillStyle = "#a9ffed";
+      ctx.fillRect(u - 1, -5, 2, 6);
+      ctx.globalAlpha = 0.55;
+      fpsPropGlow(u, -4, 16, "#4bf8dd");
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
   function drawPlatform(p) {
     if (p.visual === false || !nearSideViewport(p.x, p.w)) return;
+    if (p.hearth) return drawHearthBridge(p);
     const environment = currentSideEnvironmentIndex();
     const tiles = bitmapAssets.platformTiles[environment];
     const metal = environment === 3 || environment === 4;
@@ -14117,7 +14920,7 @@
   // Balayage entre les deux prises dessinées. Le poignet se déplace avec
   // la lame, même pendant la fente. Aucun historique lié au débit d'images.
   function drawBladeTrail(view, animation, frame, rotation, length, shaft, correction) {
-    if (game.settings?.reducedMotion || !game.attackTimer || frame < 2 || frame > 4
+    if (game.settings?.reducedMotion || !game.attackTimer || game.attackSpec?.heldFor != null || frame < 2 || frame > 4
         || !ATTACK_POSES.includes(animation)) return;
     const current = playerFrameWeaponRig(animation, frame, view);
     const previous = playerFrameWeaponRig(animation, frame - 1, view);
@@ -14132,7 +14935,8 @@
     if (Math.hypot(dx, dy) + Math.abs(arc) * length < length * 0.14) return;
     ctx.save();
     const alpha = ctx.globalAlpha;
-    ctx.strokeStyle = thrust ? "#ffcf83" : animation === "counter" ? "#8fffea" : "#c0e8ff";
+    ctx.strokeStyle = game.attackSpec?.charged ? "#ffc04a" : game.attackSpec?.finisher ? "#ff8860"
+      : thrust ? "#ffcf83" : animation === "counter" ? "#8fffea" : "#c0e8ff";
     ctx.lineCap = "round";
     // Une frange effilée en arrière du tranchant. Ne pas recouvrir la main.
     let lastX, lastY;
@@ -14351,6 +15155,29 @@
     ctx.restore();
   }
 
+  function drawChargeSparks(rig, fps) {
+    const time = game.attackSpec?.heldFor;
+    if (!rig || !game.attackTimer || time == null || time < 0.1) return;
+    const [u, v] = rig.primaryHand;
+    const charge = Math.min(1, time / CHARGE_TIME);
+    ctx.save();
+    ctx.translate(fps ? FPS_VIEWMODEL_RECT.x + u * FPS_VIEWMODEL_RECT.width : (u - 0.5) * 96,
+      fps ? FPS_VIEWMODEL_RECT.y + v * FPS_VIEWMODEL_RECT.height : (v - 1) * 80);
+    if (fps) ctx.scale(3, 3);
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha *= charge;
+    fpsPropGlow(0, 0, 18, "#ed8418");
+    if (!game.settings?.reducedMotion) {
+      for (let i = 0; i < 10; i++) {
+        const a = i * 0.628 + time * 2;
+        const r = 5 + 14 * ((time * 2 + i * 0.44) % 1);
+        ctx.fillStyle = i % 2 ? "#ffc15b" : "#ffffdf";
+        ctx.fillRect(Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r), 2, 1);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawParrySparks(rig, fps) {
     if (!rig || game.counterTimer <= 0 || game.settings?.reducedMotion) return;
     const t = (PLAYER_COUNTER_WINDOW - game.counterTimer) / PLAYER_PARRY_REACTION;
@@ -14436,7 +15263,7 @@
       return timedPlayerPose("stagger", game.playerStagger, PLAYER_GUARD_BREAK_DURATION);
     }
     if (game.attackTimer > 0) {
-      const action = game.attackSpec?.counter ? "counter" : game.attackKind === "heavy" ? "heavy"
+      const action = game.attackSpec?.counter || game.attackSpec?.finisher ? "counter" : game.attackKind === "heavy" ? "heavy"
         : (COMBO_POSES[game.attackSpec?.family] || LIGHT_ATTACK_POSES)[(game.attackSpec?.comboStep || 1) - 1];
       const progress = clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 0.999);
       // Les poses 3 et 4 des nouvelles frappes couvrent l'impact. Garder
@@ -14475,15 +15302,21 @@
   }
 
   function sidePlayerPose(p) {
+    if (game.status === "encounter") return { animation: "stow", frame: 5 };
     const combat = playerCombatPose();
     if (combat) return combat;
     if (game.rangedViewTimer > 0) {
       return playerShotPose(arsenalWeaponById(game.lastRangedWeaponId), "side");
     }
+    if (p.climb) {
+      if (p.climb.age < 0.2) return { animation: "interact", frame: p.climb.age < 0.15 ? 2 : 3 };
+      return { animation: "jump", frame: p.climb.age < 0.25 ? 1 : p.climb.age < 0.31 ? 2 : 3 };
+    }
     if (!p.grounded) {
       const frame = p.vy < -186 ? 0 : p.vy < -46 ? 1 : p.vy < 46 ? 2 : 3;
       return { animation: "jump", frame };
     }
+    if (p.brake > 0) return { animation: "jump", frame: p.brake >= 0.08 ? 4 : 5 };
     if (p.landingTimer > 0) {
       return { animation: "jump", frame: p.landingTimer > PLAYER_LANDING_DURATION / 2 ? 4 : 5 };
     }
@@ -14610,6 +15443,7 @@
         if (layer !== "hidden") drawWeapon();
       }
       if (pose.animation === "parry") drawParrySparks(rig, true);
+      if (pose.animation === "heavy") drawChargeSparks(rig, true);
       if (pose.animation === "hurt") ctx.restore();
       return true;
     }
@@ -14717,7 +15551,9 @@
       if (game.interactionTimer > 0 && (animation === "interact" || game.interaction.carry)) {
         drawSideContact(p, frame);
       }
-      if (!dying && layer === "behind-body") {
+      if (p.climb || game.status === "encounter") {
+        drawBody();
+      } else if (!dying && layer === "behind-body") {
         drawPlayerWeapon(animation, frame);
         drawBody();
       } else {
@@ -14725,6 +15561,7 @@
         if (!dying && layer !== "hidden") drawPlayerWeapon(animation, frame, blink ? null : drawBody);
       }
       if (animation === "parry") drawParrySparks(rig, false);
+      if (animation === "heavy") drawChargeSparks(rig, false);
       ctx.restore();
       return;
     }
@@ -14740,6 +15577,95 @@
     ctx.fillStyle = "#151820"; ctx.fillRect(-7, 1, 14, 5); ctx.fillRect(-9, 4, 18, 3); ctx.fillRect(-3, -2, 6, 4);
     ctx.fillStyle = "#d5b67c"; ctx.fillRect(3, 7, 2, 1);
     drawProceduralHeldWeapon(game.attackTimer > 0);
+    ctx.restore();
+  }
+
+  const PLATE_COLORS = {
+    lacquer: ["#18111f", "#64252a", "#b14e38", "#efb968"],
+    steel: ["#0f1422", "#2e4157", "#778698", "#dce6e6"],
+    neon: ["#130e28", "#3f2755", "#9666ab", "#64e8ee"],
+  };
+
+  function drawArmorPlate(finish, leg) {
+    const [rim, dark, light, rivet] = PLATE_COLORS[finish];
+    ctx.fillStyle = rim;
+    ctx.fillRect(-6, -5, 12, 9);
+    ctx.fillRect(-4, 4, 8, 1);
+    for (let i = 0; i < 3; i++) {
+      const y = -4 + 3 * i;
+      const w = i === 2 ? 4 : 5;
+      ctx.fillStyle = dark;
+      ctx.fillRect(-w, y, 2 * w, 2);
+      ctx.fillStyle = light;
+      ctx.fillRect(-w, y, 2 * w - 1, 1);
+      ctx.fillStyle = rivet;
+      ctx.fillRect(-3, y, 1, 2);
+      ctx.fillRect(2, y, 1, 2);
+    }
+    ctx.fillStyle = rivet;
+    if (leg) ctx.fillRect(-1, 2, 2, 2);
+    else ctx.fillRect(-5, -5, 10, 1);
+  }
+
+  function drawWornArmor(enemy, set, animation, frame, width, height, rear = false) {
+    const finish = armorFinish(enemy);
+    if (!finish || (enemy.armGuard && enemy.legGuard)) return;
+    const bounds = opaqueAnimationFrameBounds(set, animation, frame);
+    if (!bounds) return;
+    const body = height * bounds.h / set[animation].naturalHeight;
+    for (const leg of [false, true]) {
+      const anchor = leg ? bounds.thigh : bounds.shoulder;
+      if (!anchor || (leg ? enemy.legGuard : enemy.armGuard)) continue;
+      const size = Math.min(body * (leg ? 0.135 : 0.16), width * anchor.span * 0.9);
+      ctx.save();
+      const x = rear ? anchor.rearX : anchor.x;
+      ctx.translate(Math.round((x - 0.5) * width), Math.round((anchor.y - 1) * height));
+      ctx.scale(size / 12, size / 12);
+      drawArmorPlate(finish, leg);
+      ctx.restore();
+    }
+  }
+
+  function armorTravel(piece) {
+    if (game.settings?.reducedMotion) return 1;
+    const t = clamp((game.elapsed - piece.time) / 0.58, 0, 1);
+    return t * (1.35 - t * 0.35);
+  }
+
+  function drawLooseArmor(piece, center, ground, scale) {
+    const age = game.elapsed - piece.time;
+    const t = game.settings?.reducedMotion ? 1 : clamp(age / 0.46, 0, 1);
+    const bounce = game.settings?.reducedMotion ? 0 : clamp((age - 0.46) / 0.12, 0, 1);
+    const lift = scale * ((1 - t) * ((piece.leg ? 0.35 : 0.64) + 1.2 * t) + bounce * (1 - bounce) * 0.22);
+    const size = scale * (piece.leg ? 0.145 : 0.19) / 12;
+    const flatten = 1 - 0.61 * t;
+    ctx.save();
+    ctx.globalAlpha *= clamp(4 - age, 0, 1);
+    ctx.translate(center, ground);
+    ctx.fillStyle = "rgba(14,7,18,.52)";
+    ctx.fillRect(-7 * size, -size, 14 * size, 2 * size);
+    ctx.translate(0, -lift - 5 * flatten * size);
+    ctx.scale(size, size * flatten);
+    ctx.rotate(t * 2 * Math.PI * (piece.leg ? 1 : -1));
+    drawArmorPlate(piece.finish, piece.leg);
+    ctx.restore();
+  }
+
+  function drawGuardNotice(enemy, center, top) {
+    const notice = enemy.guardNotice;
+    if (!notice || notice.end <= game.elapsed || enemy.attack > 0) return;
+    ctx.save();
+    ctx.filter = "none";
+    ctx.globalAlpha *= Math.min(1, (notice.end - game.elapsed) * 4);
+    const x = Math.round(center);
+    const y = Math.max(26, Math.round(top) - 7);
+    const half = notice.label.length * 3 + 4;
+    ctx.fillStyle = "#170f20";
+    ctx.fillRect(x - half, y - 7, half * 2, 14);
+    ctx.font = "bold 9px monospace";
+    ctx.fillStyle = notice.broken ? "#ffe09b" : "#8ce9e2";
+    ctx.textAlign = "center";
+    ctx.fillText(notice.label, x, y + 3);
     ctx.restore();
   }
 
@@ -14770,20 +15696,22 @@
     const imminent = remaining <= combatRules().parry;
     const ink = "#180f1b";
     const accent = imminent ? "#fff3b7" : strike.low ? "#ffae6a" : "#ff7162";
-    const label = enemy.attackKind === "kick" ? "RUADE"
+    const label = enemy.signature || (enemy.attackKind === "kick" ? "RUADE"
       : strike.low ? "BALAYAGE" : enemy.attackKind === "charge" ? "CHARGE"
-      : enemy.attackKind === "spirit" ? "ONDE" : "FRAPPE";
+      : enemy.attackKind === "spirit" ? "ONDE" : "FRAPPE");
     ctx.save();
     ctx.translate(center, feet - 3);
     ctx.scale(strike.direction, 1);
+    const start = Math.min(width, strike.safe || 0);
     ctx.fillStyle = ink;
-    ctx.fillRect(0, -1, width + 1, 4);
+    ctx.fillRect(start, -1, width + 1 - start, 4);
     ctx.fillStyle = accent;
-    ctx.fillRect(0, 0, width, 2);
+    ctx.fillRect(start, 0, width - start, 2);
+    if (start) ctx.fillRect(start, -7, 2, 9);
     ctx.fillRect(width - 1, -7, 2, 9);
     if (strike.low) {
       // Les chevrons vers le haut marquent les coups à franchir en sautant.
-      for (let x = 9; x < width - 5; x += 14) {
+      for (let x = start + 9; x < width - 5; x += 14) {
         for (let i = -3; i <= 3; i++) ctx.fillRect(x + i, -7 + Math.abs(i), 1, 2);
       }
     }
@@ -14942,6 +15870,7 @@
           renderHeight,
         );
       }
+      if (!dying) drawWornArmor(e, modularEnemy, animation, frame, renderWidth, renderHeight, true);
       if (!dying && !equipmentBehindBody) {
         drawEnemyWeapon(
           e,
@@ -14952,6 +15881,7 @@
         );
       }
       ctx.restore();
+      if (!dying) drawGuardNotice(e, x + e.w / 2, y + e.h - renderHeight);
       return;
     }
 
@@ -15217,7 +16147,45 @@
     for (const p of particles) drawParticleMark(p, false);
   }
 
+  function drawActionOpening(cameraX) {
+    const side = game.mode === "side";
+    const p = game.side.player;
+    const spec = game.attackTimer > 0 ? game.attackSpec : null;
+    const charge = spec?.heldFor;
+    const target = finishingTarget();
+    const ledge = !target && side ? climbableLedge(p) : null;
+    let text, x, y;
+    if (target) {
+      const point = side ? { x: target.x + target.w / 2 - cameraX, y: target.y - 42 } : fpsImpactPoint(target);
+      x = point.x;
+      y = side ? point.y : point.y - 45;
+      text = controlPrompt("L · Finir");
+    } else if (ledge) {
+      x = ledge.edge - cameraX;
+      y = ledge.deck.y - 48;
+      text = controlPrompt("ESPACE · Rebord");
+    } else if (charge > 0.1 || spec?.finisher || spec?.charged) {
+      x = side ? p.x + p.w / 2 - cameraX : W / 2;
+      y = side ? p.y - 60 : H / 2 + 47;
+      text = spec.finisher ? "FINITION" : spec.charged ? "FRAPPE CHARGÉE"
+        : game.stamina < CHARGE_KI ? "KI INSUFFISANT" : charge >= CHARGE_TIME ? "RELÂCHER" : "CHARGE";
+    } else return;
+    ctx.save();
+    ctx.font = "bold 10px monospace";
+    const half = Math.max(34, Math.ceil(ctx.measureText(text).width / 2) + 6);
+    ctx.translate(Math.round(clamp(x, half + 2, W - half - 2)), Math.round(clamp(y, 42, H - 40)));
+    ctx.fillStyle = "rgba(17,12,22,0.9)";
+    ctx.fillRect(-half, -9, half * 2, 17);
+    ctx.fillStyle = ledge ? "#93ead8" : charge >= CHARGE_TIME ? "#ffffbc" : "#ffc36a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 0, 0);
+    ctx.fillRect(-half, 7, Math.round(2 * half * (charge ? Math.min(1, charge / CHARGE_TIME) : 1)), 2);
+    ctx.restore();
+  }
+
   function drawHitConfirm(cameraX = 0) {
+    drawActionOpening(cameraX);
     if (game.hitConfirm <= 0) return;
     const material = game.hitConfirmMaterial || "flesh";
     const point = game.hitConfirmPoint || { x: W / 2, y: H / 2 };
@@ -15717,6 +16685,58 @@
     return ceiling ? c.getImageData(0, 0, FPS_PLANE_SIZE, FPS_PLANE_SIZE).data : panel;
   }
 
+  function crackedWallPanel(interior, tile) {
+    const panel = fpsPanel(interior, tile, false, false);
+    const c = panel.getContext("2d");
+    const cyber = interior.scheme.atlasId === "cyber";
+    const glow = cyber ? "#46fff3" : "#ffac40";
+    const cracks = [
+      [20, 214, 57, 193, 52, 181, 94, 157, 90, 144, 132, 122, 152, 79, 169, 75, 182, 39, 210, 14],
+      [93, 155, 110, 183, 96, 201, 111, 243], [129, 123, 80, 107, 86, 90, 62, 58, 60, 29],
+      [80, 107, 47, 105, 33, 113], [132, 122, 174, 142, 192, 138, 202, 166, 236, 181],
+      [174, 142, 179, 173, 167, 193], [149, 85, 191, 95, 220, 76],
+    ];
+    c.save();
+    c.lineJoin = "bevel";
+    for (const path of cracks) {
+      c.beginPath();
+      c.moveTo(path[0], path[1]);
+      for (let j = 2; j < path.length; j += 2) c.lineTo(path[j], path[j + 1]);
+      c.lineWidth = path.length > 16 ? 12 : 7;
+      c.strokeStyle = "#150f19";
+      c.stroke();
+      c.shadowColor = c.strokeStyle = glow;
+      c.shadowBlur = 12;
+      c.lineWidth = path.length > 16 ? 3 : 1.5;
+      c.stroke();
+      c.shadowBlur = 0;
+    }
+    // Deux attaches rompues autour du point faible, intégrées aux UV du mur.
+    c.translate(128, 128);
+    c.rotate(Math.PI / 4);
+    for (let side = 0; side < 2; side++) {
+      c.rotate(Math.PI);
+      c.fillStyle = "#191421";
+      c.fillRect(-28, -28, 17, 46);
+      c.fillRect(-25, -28, 38, 17);
+      c.fillStyle = glow;
+      c.fillRect(-24, -24, 8, 36);
+      c.fillRect(-24, -24, 32, 8);
+      c.fillStyle = "#fff4c9";
+      c.fillRect(-23, -23, 3, 32);
+      c.fillRect(-23, -23, 28, 3);
+    }
+    c.restore();
+    return panel;
+  }
+
+  function fpsEdges(map) {
+    const open = (x, y) => isFpsWalkableCell(map[y]?.[x]);
+    return map.map((row, y) =>
+      Array.from(row, (_, x) => (!open(x - 1, y) ? 1 : 0) | (!open(x + 1, y) ? 2 : 0)
+        | (!open(x, y - 1) ? 4 : 0) | (!open(x, y + 1) ? 8 : 0)));
+  }
+
   function fpsInteriorFor(mission, scheme) {
     if (fpsInterior?.mission === mission) return fpsInterior;
     const atlas = fpsAtlasBitmap(scheme.atlasId);
@@ -15736,11 +16756,16 @@
     interior.ceiling = [false, true].map(lit => fpsPanel(interior, ceilingTile, lit, true));
     // Un masque de quatre bits par case donne les contacts sol-mur. Il reste
     // propre au décor et n'intervient jamais dans les collisions.
-    const open = (x, y) => isFpsWalkableCell(mission.map[y]?.[x]);
-    interior.edges = mission.map.map((row, y) =>
-      Array.from(row, (_, x) => (!open(x - 1, y) ? 1 : 0) | (!open(x + 1, y) ? 2 : 0)
-        | (!open(x, y - 1) ? 4 : 0) | (!open(x, y + 1) ? 8 : 0)));
-    interior.props = fpsWallProps(interior);
+    interior.edges = fpsEdges(mission.map);
+    const breach = mission.breach;
+    if (breach && isFpsWalkableCell(mission.map[breach.y][breach.x])) interior.passage = breach;
+    else interior.weakWall = breach;
+    // Le mobilier reste lié au plan initial. Une brèche ne doit ni déplacer
+    // les réserves ni changer l'identifiant d'un objet déjà détruit.
+    const base = mission.definition.map || MAPS[mission.mapIndex];
+    interior.props = interior.passage
+      ? fpsWallProps({ mission, edges: fpsEdges(base), cells: fpsAirCells({ map: base }) })
+      : fpsWallProps(interior);
     interior.wings = court ? [] : interior.cells
       .filter(c => c.lit && c.phase < 0.21 && !interior.props.some(p => Math.hypot(p.x - c.x, p.y - c.y) < 0.8))
       .map(c => ({ ...c, time: 0, spread: 0 }));
@@ -15895,6 +16920,7 @@
   function fpsPropGlow(x, y, radius, color) {
     let spot = fpsPropGlows.get(color);
     if (!spot) {
+      if (typeof document.createElement !== "function") return;
       spot = document.createElement("canvas");
       spot.width = spot.height = 64;
       const c = spot.getContext("2d");
@@ -16023,6 +17049,15 @@
     const cos = Math.cos(player.angle), sin = Math.sin(player.angle);
     const focal = W / (2 * Math.tan(FOV / 2));
     const visible = [];
+    for (const piece of game.looseArmor) {
+      if (!mission || piece.mission !== mission) continue;
+      const travel = armorTravel(piece);
+      const dx = piece.x + piece.dx * travel - player.x, dy = piece.y + piece.dy * travel - player.y;
+      const depth = dx * cos + dy * sin;
+      if (depth < 0.55 || depth > 9) continue;
+      const center = W / 2 + (dy * cos - dx * sin) * focal / depth;
+      visible.push({ piece, center, depth });
+    }
     if (mission && !game.settings?.reducedMotion) {
       if (interior?.mission === mission) projectLampWings(interior, player, visible, cos, sin, focal);
       for (const flight of game.sceneryFlights) {
@@ -16048,6 +17083,16 @@
     }
     visible.sort((a, b) => b.depth - a.depth);
     for (let i = 0; i < visible.length; i++) {
+      if (visible[i].piece) {
+        const { piece, depth, center } = visible[i];
+        const scale = H / depth;
+        ctx.save();
+        if (clipBillboardToDepth(center - scale * 0.15, scale * 0.3, depth)) {
+          drawLooseArmor(piece, center, H / 2 + Math.round(scale / 2), scale);
+        }
+        ctx.restore();
+        continue;
+      }
       if (visible[i].wing) {
         drawFpsWing(visible[i], interior);
         continue;
@@ -16343,6 +17388,7 @@
     const [r, g, b] = interior?.lamp || [0, 0, 0];
     const court = interior?.court;
     const shortcut = interior?.shortcut;
+    const passage = interior?.passage;
     const centerX = court ? court.start[0] : 0;
     const centerY = court ? (court.start[1] + court.boss[1]) / 2 : 0;
     const [fogR, fogG, fogB] = scheme.fog;
@@ -16380,7 +17426,8 @@
         if (x !== cellX || y !== cellY) {
           cellX = x;
           cellY = y;
-          threshold = shortcut && shortcut.x === x && shortcut.y === y;
+          threshold = (shortcut && shortcut.x === x && shortcut.y === y)
+            || (passage && passage.x === x && passage.y === y);
           edges = interior?.edges[y]?.[x] || 0;
           lit = fpsCellLit(x, y);
           ceiling = interior?.ceiling[lit ? 1 : 0];
@@ -16424,7 +17471,21 @@
         output[floor++] = (texels ? texels.pixels[offset + 1] : pixel >> 8 & 255) * green + fogG * fog + g * glow;
         output[floor++] = (texels ? texels.pixels[offset + 2] : pixel >> 16 & 255) * blue + fogB * fog + b * glow;
         output[floor++] = 255;
-        if (threshold) {
+        if (threshold && passage?.x === x && passage.y === y) {
+          // Éclats anguleux au pied des montants. Laisser voir le matériau
+          // d'origine entre les fragments, avec une tranche plus claire.
+          const a = u * 13 + v * 4, b2 = v * 17 - u * 3 + 4;
+          const i = Math.floor(a), j = Math.floor(b2);
+          const chip = ((i * 43 + j * 19 + i * j * 7) % 31) / 31;
+          const dx = a - i - 0.25 - chip * 0.45, dy = b2 - j - 0.55;
+          if (edge < 0.05 + chip * 0.19 && Math.abs(dx) + Math.abs(dy) * 0.75 < 0.27 + chip * 0.16) {
+            const value = exposure * (dy < -0.16 ? 154 : dy > 0.18 ? 43 : 54 + chip * 54);
+            const wood = scheme.atlasId === "feudal";
+            output[floor - 4] = value * (wood ? 1.15 : 0.72);
+            output[floor - 3] = value * 0.89;
+            output[floor - 2] = value * (wood ? 0.66 : 1.12);
+          }
+        } else if (threshold) {
           // Deux chevrons incrustés dans le sol pointent vers l'autel.
           const across = Math.abs(shortcut.dx ? v - 0.5 : u - 0.5);
           const along = (u - 0.5) * shortcut.dx + (v - 0.5) * shortcut.dy;
@@ -16493,7 +17554,10 @@
       let [tileX, tileY, tileWidth, tileHeight] = fpsAtlasTileRect(scheme.atlasId, tile);
       if (interior) {
         const gate = interior.locked;
-        if (gate && gate.x === hit.mapX && gate.y === hit.mapY) {
+        const weak = interior.weakWall;
+        if (weak && weak.x === hit.mapX && weak.y === hit.mapY) {
+          image = interior.fracture ||= crackedWallPanel(interior, tile);
+        } else if (gate && gate.x === hit.mapX && gate.y === hit.mapY) {
           image = interior.shutter ||= fpsPanel(interior, scheme.doorWall, false, false, true);
         } else {
           const lit = fpsCellLit(hit.mapX, hit.mapY)
@@ -16850,14 +17914,24 @@
     }
     drawHitConfirm();
     drawCrosshair();
+    if (!game.transition && aimedAtBreach(mission, 1.12) && !nearestFpsTarget(mission, 1.12, 0.5)) {
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "bold 11px monospace";
+      ctx.fillStyle = "#100d19e0";
+      ctx.fillRect(W / 2 - 84, H / 2 + 19, 168, 19);
+      ctx.fillStyle = "#ffda89";
+      ctx.fillText(controlPrompt("L · Briser la cloison"), W / 2, H / 2 + 32, 160);
+      ctx.restore();
+    }
     drawMiniMap(mission);
   }
 
   // Les deux pointes se rejoignent dans la fenêtre de parade. Dessinées
   // dans le masque du personnage, elles disparaissent derrière les murs.
   function drawDuelWindup(enemy, center, top, height) {
-    if (!enemy.duelAttack || enemy.attack <= 0 || enemy.attackHitApplied || !isEnemyAlive(enemy)) return;
-    const profile = fpsEnemyCombatProfile(enemy);
+    if ((!enemy.duelAttack && !enemy.signature) || enemy.attack <= 0 || enemy.attackHitApplied || !isEnemyAlive(enemy)) return;
+    const profile = applyAuthoredCombatStats(enemy, fpsEnemyCombatProfile(enemy));
     const impact = enemy.attack - enemy.attackDuration * (1 - profile.activeAt);
     if (impact <= 0) return;
     const imminent = impact <= combatRules().parry;
@@ -16865,6 +17939,15 @@
     const y = Math.round(clamp(top + height * 0.12, 14, H - 12));
     const gap = game.settings.reducedMotion ? 9 : 5 + Math.round(14 * clamp(impact, 0, 0.7));
     const color = imminent ? "#fff6cb" : profile.ranged ? "#83e0f6" : "#ff9c6a";
+    ctx.save();
+    if (enemy.signature) {
+      ctx.fillStyle = "#170f20";
+      ctx.fillRect(x - 25, y - 20, 50, 13);
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = color;
+      ctx.fillText(enemy.signature, x, y - 10);
+    }
     for (const sign of [-1, 1]) {
       for (let i = 0; i < 4; i++) {
         const dx = x + sign * (gap + i);
@@ -16874,6 +17957,7 @@
         ctx.fillRect(dx, y - i, 2, 2 * i + 2);
       }
     }
+    ctx.restore();
   }
 
   function drawFpsEnemy(enemy, distance, angle) {
@@ -17063,13 +18147,17 @@
           viewFacing,
         );
       }
-      if (
-        requested !== "death"
-        && !legacyRearView
-        && !equipmentBehindBody
-      ) {
+      if (requested !== "death" && armorFinish(enemy)) {
+        ctx.save();
+        ctx.translate(Math.round(renderLeft) + renderWidth / 2, Math.round(renderTop) + renderHeight);
+        ctx.scale(renderMirror ? -1 : 1, 1);
+        drawWornArmor(enemy, modularEnemy, animation, frame, renderWidth, renderHeight, viewFacing.direction.startsWith("back"));
+        ctx.restore();
+      }
+      if (requested !== "death" && !legacyRearView && !equipmentBehindBody) {
         drawProjectedWeapon(false);
       }
+      if (requested !== "death") drawGuardNotice(enemy, projection.screenX, renderTop);
       drawDuelWindup(enemy, projection.screenX, renderTop, renderHeight);
       ctx.restore();
       return;
@@ -17344,7 +18432,14 @@
       ? Math.sin((1 - game.attackTimer / Math.max(0.01, game.attackDuration)) * Math.PI)
       : 0;
 
-    if (drawFpsSelectedWeapon()) return;
+    const brake = currentMission().brake;
+    if (brake > 0 && !game.settings?.reducedMotion && !playerCombatPose()) {
+      ctx.save();
+      ctx.translate(0, Math.round(10 * Math.sin(Math.PI * brake / 0.18)));
+      const drawn = drawFpsSelectedWeapon();
+      ctx.restore();
+      if (drawn) return;
+    } else if (drawFpsSelectedWeapon()) return;
 
     ctx.save();
     ctx.translate(W * 0.72 - swing * 170, H * 0.72 - swing * 95);
@@ -17461,6 +18556,12 @@
       ctx.fillStyle = "#ff6465";
       ctx.fillRect(x - 1, y - 1, 3, 3);
     }
+    const passage = mission.breach;
+    if (passage && game.brokenScenery.has(passage.id)) {
+      const x = Math.round((passage.x + 0.5) * scale), y = Math.round((passage.y + 0.5) * scale);
+      ctx.strokeStyle = "#ffbc61";
+      ctx.strokeRect(x - 1.5, y - 1.5, 3, 3);
+    }
     if (detour?.shortcut && game.takenPickupIds.has(detour.id)) {
       const { x, y, dx, dy } = detour.shortcut;
       ctx.save();
@@ -17571,7 +18672,8 @@
       : game.duel?.oath ? "SERMENTS DE MINUIT"
       : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE");
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
-    hudText(dom.hint, controls?.hint(game.mode, nearbyPortal?.prompt) ?? (game.mode === "side"
+    const person = !nearbyPortal && nearbyTraveller();
+    hudText(dom.hint, controls?.hint(game.mode, person ? travellerPrompt(person) : nearbyPortal?.prompt) ?? (game.mode === "side"
       ? (nearbyPortal
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
@@ -17922,6 +19024,13 @@
 
   function onKeyDown(event) {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (game.status === "encounter") {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        leaveTraveller();
+      }
+      return;
+    }
     if (!["playing", "paused", "campaign"].includes(game.status)) return;
     if (document.querySelector?.("#settings-screen.active")) return;
     if (event.key === " " && event.target?.tagName === "BUTTON") return;
@@ -17956,7 +19065,16 @@
     if (id === "u") releaseInputGuard();
   }
 
+  function cancelHeavyCharge() {
+    if (game.attackTimer && game.attackSpec?.heldFor != null) {
+      game.attackSpec.heldFor = null;
+      game.attackTimer = 0;
+      game.attackHitApplied = true;
+    }
+  }
+
   function clearHeldControls() {
+    cancelHeavyCharge();
     controls?.reset();
     input.keys.clear();
     input.physicalKeys.clear();
@@ -18152,6 +19270,7 @@
       input.touches.delete(id);
       button.classList.remove("pressed");
       if (id === "u") releaseInputGuard();
+      if (id === "l" && event.type !== "pointerup" && !key(id)) cancelHeavyCharge();
     };
     button.addEventListener("pointerdown", press);
     button.addEventListener("pointerup", release);
@@ -18171,6 +19290,10 @@
 
   document.querySelectorAll("[data-action]").forEach((button) => {
     if (button.dataset.action === "guard") bindHeldButton(button, "u");
+    else if (button.dataset.action === "heavy") {
+      bindHeldButton(button, "l");
+      button.addEventListener("click", event => { if (!event.detail) handleAction("heavy"); });
+    }
     else if (button.closest?.("#touch-controls")) bindTouchAction(button, () => handleAction(button.dataset.action));
     else button.addEventListener("click", () => handleAction(button.dataset.action));
   });

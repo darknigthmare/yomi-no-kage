@@ -47,6 +47,9 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | Checkpoints | 28 |
 | [Décors placés en 2D](docs/raccords-seuils.jpg) | 830, avec 120 modèles |
 | [Habitants et faune](docs/monde-vivant.jpg) | 92 groupes en 2D et 214 essaims dans les 17 intérieurs |
+| [Rencontres](docs/rencontres.jpg) | 37 personnes et un relais de maintenance, 7 livraisons et 7 marchands |
+| [Gestes d’Akio](docs/mouvements-avances.jpg) | Prise de rebord en 2D, freinage, charge et finition en 2D et FPS |
+| [Plaques détachables](docs/armures-combat.jpg) | 21 modèles, 38 porteurs en 2D et 36 en FPS |
 | [Objets réactifs](docs/decors-reactifs.jpg) | 178 en 2D et 244 en FPS, hors réserves |
 | [Éclats et incendies](docs/incendies.jpg) | 277 objets se fragmentent et 108 peuvent déclencher un incendie |
 | [Réactions en chaîne](docs/chaines.jpg) | 28 zones et 17 intérieurs, jusqu’à trois relais après l’impact |
@@ -56,12 +59,12 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Prises des ennemis ordinaires](docs/armes-ordinaires.png) | 22 personnages, 5 280 poses vérifiées |
 | [Prises des élites et boss](docs/armes-elites.png) | 72 personnages, 17 280 poses vérifiées |
 | [Mains d’appui des ennemis](docs/appuis-ennemis.png) | Le manche rejoint la seconde main sur 2 304 des 2 304 prises doubles, contre 176 avant correction |
-| Plateformes | 264 |
+| Plateformes | 264 fixes et 14 passerelles de foyer |
 | Parcours facultatifs en hauteur | 14 vers des fragments, 5 vers des sauvetages |
 | Fragments du Yomi | 21, trois par acte |
 | Placements ennemis | 152 |
 | Missions FPS de campagne | 7, une par acte |
-| Raccourcis FPS persistants | 7, un par cache de campagne |
+| [Raccourcis FPS persistants](docs/passages.jpg) | 17 cloisons à briser et 7 raccourcis ouverts par les caches |
 | Missions FPS historiques conservées | 5 |
 | Sauvetages FPS | 5 missions, 10 lanternes |
 | Défi des treize | 13 duels FPS dans 4 arènes |
@@ -144,6 +147,21 @@ s’envolent, les guetteurs se tournent vers le danger. Ces silhouettes ne
 bloquent ni les déplacements ni les tirs. En intérieur, les papillons et les
 éclaireurs mécaniques se dispersent à ton approche.
 
+Approche-toi d’un [voyageur](docs/rencontres.jpg) au sol, hors combat,
+puis appuie sur **E**. Une porte à portée garde la priorité. Chaque acte
+propose une livraison rémunérée **80 mon** à l’arrivée. Retourne voir
+l’expéditeur après la remise pour prendre des nouvelles. Chaque marchand
+vend un seul lot au choix, une provision pour 80 mon ou un tamahagane pour
+160 mon. Le **Courrier des voyageurs** du refuge indique les destinations
+et les stocks restants.
+
+Allume un foyer pour éveiller une grue de papier. Suis-la vers le fragment
+encore sur place, puis vers la réserve. Dans quatorze zones, une
+[passerelle lumineuse](docs/passages.jpg) relie deux appuis au-dessus de
+la rue. En FPS, vise de près une cloison fissurée et frappe avec **L**.
+Le journal **Passages cachés** compte les 14 passerelles et les 17 brèches,
+indépendamment des points de chronique. Leurs ouvertures sont permanentes.
+
 Ouvrir le refuge avec `C` puis le **Chemin des foyers** pour retourner dans une
 zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs et
 purifié les éventuels sceaux de ces zones. Le menu signale les fragments, les caches et
@@ -158,6 +176,14 @@ restent au sol. Le repos coûte une provision et reste désactivé quand la vie,
 le ki, la posture et la souillure ne demandent aucun soin.
 
 ## Combat et difficulté
+
+Sur un [adversaire en armure](docs/armures-combat.jpg), frappe avec **L**
+pour détacher l’épaulière ou tire avec **K** pour faire tomber le cuissard.
+Répète l’attaque pour affaiblir le membre exposé. Un bras atteint réduit
+de 35 % la pression sur ta garde et allonge la récupération de 0,16 s.
+Une jambe touchée réduit la vitesse de 28 %. Une charge ou une riposte
+traverse l’épaulière dès le premier coup. Les géants conservent leurs
+propres points faibles. Ces blessures ne s’appliquent pas en duel.
 
 Vise un brasero, une batterie, une conduite ou des racines infectées.
 Une frappe ou un projectile peut interrompre les attaques proches pendant
@@ -411,6 +437,19 @@ L’artbook interactif est disponible sur
 
 ## Commandes
 
+**Escalader en 2D.** Saute face au bord d’une plateforme. Appuie à nouveau
+sur **Espace** quand « Rebord » apparaît pour t’y hisser. Pour freiner,
+relâche la direction ou fais demi-tour en plein sprint.
+
+**[Charger une frappe](docs/mouvements-avances.jpg).** Maintiens **L** ou
+**LOURD** pendant 0,65 s. Relâche au signal pour gagner 50 % de dégâts de
+base et de posture contre 8 Ki supplémentaires. La frappe part d’elle-même
+à 1,3 s. Une pression brève conserve le coup lourd ordinaire.
+
+**Terminer un combat.** Si un ennemi ordinaire a la garde brisée et
+40 % de ses PV ou moins, presse **L** et garde la cible à portée jusqu’à
+l’impact. La finition fonctionne en 2D et en FPS.
+
 **Enchaîner trois coups.** Appuyer trois fois sur `J` pour attaquer, remonter
 la lame puis porter l’estoc. Le jeu accepte la pression suivante pendant
 les 130 dernières millisecondes de récupération. Un « + » à côté du combo
@@ -442,17 +481,17 @@ le boss permet de l’éviter. Sauter au-dessus des balayages et des ruades.
 
 - `A` / `D` : déplacement latéral ;
 - `W` / `S` : avancer / reculer en FPS ;
-- `Espace` : saut en 2D ;
+- `Espace` pour sauter, puis s’agripper en 2D.
 - `Maj` pour courir. En 2D tactile, le bouton **COURSE** active ou coupe le sprint.
 - `J` ou clic gauche : combo léger ;
-- `L` : attaque lourde ;
+- `L` pour le coup lourd, la charge ou la finition.
 - `U` maintenu : garde et parade parfaite ;
 - `H` : esquive ;
 - `K`, `3` ou clic droit : projectile ;
 - `1` / `2` / `Q` : sélectionner ou permuter les armes ;
 - `I` ouvre le dōjō.
 - `C` ouvre le refuge, le journal et le bilan de progression.
-- `E` : interagir, entrer, activer une cible ou sceller un autel ;
+- `E` pour parler, entrer, activer une cible ou sceller un autel.
 - `V` : raccourci de seuil près d’une entrée ;
 - `Échap` ou `P` : pause ;
 - `M` : couper ou réactiver le son.

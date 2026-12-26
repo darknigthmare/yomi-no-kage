@@ -1169,6 +1169,50 @@ body[data-state="playing"] .icon-button, body[data-state="paused"] .icon-button 
 @keyframes damage { 50% { opacity: 1; } }
 
 /* Modales pause / fin */
+/* Laisser visibles le passant et Akio au bas de la rue. */
+#encounter-screen {
+  align-items: flex-start;
+  padding: clamp(5px, 4vh, 38px) 6px 6px;
+  background: linear-gradient(#06050a9c, #06050a44 46%, transparent 76%);
+}
+.encounter-panel {
+  width: min(94%, 43rem);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(.85rem, 2.6vw, 1.65rem);
+  border: 1px solid #947043;
+  background: linear-gradient(115deg, #21181bfa, #0d1018f7 65%);
+  box-shadow: inset 4px 0 #b24934, inset 0 0 0 4px #0e0c11, 0 8px 18px #09060d80;
+  color: #ffead0;
+  touch-action: pan-y;
+}
+.encounter-heading, .encounter-actions { display: flex; align-items: center; gap: .75rem; }
+.encounter-heading { justify-content: space-between; }
+.encounter-heading .eyebrow { font-size: clamp(.625rem, 1vw, .77rem); letter-spacing: .12em; }
+#encounter-purse { color: #f7d68f; white-space: nowrap; font-size: .79rem; }
+#encounter-name { margin: .55rem 0 .4rem; font: bold clamp(1.15rem, 2.8vw, 1.9rem)/1.08 Georgia, serif; }
+#encounter-line { margin: 0; font: clamp(1rem, 1.8vw, 1.23rem)/1.38 Georgia, serif; text-wrap: pretty; }
+#encounter-note { margin: .5rem 0 0; color: #90e2d4; font: bold .83rem/1.35 "Courier New", monospace; }
+.encounter-actions { margin-top: .9rem; flex-wrap: wrap; }
+.encounter-actions .pixel-button { min-height: 44px; letter-spacing: .06em; }
+#encounter-close { margin-left: auto; }
+@media (max-width: 760px), (max-height: 440px) {
+  body[data-state="encounter"] .game-shell { width: 100vw; height: 100dvh; aspect-ratio: auto; }
+  body[data-state="encounter"] .game-screen { top: 0; height: 100%; }
+  body[data-state="encounter"] #game-canvas { object-fit: contain; object-position: center bottom; }
+  .encounter-panel { width: 100%; padding: .8rem; }
+  #encounter-name { margin: .28rem 0; }
+  .encounter-actions { margin-top: .56rem; gap: .55rem; }
+  .encounter-actions .pixel-button { flex: 1 1 7rem; font-size: .68rem; padding: .38rem; }
+  #encounter-line { font-size: .97rem; line-height: 1.23; }
+}
+@media (max-height: 270px) {
+  #encounter-screen { padding-top: 5px; }
+  .encounter-panel { padding: .55rem .65rem; }
+  #encounter-note { margin: .25rem 0 0; font-size: .75rem; }
+  #encounter-line { font-size: .9rem; }
+  .encounter-actions .pixel-button { flex-basis: 5rem; letter-spacing: 0; padding: 2px; }
+}
 .pause-screen, .end-screen { background: rgba(3, 4, 7, 0.82); backdrop-filter: blur(3px); }
 .modal-card { display: flex; width: min(86%, 31rem); padding: clamp(1.2rem, 3vw, 2.4rem); align-items: center; flex-direction: column; gap: 0.75rem; border: 2px solid #675f50; background: linear-gradient(145deg, #171a21, #0b0d12); box-shadow: 10px 12px 0 #000, inset 0 0 35px rgba(182, 47, 51, 0.08); text-align: center; }
 .japanese-glyph { margin: 0; color: #bd3438; font: 700 clamp(2.7rem, 7vw, 6rem)/0.8 serif; text-shadow: 4px 4px 0 #340b12; }

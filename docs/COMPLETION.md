@@ -7,6 +7,7 @@
 ## Où suivre les chiffres
 
 - **En partie**, ouvrir le refuge avec `C`. Le premier compteur suit la chronique sur 100. Le second indique la part de la route principale parcourue. Les pourcentages sont arrondis à l’entier inférieur.
+- **Dans le journal de terrain**, « Passages cachés » calcule la part ouverte des 14 passerelles et 17 cloisons et liste les lieux restants. « Courrier des voyageurs » suit les sept livraisons et les sept stocks. Ces activités facultatives préservent les scores des anciennes chroniques.
 - **Dans [l’artbook](../assets.html)**, ouvrir « Vues FPS dessinées », puis un acte, une annexe, un sauvetage, une arène, une salle de la procession, un serment, une alliance ou une chasse. Choisir un personnage et « Comparer les 8 vues ». Le choix de l’animation et de la pose s’applique aux huit angles. Sélectionner une vignette pour l’agrandir. Les légendes distinguent les six angles dessinés des deux profils historiques.
 - **Depuis la racine du dépôt**, `node tools/audit-completion.mjs` produit le tableau suivant. L’option `--json` donne aussi les identifiants qui manquent à chaque mission et les totaux des décors, plateformes et portails.
 
@@ -82,6 +83,14 @@ l’aller depuis chaque entrée, les sept itinéraires avec coffre passent de
 307 cases dans `ec962c69` à 285 cases, soit **7,2 %** de moins. Le chemin
 le plus court de chaque entrée à l’autel reste identique en longueur
 lorsqu’on ouvre le raccourci.
+
+Ce calcul laisse les [cloisons fissurées](passages.jpg) intactes. Chaque intérieur
+possède aussi une brèche entre deux couloirs. Le gain de 4 à 28 cases se
+mesure entre les deux faces de cette cloison. Il dépend du trajet suivi.
+Dans la tour de guet de Kurokawa, le chemin le plus court entre l’entrée et
+l’autel passe ainsi de 17 à 11 cases. Les six autres missions principales
+gardent la même distance directe. Les sept brèches et les sept caches
+portent le total de 1 842 à 1 856 cases praticables en campagne principale.
 
 Le **Chemin des foyers**, dans le refuge avec `C`, relie les zones sécurisées
 dont le foyer a été activé et le sceau éventuel purifié. Le journal donne un
@@ -178,12 +187,13 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 
 Les douze parcours partent d’une sauvegarde neuve et enchaînent les 28 zones et les sept missions principales jusqu’au générique. À chaque passage, le pilote élimine les 209 ennemis, active les 28 foyers, obtient les sept sceaux et réclame les quatre contrats. Il garde ses blessures, son équipement et ses ressources entre les lieux. Il n’utilise ni téléportation ni réduction des PV ennemis.
 
-Le pilote se déplace au clavier et vise en lisant les positions et la grille. Il laisse passer un premier coup dans chaque zone et, si possible, un autre après le foyer. Il lit ensuite l’état des attaques pour parer. Les deux stratégies utilisent le katana et les kunais en FPS. La seconde tire également en 2D et achète des munitions au refuge. Les essais à 33 et 16,67 ms donnent les mêmes minimums de vie.
+Le pilote se déplace au clavier et vise en lisant les positions et la grille. Il laisse passer un premier coup dans chaque zone et, si possible, un autre après le foyer. Il lit ensuite l’état des attaques pour parer. Les deux stratégies utilisent le katana et les kunais en FPS. La seconde tire également en 2D et achète des munitions au refuge. Le pilote laisse les livraisons et les achats aux voyageurs de côté.
 
 | Minimum de PV sur 100 | Récit | Équilibré | Vétéran |
 |---|---:|---:|---:|
-| Katana en 2D, sans achat de munitions | 65,50 | 50,72 | 38,40 |
-| Katana et kunais en 2D, 20 recharges | 51,21 | 30,30 | 12,88 |
+| Katana en 2D, sans achat, aux deux cadences | 65,50 | 50,72 | 38,40 |
+| Katana et kunais en 2D, 20 recharges, pas de 33 ms | 60,97 | 44,24 | 15,30 |
+| Katana et kunais en 2D, 20 recharges, pas de 16,67 ms | 65,50 | 50,72 | 15,30 |
 
 Les 5 530 mon garantis et les 780 mon des contrats couvrent les 1 650 mon des installations. Les deux stratégies atteignent le niveau 5 dans les quatre bâtiments et le rang +5 au katana sans rejouer une zone. Avec 56 tirs et aucun achat de munitions, il reste 4 660 mon. Avec 300 à 302 tirs, les recharges coûtent 2 175 à 2 220 mon et laissent 2 440 à 2 485 mon. Selon le parcours, Akio consomme 12 à 14 des 14 provisions disponibles.
 
@@ -194,10 +204,14 @@ Ce contrôle porte sur la route principale. Les trois traversées assistées dé
 | Domaine | Résultat | Portée de la vérification |
 |---|---|---|
 | Progression | 7/7 actes, 28/28 zones, 28/28 objectifs, 28/28 foyers, 7/7 sceaux | Trois parcours avec la logique du jeu, les transitions et la fin. La première traversée se déplace en 2D au clavier. Le test peut positionner le joueur et rapproche les ennemis à un point de vie. |
-| Missions FPS | 7 principales, 5 historiques et 5 sauvetages | Les sept plans de campagne contiennent 1 848 cases praticables sur 3 208. Accès aux 57 ennemis et aux sept autels au clavier avec IA figée et ennemis à 1 PV. Les 56 captures montrent 17 entrées, 17 rencontres, 17 autels et 5 lanternes. |
+| Missions FPS | 7 principales, 5 historiques et 5 sauvetages | Les sept plans de campagne contiennent initialement 1 842 cases praticables sur 3 208. Accès aux 57 ennemis et aux sept autels au clavier avec IA figée et ennemis à 1 PV. Les 56 captures montrent 17 entrées, 17 rencontres, 17 autels et 5 lanternes. |
 | Rencontres | 152 placements 2D, 57 FPS obligatoires, 43 historiques, 31 en sauvetage | 209 éliminations sur les deux parcours principaux, 252 avec les missions historiques. Neuf boss liés à un objectif et 25 cibles d’interaction. |
 | Combat 2D au clavier | 168/168 essais, 28 zones et 152 adversaires par série | Trois difficultés à 33 et 16,67 ms. Départ indépendant à l’ouest de chaque zone, équipement initial, IA et dégâts actifs. Le pilote peut renouveler sa garde à l’approche de son expiration. |
 | Combat FPS | 84/84 essais, 7 missions et 57 adversaires par série | Trois difficultés, deux cadences et deux tactiques. Chaque mission part de son seuil avec les PV et l’équipement de départ. Le test vérifie les éliminations, le sceau et le retour. |
+| [Gestes avancés](mouvements-avances.jpg) | 520 approches de rebord sur les 28 zones | 12 rétablissements complets sur un même toit, 12 charges, 4 freinages et 2 finitions. Contrôles au clavier, à la manette et en tactile simulés, à deux cadences. |
+| [Voyageurs](rencontres.jpg) | 38 contacts dans 28/28 zones, 7/7 livraisons et 7/7 marchands | Face-à-face et transactions hors combat. Contrôles de reprise, du stock épuisé, des plafonds et des doubles validations. Les sept remises rapportent au total 560 mon. |
+| [Protections et blessures](armures-combat.jpg) | 21 modèles équipés, 38 porteurs en 2D et 36 en FPS | 9 072 contacts de plaques sur les silhouettes. Tests de détachement, des effets par membre et de sept attaques alternées de boss. |
+| [Passages cachés](passages.jpg) | 28/28 grues, 14/14 passerelles et 17/17 brèches | Deux sens sur chaque passerelle et passage au sol, à deux cadences. En FPS, les trajets locaux gagnent 4 à 28 cases. Les 7 raccourcis des caches restent indépendants. Le compteur passe de 0 à 31 et reste complet après reprise. |
 | Parade à un seul appui | 36/36 impacts | Frappes à 5 ms de part et d’autre de la limite, en 2D et FPS, à trois cadences. Les fenêtres sont de 250, 180 et 130 ms. Les épreuves du refuge gardent 180 ms. |
 | Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | Le chrono persiste à la pause et après défaite sans écraser les PV du foyer. Contrôle de la migration, de la récupération de la copie de secours, du quota et des doubles récompenses. Le secours en mémoire reste temporaire. |
 | Exploration 2D | 264/264 plateformes, 14/14 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 830 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
@@ -231,13 +245,13 @@ Ce contrôle porte sur la route principale. Les trois traversées assistées dé
 | Pack modulaire | 34 590 PNG et 509 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 26 signaux d’interaction | 201 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
+| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 30 signaux d’interaction | 205 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
 | [Rendu tactile](AUDIT_VISUEL.md#mesures-de-rendu-tactile) | 25/25 comparaisons identiques au pixel près | Comparaison avec et sans cache sous Chromium. Vérification des raccourcis, orages et extinctions de quatre sources. La mesure facultative en jeu couvre les 120 derniers intervalles par vue. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](petits-ecrans.jpg) sur 16 formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 64 configurations Chromium. Les 992 zones tactiles font au moins 44 × 44 pixels. [Riposte à deux doigts](riposte-tactile.jpg), bascule de course en 2D et permutation pendant la marche. |
-| Chargement | 35,96 Mo puis 7,15 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Chargement | 35,96 Mo puis 7,22 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
 | Distribution | 5 109/5 109 URL locales accessibles | Les 16 accessoires, les coordonnées du joug d’Aka-Ushi, le catalogue et les deux versions du registre du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
-En FPS, le pilote lit la grille et l’état des attaques. Il alterne katana et kunais à intervalles de 180 ms ou combat au katana seul à intervalles de 120 ms en laissant passer un premier coup. Le minimum observé en Vétéran est de 57,8 PV dans la Matrice du Yomi à 60 Hz. L’essai a révélé un chargeur qui cherchait encore un flanc à portée de frappe et des tireurs incapables de se défendre au contact. Les deux comportements sont corrigés. Ces essais indépendants ne mesurent ni la difficulté ressentie ni l’épuisement des ressources en campagne continue.
+En FPS, le pilote lit la grille et l’état des attaques. Il alterne katana et kunais à intervalles de 180 ms ou combat au katana seul à intervalles de 120 ms en laissant passer un premier coup. Le minimum observé en Vétéran est de 65,9 PV dans la Matrice du Yomi aux deux cadences. L’essai a révélé un chargeur qui cherchait encore un flanc à portée de frappe et des tireurs incapables de se défendre au contact. Les deux comportements sont corrigés. Ces essais indépendants ne mesurent ni la difficulté ressentie ni l’épuisement des ressources en campagne continue.
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -308,7 +322,7 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 29 suites Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 33 suites Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 

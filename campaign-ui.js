@@ -63,6 +63,10 @@
     processionResult: document.getElementById("procession-result"),
     processionStart: document.getElementById("procession-start"),
     chronicle: document.getElementById("campaign-chronicle"),
+    errandCount: document.getElementById("errand-count"),
+    errandList: document.getElementById("errand-list"),
+    passageCount: document.getElementById("passage-count"),
+    passageList: document.getElementById("passage-list"),
     fragmentCount: document.getElementById("fragment-count"),
     fragmentList: document.getElementById("fragment-list"),
     saveTitle: document.getElementById("campaign-save-title"),
@@ -418,6 +422,34 @@
   }
 
   function renderQuests(snapshot) {
+    if (dom.passageCount && dom.passageList && snapshot.passages) {
+      const { bridges, walls } = snapshot.passages;
+      const count = items => items.filter(item => item.open).length;
+      const total = bridges.length + walls.length;
+      const opened = count(bridges) + count(walls);
+      dom.passageCount.textContent = `Passages cachés · ${opened}/${total} · ${Math.floor(opened * 100 / Math.max(1, total))} %`;
+      const group = (name, hint, items) => {
+        const remaining = items.filter(item => !item.open).map(item => item.name);
+        return `<h4>${name} · ${count(items)}/${items.length}</h4>
+          <p>${remaining.length ? hint : "Tous les passages sont ouverts."}</p>
+          <small>${escapeHtml(remaining.join(" · "))}</small>`;
+      };
+      dom.passageList.innerHTML = group("Passerelles", "Allume les foyers de ces lieux.", bridges)
+        + group("Cloisons", "Vise les fissures lumineuses de près et porte un coup lourd.", walls);
+    }
+    const mail = snapshot.mail || [];
+    if (dom.errandCount && dom.errandList) {
+      const done = mail.filter(m => m.state === "delivered").length;
+      const active = mail.filter(m => m.state === "carrying").length;
+      dom.errandCount.textContent = `Courrier des voyageurs · ${done}/${mail.length} livré${done > 1 ? "s" : ""} · ${active} en route`;
+      dom.errandList.innerHTML = mail.map((m, i) => {
+        const status = m.state === "delivered" ? "Livré à " + m.to
+          : m.state === "carrying" ? "En route vers " + m.to : "Parler à " + m.from;
+        return `<h4>${roman(i + 1)} · ${escapeHtml(m.item)} · ${m.fee} mon</h4>
+          <p>${escapeHtml(status)}</p>
+          <small>${m.sold ? "Stock épuisé" : "Marché"} · ${escapeHtml(m.market)}</small>`;
+      }).join("");
+    }
     dom.questList.innerHTML = snapshot.quests.map((quest) => {
       const state = quest.state || {};
       const status = state.status || "available";

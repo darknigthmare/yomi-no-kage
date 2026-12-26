@@ -21,7 +21,9 @@ route complète de la forêt de Kai au Shogun Zero :
 | Décors réactifs | 178 en 2D, 244 en FPS, 228 sources d’étourdissement direct |
 | Réserves facultatives | 28 zones sur 28, 14 soins et 14 recharges |
 | Accessoires FPS | 525 placements, 23 modèles, 38 lieux, 217 sources lumineuses et 25 bassins |
-| Plateformes | 264 |
+| Plateformes | 264 fixes et 14 passerelles activées aux foyers |
+| Cloisons destructibles | 17, une par intérieur FPS |
+| Rencontres de route | 38 contacts, 7 livraisons et 7 marchands |
 | Parcours en hauteur | 14 pour les fragments et 5 pour les sauvetages |
 | Caches FPS | 7 |
 | Passages ouverts par les caches | 7 |
@@ -287,6 +289,9 @@ un détour vers un coffre FPS et un raccourci persistant entre les foyers
 sécurisés. Les [sept passages ouverts par les coffres](docs/raccourcis-fps.jpg)
 raccourcissent de 4 à 10 cases le retour à l’autel. Les interactions
 modifient des éléments du décor au retour.
+Les [14 passerelles et 17 cloisons](docs/passages.jpg) ont leur propre
+compteur au refuge. Une grue de papier se réveille dans chaque zone et
+cherche le fragment ou la réserve encore disponible.
 Il reste à mesurer la découverte spontanée de ces chemins et à vérifier
 que les choix proposés se distinguent suffisamment d’un acte à l’autre.
 
@@ -352,13 +357,15 @@ ceinture en 2D et en bas de l’écran en FPS. La course et le saut conservent
 leurs appuis pendant la permutation.
 Les [gestes spécialisés](docs/gestes-akio.jpg) couvrent huit enchaînements
 pour 44 armes, le contact de 18 types d’interactions et les réactions au choc.
+Les [prises de rebord, freinages, charges et finitions](docs/mouvements-avances.jpg)
+réemploient les poses existantes. Le jeu prend en compte le rebord visé,
+le sens du mouvement, la durée de maintien et la garde de l’adversaire.
 
 Prochaines animations à travailler
 
 1. Dessiner les variantes de garde et de visée par famille d’arme.
-2. Affiner les départs, les freinages et les réceptions, puis la charge
-   et le relâchement des attaques lourdes.
-3. Dessiner les gestes d’ouverture, d’escalade et d’exécution.
+2. Vérifier la lisibilité du freinage et de la charge sur écran tactile.
+3. Dessiner des poses intermédiaires propres aux prises de rebord et aux finitions.
 4. Soigner les transitions d’entrée, de sortie et d’impact en FPS.
 
 Critères de sortie :
@@ -378,6 +385,10 @@ Les dix rencontres de boss en 2D [annoncent la direction et la portée du
 coup](docs/boss-2d.jpg) et signalent la fenêtre de parade. Les géants alternent
 leurs gestes selon la phase. En seconde phase, Aka-Ushi alterne une charge
 courte et une ruade que le joueur peut franchir en sautant.
+Les cinq autres chefs de la route et deux chefs en FPS alternent leur
+frappe habituelle et une technique annoncée. Les [protections détachables](docs/armures-combat.jpg)
+de 21 modèles permettent de viser le bras ou la jambe. Il reste à observer
+la lisibilité des plaques sous une cape et dans les groupes serrés.
 
 Travail restant :
 
@@ -435,6 +446,11 @@ Critères de sortie :
 ## P2 — finition, accessibilité et sortie
 
 ### P2.1 — narration et cohérence du monde
+
+Les [38 contacts](docs/rencontres.jpg) des sept actes gardent en mémoire
+les premières rencontres, les remises et les achats. Chaque expéditeur
+réagit au retour du joueur après livraison. Il reste à confronter le revenu
+facultatif de 560 mon aux habitudes d’achat de joueurs découvrant la route.
 
 - relire les introductions et bilans du journal et mettre les transitions en scène ;
 - ajouter dialogues de refuge, survivants et antagonistes ;

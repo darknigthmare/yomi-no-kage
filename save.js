@@ -104,6 +104,8 @@
         dead: Boolean(state.dead),
         detachablePartAttached: state.detachablePartAttached !== false,
         brokenPropIds: uniqueStrings(state.brokenPropIds).slice(0, 16),
+        armGuard: Math.floor(number(state.armGuard, 0, 0, 2)),
+        legGuard: Math.floor(number(state.legGuard, 0, 0, 2)),
         detachedEquipment: normalizeDetachedEquipment(state.detachedEquipment),
         updatedAt: number(state.updatedAt, 0, 0),
       };

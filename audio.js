@@ -1191,6 +1191,31 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "charge-ready":
+          noise(0, 780, 0.165, 0.072, { endFrequency: 3560, attack: 0.045, pan: -0.22 });
+          tone(0.074, 1240, 1590, 0.155, 0.047, "sine", 0.24);
+          tone(0.085, 2780, 2710, 0.115, 0.022, "sine", -0.18);
+          break;
+        case "finisher":
+          noise(0, 3100, 0.16, 0.16, { endFrequency: 490, pan: 0.46 });
+          noise(0.047, 630, 0.205, 0.19, { endFrequency: 140, pan: -0.43 });
+          tone(0.052, 175, 45, 0.245, 0.155, "triangle", -0.1);
+          break;
+        case "armor-break":
+          noise(0, 2400, 0.12, 0.16, { endFrequency: 510, pan: -0.28 });
+          tone(0.01, 972, 729, 0.19, 0.066, "triangle", 0.22);
+          for (const [t, f, side] of [[0.18, 4360, -0.4], [0.29, 3120, 0.5], [0.38, 2810, 0.64]]) {
+            noise(t, f, 0.065, 0.116, { pan: side });
+            tone(t, f / 4, f / 5, 0.08, 0.04, "triangle", side);
+          }
+          break;
+        case "breach":
+          noise(0, 520, 0.42, 0.235, { type: "lowpass", endFrequency: 105, pan: -0.19 });
+          tone(0, 119, 43, 0.34, 0.146, "triangle", 0.08);
+          for (let i = 0; i < 7; i++) {
+            noise(i * 0.079, 2810 - 165 * i, 0.112, 0.145 - 0.013 * i, { pan: (i % 2 ? -1 : 1) * (0.17 + i * 0.08) });
+          }
+          break;
         case "link-fire":
           noise(0, 340, 0.34, 0.115, { endFrequency: 1320, type: "lowpass", pan: -pan });
           noise(0.13, 1860, 0.23, 0.105, { endFrequency: 550, pan });

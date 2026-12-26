@@ -7,8 +7,8 @@
   const actions = [
     ["a", "Vers la gauche"], ["d", "Vers la droite"],
     ["w", "Avancer en FPS"], ["s", "Reculer en FPS"],
-    [" ", "Sauter", 0], ["shift", "Courir", 10],
-    ["j", "Combo léger / riposte", 2], ["l", "Attaque lourde", 3],
+    [" ", "Sauter / s’agripper", 0], ["shift", "Courir", 10],
+    ["j", "Combo léger / riposte", 2], ["l", "Attaque lourde / charge / finition", 3],
     ["u", "Maintenir la garde", 6], ["h", "Esquiver", 1],
     ["k", "Projectile", 7], ["3", "Projectile alternatif"],
     ["1", "Arme principale", 14], ["2", "Arme secondaire", 15],
@@ -239,6 +239,7 @@
         "prologue-screen": "prologue-skip",
         "new-game-confirm-screen": "new-game-confirm-cancel",
         "campaign-screen": "campaign-close",
+        "encounter-screen": "encounter-close",
         "dojo-screen": "dojo-cancel",
         "pause-screen": "resume-button",
       };
@@ -427,6 +428,7 @@
       return Object.hasOwn(defaults.keyboard, value) ? null : value;
     },
     prompt(text) {
+      if (text === "ESPACE · Rebord") return glyph(" ") + " · Rebord";
       if (device === "touch" && text === "J · RIPOSTE") return "RIPOSTE";
       return String(text || "").replace(/(^| )(E(?= |$)|[JL](?= · )|V(?= (?:pour|POUR)\b))/g,
         (_, space, id) => space + glyph(id.toLowerCase()));

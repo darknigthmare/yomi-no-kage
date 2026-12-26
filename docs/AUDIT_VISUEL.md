@@ -6,6 +6,18 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Passerelles et cloisons](passages.jpg)
+
+Les trois premières lignes comparent le même lieu avant et après l’allumage du foyer, puis montrent Akio sur le nouvel appui. La grue guide le joueur vers un fragment, puis vers la réserve. Le mode de mouvement réduit la place directement au-dessus de sa cible.
+
+Les 14 passerelles reprennent les extrémités de deux appuis existants. Un écart descendant d’un ou deux pixels suffisait à faire perdre le contact pendant quelques images dans la bambouseraie. Le raccord maintient maintenant Akio au sol dans les deux sens. La rue reste praticable sous chaque passerelle.
+
+Les trois dernières lignes montrent une cloison, la chute des éclats et la vue dans le couloir. Les fissures suivent la perspective du mur. Après le choc, les gravats épousent le sol. Le test compare les distances sur la grille et les identifiants des accessoires avant et après l’ouverture dans les 17 intérieurs. Il contrôle aussi les lignes de vue et la coexistence des sept raccourcis de coffre avec les brèches.
+
+### [Voyageurs et marchands](rencontres.jpg)
+
+Huit captures montrent les interlocuteurs en situation. Les tests placent Akio à hauteur de chacun des 38 contacts. Le danger, une porte fermée et un décalage d’étage empêchent de parler. Akio et son interlocuteur se font face et le monde s’arrête pendant le choix. Le dialogue a été vérifié en émulation tactile à 320 × 568, 568 × 320 et 320 × 240.
+
 ### Objets du quotidien
 
 [Seize nouveaux accessoires](objets-du-quotidien.jpg) · [Huit comparatifs 2D](decors-2d.jpg) · [Sept comparatifs FPS](decors-fps.jpg)
@@ -151,6 +163,16 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Prise de rebord, freinage, charge et finition](mouvements-avances.jpg)
+
+Les 24 captures suivent six gestes de leur amorce à la reprise du contrôle. Le moteur combine les poses existantes, les changements d’appui, la trajectoire de l’arme et les effets d’impact. Le test sonde 520 approches de rebord sur 28 zones. Les douze ascensions complètes portent sur le même toit de la forêt, dans les deux sens et aux deux cadences, au clavier, à la manette et en tactile simulés. Il vérifie aussi le coût de la charge, son interruption et l’identité de l’adversaire visé par la finition.
+
+### [Épaulières, cuissards et attaques de boss](armures-combat.jpg)
+
+Les recadrages isolent trois personnages sur fond neutre pour suivre la plaque du corps au sol. Sur 21 modèles, deux ancrages sont vérifiés sur neuf vues, quatre animations et six images, soit 9 072 contacts avec des pixels opaques. Le contrôle automatique ne suffit pas à juger l’anatomie ou le recouvrement par les capes. La blessure du bras allonge la récupération de l’adversaire. Celle de la jambe ralentit sa course.
+
+Le dernier rang compare les marques au sol de Kumo, Engeki et du Kannushi. Le contrôle des cinq techniques en 2D et des deux en FPS porte sur la portée et l’évitement. La charge du Daimyō en FPS s’arrête à 0,48 case d’Akio. Les cinq géants de la route conservent leurs équipements spécifiques.
+
 ### [Relève et tir en groupe](tactiques.jpg)
 
 Dans la cour basse, l’arquebusier attend que le forgeron libère sa ligne de tir. Dans la Matrice du Yomi, le porteur de drone est immobilisé pour isoler la manœuvre du kannushi. Le tir est contrôlé au départ et à l’impact. Si un allié traverse, le joueur reste indemne. Les tests vérifient ensuite que le tireur recommence à tirer dès qu’il a une ouverture.
@@ -210,7 +232,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

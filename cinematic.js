@@ -693,7 +693,7 @@
     }
     if (!active) {
       const dialog = managedOverlays?.find((overlay) =>
-        ["pause-screen", "end-screen"].includes(overlay.id)
+        ["pause-screen", "end-screen", "encounter-screen"].includes(overlay.id)
         && overlay.classList.contains("active"));
       if (dialog) trapFocus(dialog, event);
       return;
@@ -773,6 +773,7 @@
     document.getElementById("briefing-screen"),
     document.getElementById("dojo-screen"),
     document.getElementById("campaign-screen"),
+    document.getElementById("encounter-screen"),
     document.getElementById("pause-screen"),
     document.getElementById("end-screen"),
   ].filter(Boolean);
