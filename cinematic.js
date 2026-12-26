@@ -761,6 +761,7 @@
   const objective = document.getElementById("hud-objective");
   const modeLabel = document.getElementById("view-mode-label");
   function refreshGameStatus() {
+    if (document.body.dataset.chronicle) return;
     if (!document.body.dataset.state?.startsWith("play") && document.body.dataset.state !== "paused") return;
     const objectiveText = objective?.textContent?.trim();
     const modeText = modeLabel?.textContent?.trim();
@@ -802,7 +803,76 @@
   }
   syncOverlayAccessibility();
 
+  // Les scènes de campagne suivent le temps de rendu du jeu. Aucun minuteur
+  // du prologue ne doit avancer une réplique pendant une pause ou un menu.
+  const crossings = {
+    2: ["Sous les bambous", "Les racines se taisent. Pourquoi les tiges murmurent-elles encore ?"],
+    3: ["Les rizières de Tsuru", "La rivière emporte des cendres. Le grenier brûle déjà."],
+    4: ["Les portes de Kurokawa", "Je reconnais cette cloche. Elle sonnait pour les moissons."],
+    5: ["Le château sans maître", "La bannière du daimyō flotte encore. Qui la défend ?"],
+    6: ["Tokyo", "Le ciel gronde sous mes pieds. Où sont passées les murailles ?"],
+    7: ["Neo-Edo", "Cette ville a mille yeux. L’ombre me regarde à travers chacun d’eux."],
+  };
+  // La disparition du gardien ne vaut pas purification du sceau.
+  const challenges = {
+    "giant-03-take-mori": ["Rends à la terre ce qu’elle m’a pris.", "Je couperai les liens. Pas les racines.", "Les racines respirent à nouveau."],
+    "boss-14-maitre-shinobi-kumo": ["Une ombre suffit pour cacher cent lames.", "Le bambou trahit chacun de tes pas.", "J’entends la pluie sur les feuilles."],
+    "giant-07-shiro-kabuto": ["La moisson appartient aux morts.", "Ces greniers nourriront les vivants.", "Quelques grains suffiront pour le printemps."],
+    "giant-02-aka-ushi": ["Le joug te tient encore, vieil ami.", "Laisse-moi briser les liens du Yomi.", "Repose-toi. Le marché se souviendra de toi."],
+    "boss-11-brigadier-engeki": ["Nul ne franchira ma ligne.", "Regarde derrière toi. Qui protèges-tu encore ?", "La route du château est ouverte."],
+    "06-daimyo-corrupted": ["À genoux devant ton seigneur.", "J’ai juré de sauver ton peuple.", "Ton peuple n’aura plus à s’agenouiller."],
+    "fps-06-daimyo-corrupted": ["Ces murs ont gardé tous mes secrets.", "Les voix des prisonniers traversent la pierre.", "On entend enfin le vent dans le donjon."],
+    "giant-10-yomi-no-kanrei": ["J’ai vu ta fin dans toutes les époques.", "Alors tu connais le prix du passage.", "La faille s’ouvre sur une autre nuit."],
+    "new-modern-metro-colossus": ["Dernier départ. Toutes les lignes mènent au Yomi.", "Plus personne ne montera dans cette rame.", "Les rails ont cessé de trembler."],
+    "new-cyber-yomi-hacker": ["Chaque prière me donne un nouveau visage.", "Je n’ai besoin que de ta trace.", "Il reste une voix dans le réseau."],
+    "new-cyber-shogun-zero": ["Je peux te rendre tous ceux que tu as perdus.", "Tu ne connais même pas leurs noms.", "Qu’ils reposent enfin. Il me reste à refermer la faille."],
+    "mb-18-onmyoji-renard": ["Lis ces noms. Le tien est le dernier.", "Je laisserai cette page blanche.", "Ces pages ne commanderont plus aux morts."],
+  };
+
+  let chroniclePanel;
+  function showChronicle(scene) {
+    if (!scene) {
+      delete document.body.dataset.chronicle;
+      if (chroniclePanel) chroniclePanel.hidden = true;
+      return;
+    }
+    const { type, act, place, boss, time } = scene;
+    const second = type === "boss" && time >= 2.6;
+    if (scene.second === second) return;
+    scene.second = second;
+    if (!chroniclePanel) {
+      chroniclePanel = document.createElement("section");
+      chroniclePanel.id = "chronicle-panel";
+      chroniclePanel.setAttribute("aria-label", "Scène de campagne");
+      chroniclePanel.innerHTML = `
+        <span class="chronicle-place"></span>
+        <button type="button" class="pixel-button compact" id="chronicle-skip">Passer</button>
+        <div role="status" aria-atomic="true">
+          <small></small><h2></h2><p></p>
+        </div>`;
+      chroniclePanel.querySelector("button").addEventListener("click", () => window.KageGame.skipChronicle());
+      gameScreen.appendChild(chroniclePanel);
+    }
+    document.body.dataset.chronicle = type;
+    chroniclePanel.hidden = false;
+    const challenge = challenges[scene.mode + "-" + boss?.id] || challenges[boss?.id]
+      || ["L’ombre a déjà gagné.", "Je suis encore debout.", "Le chemin est libre."];
+    const crossing = crossings[act];
+    const title = type === "era" ? crossing[0] : boss.name;
+    const speaker = type === "boss" && !second && boss.id !== "giant-02-aka-ushi" ? boss.name : "Akio";
+    const line = type === "era" ? crossing[1] : challenge[type === "win" ? 2 : second ? 1 : 0];
+    const heading = type === "era" ? (act > 5 ? "Traversée de la faille" : "Sur la route")
+      : type === "win" ? "Victoire" : "Face à face";
+    chroniclePanel.querySelector(".chronicle-place").textContent = "Acte " + act + "  /  " + place;
+    const reward = type === "win" && boss.reward ? " · " + boss.reward + " débloquée" : "";
+    chroniclePanel.querySelector("small").textContent = heading + reward;
+    chroniclePanel.querySelector("h2").textContent = title;
+    chroniclePanel.querySelector("p").textContent = speaker + "  —  « " + line + " »";
+  }
+
   window.KageCinematic = {
+    showChronicle,
+    effectiveReducedMotion,
     start: () => begin(),
     next: () => advance(1),
     previous: () => advance(-1),

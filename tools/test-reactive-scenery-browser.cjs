@@ -412,9 +412,9 @@ async function barriers() {
     await page.evaluate(() => KageGame.start());
     const report = await page.evaluate(audit);
     assert.deepEqual(errors, []);
-    assert.deepEqual([report.areas, report.side, report.missions, report.fps, report.bursts], [28, 178, 17, 244, 228]);
+    assert.deepEqual([report.areas, report.side, report.missions, report.fps, report.bursts], [28, 183, 17, 244, 233]);
     assert.ok(report.walls >= 215);
-    assert.deepEqual([report.models, report.fragments, report.fires], [20, 277, 108]);
+    assert.deepEqual([report.models, report.fragments, report.fires], [20, 281, 108]);
     console.log("Décors réactifs OK", report);
     const fast = await page.evaluate(chains, 1 / 60);
     assert.deepEqual(await page.evaluate(chains, 0.033), fast);

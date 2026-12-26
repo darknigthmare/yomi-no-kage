@@ -22,6 +22,7 @@
     stone:   { frequency: 960, gain: 0.08,  type: "bandpass", pitch: 127 },
     tatami:  { frequency: 460, gain: 0.07,  type: "lowpass",  pitch: 84 },
     water:   { frequency: 870, gain: 0.09,  type: "bandpass", pitch: 115 },
+    mud:     { frequency: 390, gain: 0.105, type: "lowpass",  pitch: 74 },
     metal:   { frequency: 1800, gain: 0.075, type: "bandpass", pitch: 217 },
     asphalt: { frequency: 780, gain: 0.08,  type: "lowpass",  pitch: 109 },
     tech:    { frequency: 2450, gain: 0.068, type: "bandpass", pitch: 264 },
@@ -664,6 +665,11 @@
       if (wet) {
         this._tone({ start: now + 0.038, destination, type: "sine", frequency: 370 * pitch,
           endFrequency: 860 * pitch, duration: 0.09, gain: strength * (landing ? 0.047 : 0.023) });
+      } else if (material === "mud") {
+        // Décollement humide de la semelle, plus tardif après un saut.
+        this._noiseBurst({ start: now + (landing ? 0.13 : 0.055), destination, type: "bandpass",
+          frequency: 270 * pitch, endFrequency: 1270 * pitch, q: 2.8,
+          attack: 0.031, duration: 0.135, gain: strength * 0.063 });
       } else if (landing && ["wood", "metal", "tech"].includes(material)) {
         this._tone({ start: now + 0.014, destination, type: "sine", frequency: profile.pitch * 3.28,
           duration: material === "wood" ? 0.12 : 0.39, gain: 0.039 * strength });
@@ -1198,6 +1204,42 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "pincer":
+          // Sifflement court depuis le flanc menacé.
+          noise(0, 2130, 0.18, 0.058, { endFrequency: 1210, pan });
+          tone(0.018, 1610, 930, 0.19, 0.044, "sine", pan);
+          break;
+        case "watch-cover":
+          noise(0, 540, 0.16, 0.13, { endFrequency: 4110, pan });
+          noise(0.11, 3300, 0.25, 0.09, { endFrequency: 430, pan: -pan });
+          tone(0.12, 439, 119, 0.18, 0.076, "triangle", -pan);
+          break;
+        case "chronicle-boss":
+          noise(0, 640, 0.48, 0.16, { endFrequency: 94, attack: 0.014 });
+          tone(0, 144, 39, 0.81, 0.18, "triangle");
+          noise(0.19, 1530, 0.72, 0.09, { endFrequency: 180, attack: 0.16 });
+          break;
+        case "chronicle-era":
+          for (const side of [-1, 1]) {
+            noise(0, 135, 0.6, 0.086, { endFrequency: 2940, attack: 0.28, pan: side * 0.85 });
+            noise(0.37, 3110, 0.68, 0.065, { endFrequency: 340, pan: -side * 0.42 });
+          }
+          tone(0.38, 165, 49, 0.62, 0.095);
+          break;
+        case "chronicle-win":
+          // La lame rentre dans le fourreau. Résonance du métal sur la garde.
+          noise(0, 4700, 0.32, 0.07, { endFrequency: 820, attack: 0.08 });
+          noise(0.24, 830, 0.12, 0.12, { endFrequency: 310 });
+          for (const hz of [1040, 1831, 2577]) tone(0.24, hz, hz * 0.996, 0.87, 0.033);
+          break;
+        case "brush-fire":
+          noise(0, 370, 0.49, 0.088, { endFrequency: 1350, attack: 0.057, pan });
+          noise(0.09, 4090, 0.098, 0.061, { endFrequency: 1050, pan });
+          break;
+        case "douse":
+          noise(0, 760, 0.25, 0.079, { endFrequency: 3400, pan });
+          noise(0.055, 4980, 0.55, 0.07, { endFrequency: 1150, attack: 0.083, pan });
+          break;
         case "foliage":
           noise(0, 3700, 0.12, 0.035, { endFrequency: 1800, attack: 0.016, pan });
           noise(0.06, 1700, 0.17, 0.032, { endFrequency: 4750, attack: 0.03, pan });

@@ -43,7 +43,9 @@ async function audit() {
     p.x = patch.x - p.w / 2 - 9;
     g.settings.reducedMotion = true;
     moveStems(0, 40);
-    check(!patch.cut && !side.particles.length, id + " mouvement réduit");
+    check(patch.cut > 0 && !patch.bend && !side.particles.length, id + " coupe-feu sans mouvement");
+    moveStems(5);
+    check(!patch.cut, id + " repousse sans mouvement");
     g.settings.reducedMotion = false;
     currentAtmosphere().drawPlants(ctx, 0, false);
   }

@@ -68,6 +68,7 @@
     escortCount: document.getElementById("escort-count"),
     escortList: document.getElementById("escort-list"),
     villageCount: document.getElementById("village-count"),
+    interiorCount: document.getElementById("interior-count"),
     villageList: document.getElementById("village-list"),
     passageCount: document.getElementById("passage-count"),
     passageList: document.getElementById("passage-list"),
@@ -430,12 +431,21 @@
       const route = snapshot.completion.route;
       const villages = route.flatMap(a => a.villages);
       const open = villages.filter(v => v.stage === 2).length;
+      if (dom.interiorCount) {
+        const total = field => villages.filter(v => v.room?.[field]).length;
+        dom.interiorCount.textContent = "Visites · " + total("visited") + "/28 Passages · "
+          + total("open") + "/28 Souvenirs · " + total("prize") + "/28";
+      }
       dom.villageCount.textContent = `Relais ouverts · ${open}/${villages.length}`;
       dom.villageList.innerHTML = "<p>Sur la carte, repère les toits. Un foyer allumé attire une ronde. Sécurise la zone ou ramène les rescapés pour rouvrir le relais.</p>"
+        + "<p>Entre au comptoir pendant une accalmie. Cherche les mécanismes de l’étage, puis saute jusqu’à la réserve. Le journal conserve tes trouvailles à la reprise au foyer.</p>"
         + route.map((act, i) => `<h4>Acte ${roman(i + 1)}</h4>` + act.villages.map(v => {
           const label = ["Fermé", "En veille", "Ouvert"][v.stage];
           const banners = v.banners.length ? "Fanions · " + v.banners.join(" et ") : "";
-          return `<p>${escapeHtml(v.area)} · <b>${label}</b></p><small>${escapeHtml([v.reunion, banners].filter(Boolean).join(" "))}</small>`;
+          const r = v.room;
+          const progress = r?.prize ? "Souvenir · " + r.token : r?.open ? "Passage ouvert" : r?.visited ? "Visité" : "";
+          const details = [r?.title, progress, r?.service && "Comptoir utilisé", v.reunion, banners];
+          return `<p>${escapeHtml(v.area)} · <b>${label}</b></p><small>${escapeHtml(details.filter(Boolean).join(" · "))}</small>`;
         }).join("")).join("");
     }
     const escorts = snapshot.escorts || [];

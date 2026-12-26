@@ -6,6 +6,33 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Les deux étages des relais](interieurs-2d.jpg)
+
+Les huit vues montrent le comptoir, la montée et la réserve. Les 28 pièces
+partagent deux dispositions. La position des signes change avec le relais.
+L’échelle, l’ascenseur et le portique rejoignent la galerie. Le test ouvre
+les 28 cloisons et contrôle la réception du saut, la chute à l’étage inférieur,
+les deux sorties, la persistance du coffre et le débit unique du comptoir.
+
+### [Du point d’eau à la trace de pas](terrain.jpg)
+
+Le cadrage reste fixe pour comparer la source de Kai, le départ de feu au
+camp et la rupture de la vasque de Shigure. Treize points d’eau alimentent
+les chemins. Seuls cinq équipements au premier plan peuvent fuir après un
+coup. Cette sélection préserve les objectifs et les canalisations qui portent
+une plateforme. Les fuites persistent à la reprise. La boue modifie le son
+des appuis et les empreintes, sans modifier la portée des sauts.
+
+Au camp, deux touffes s’enflamment, puis deux autres. Une zone fauchée,
+un obstacle fermé ou l’eau coupe la transmission. Une réception dans l’eau
+éteint la touffe de la rive si elle est à portée. Les cendres durent le
+temps de la visite. La coupe reste efficace en mouvement réduit.
+
+La dernière ligne montre les empreintes du laboratoire avant et après
+rotation, puis leur disparition. Le contrôle des 17 intérieurs compare les
+pixels du sol avec et sans occultation. Le moteur conserve au maximum 32
+appuis en 2D et 20 par salle FPS. Les traces ne font pas partie de la sauvegarde.
+
 ### [Le retour des habitants](villages.jpg)
 
 Les 21 captures comparent un relais par acte, d’abord barricadé, puis éclairé et enfin ouvert. Les sauvegardes de contrôle isolent chaque étape. Un test parcourt les 84 états des 28 relais et allume les foyers en jeu. Il vérifie le passage des veilleurs entre les obstacles, leur alerte, le retour au calme et leur retrait des arènes verrouillées. Les cinq sauvetages ramènent dix habitants. Les sept héritages lèvent quatorze fanions, un au départ et un à destination. Le journal a été contrôlé en 360 × 740.
@@ -69,7 +96,7 @@ Les [comparaisons FPS](lumieres-fps.jpg) montrent les nouvelles ombres de contac
 
 Les trois colonnes montrent le même cadrage avant le choc, 170 ms après et une seconde après. Les cônes debout basculent séparément sur leur base et le troisième glisse au sol. En FPS, l’extinction d’un brasero ou d’un relais modifie aussi les murs et le sol. En mouvement réduit et à la reprise de partie, seul le résultat final apparaît.
 
-Les tests déclenchent les 178 objets de la route et les 244 des intérieurs. Les 228 sources d’étourdissement direct ont une portée maximale de 112 px en 2D et de 2,25 cases en FPS. Les tests de visée incluent 215 angles bloqués par des murs. Les arènes du refuge conservent leur mobilier intact.
+Les tests déclenchent les 183 objets de la route et les 244 des intérieurs. Les 233 sources d’étourdissement direct ont une portée maximale de 112 px en 2D et de 2,25 cases en FPS. Les tests de visée incluent 215 angles bloqués par des murs. Les arènes du refuge conservent leur mobilier intact.
 
 ### [Propagation d’un choc](chaines.jpg)
 
@@ -183,6 +210,26 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Six manœuvres et la protection des alliés](manoeuvres.jpg)
+
+Les 18 vues isolent des rencontres contrôlées. À 33 et 16,67 ms, le saut de
+revers atteint 62 px et le débordement en salle sépare les assaillants de
+128° dans la scène d’essai. Ces mesures dépendent de l’espace libre.
+L’essai contrôle aussi l’embuscade, la relève et la parade alliée aux deux
+cadences. Les boss et les duels conservent leurs propres règles.
+
+### [Les chroniques du Yomi](chroniques.jpg)
+
+Le cadrage de profil réunit les silhouettes d’Akio et du gardien, y compris
+pour les deux rencontres FPS. Le jeu distingue les deux apparitions du daimyō.
+Le test vérifie les 36 répliques des 12 rencontres. Chaque présentation
+dure 5,4 s, la victoire
+3,6 s et les six traversées 4,2 s chacune. La caméra attend un moment libre
+avant de lancer une scène. La mise en scène des 38 contacts laisse les choix
+au joueur. Le test vérifie les sous-titres sur trois formats, les commandes
+de passage au clavier, au toucher et à la manette simulée, ainsi que l’image
+fixe quand le système demande moins de mouvement.
+
 ### [Prises et visées en combat](gestes-combat.jpg)
 
 Les 32 captures montrent deux vues de la taille, de la remontée, de l’estoc, de la frappe lourde, de la garde, du changement d’arme et du tir. Le contrôle utilise les deux profils et la vue subjective. Sur six instants par geste, il compare les paumes aux pixels opaques de l’arme après rotation et recadrage. Le centre d’un profil de largeur impaire tombe à un demi-pixel du bord d’un pixel. Le test tient compte de cet ancrage et vérifie séparément le départ de l’éclair sur les trois armes à feu.
@@ -274,7 +321,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

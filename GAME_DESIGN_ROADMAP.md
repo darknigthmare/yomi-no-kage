@@ -18,7 +18,11 @@ route complète de la forêt de Kai au Shogun Zero :
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | Décors 2D | 830 placements, 120 modèles |
-| Décors réactifs | 178 en 2D, 244 en FPS, 228 sources d’étourdissement direct |
+| Décors réactifs | 183 en 2D, 244 en FPS, 233 sources d’étourdissement direct |
+| [Intérieurs explorables](docs/interieurs-2d.jpg) | 28 salles à étage, trois familles d’énigmes et 28 souvenirs |
+| [Manœuvres](docs/manoeuvres.jpg) | Six manœuvres et une protection commune aux deux vues |
+| [Terrain](docs/terrain.jpg) | 13 sources, cinq fuites et des traces dans les deux vues |
+| [Mise en scène](docs/chroniques.jpg) | 12 gardiens, six changements d’acte et 38 dialogues |
 | Réserves facultatives | 28 zones sur 28, 14 soins et 14 recharges |
 | Accessoires FPS | 525 placements, 23 modèles, 38 lieux, 217 sources lumineuses et 25 bassins |
 | Plateformes | 264 fixes et 14 passerelles activées aux foyers |
@@ -208,7 +212,7 @@ les accès des anciennes parties. Vérifier en partie libre la lisibilité des
 
 Les [passants et la faune](docs/monde-vivant.jpg) occupent 92 emplacements
 ou parcours dans les rues. Les [essais de destruction](docs/incendies.jpg)
-suivent les éclats de 277 objets et la durée du feu en 2D et FPS.
+suivent les éclats de 281 objets et la durée du feu en 2D et FPS.
 
 Travail restant :
 
@@ -476,7 +480,10 @@ Les [28 relais](docs/villages.jpg) changent d’état avec les foyers,
 les zones sécurisées et les sauvetages. Dix habitants reviennent après
 les cinq sauvetages. Deux fanions matérialisent chaque héritage.
 
-- relire les introductions et bilans du journal et mettre les transitions en scène ;
+- diversifier les deux dispositions des relais et mesurer le temps de recherche des passages ;
+- mesurer les interceptions alliées et les dégâts subis face aux tenailles selon la difficulté ;
+- tester les traces, les reflets et les feux simultanés sur téléphone physique ;
+- relire les répliques des gardiens et vérifier la durée des sous-titres avec des joueurs ;
 - ajouter dialogues de refuge, survivants et antagonistes ;
 - donner aux héritiers des répliques qui évoquent le retour des rescapés ;
 - intégrer journaux, indices et codex sans interrompre le rythme ;

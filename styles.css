@@ -2405,3 +2405,92 @@ body[data-controls="pad"] .screen-overlay.active :is(button, select, input, summ
   .campaign-footer .pixel-button { min-height: 2rem; font-size: .6rem; }
   .campaign-resources span { letter-spacing: normal; white-space: normal; }
 }
+
+/* Scènes de campagne. La pause reste accessible en plein écran et au toucher. */
+body[data-chronicle] .hud, body[data-chronicle] .touch-controls,
+body[data-chronicle] .announcement, body[data-chronicle] .damage-flash,
+body[data-chronicle] .icon-button:not(.pause-button), body[data-chronicle] #touch-look {
+  display: none !important;
+}
+body[data-chronicle] #game-canvas {
+  inset: 0;
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+body[data-chronicle] .pause-button {
+  transition-property: none;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 24;
+  width: 44px;
+}
+body[data-chronicle] .pause-button span {
+  width: 13px;
+  height: 15px;
+  border-inline: 4px solid currentColor;
+  font-size: 0;
+}
+#chronicle-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 23;
+  color: #fff3da;
+  pointer-events: none;
+  background: linear-gradient(#060912f2, #06091233 16%, transparent 25% 63%, #060912df 79%, #060912 100%);
+}
+#chronicle-panel button {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: calc(max(12px, env(safe-area-inset-right)) + 54px);
+  pointer-events: auto;
+  min-height: 44px;
+  min-width: 76px;
+}
+.chronicle-place, #chronicle-panel small {
+  color: #ffcd81;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font: bold clamp(.73rem, 1.24vw, 1.1rem)/1.28 "Courier New", monospace;
+}
+.chronicle-place {
+  position: absolute;
+  top: max(17px, env(safe-area-inset-top));
+  left: 5%;
+  max-width: calc(94% - 164px);
+  text-shadow: 0 2px 3px #000;
+}
+#chronicle-panel div {
+  position: absolute;
+  left: 5%;
+  right: 4%;
+  bottom: max(4%, env(safe-area-inset-bottom));
+  border-left: 4px solid #ca503d;
+  padding: 0 0 0 2%;
+  text-shadow: 1px 2px 4px #000;
+  font: clamp(1rem, 1.95vw, 1.72rem)/1.24 Georgia, serif;
+}
+#chronicle-panel h2 { margin: .1em 0; font: bold clamp(1.45rem, 4vw, 3.8rem)/1.04 Georgia, serif; }
+#chronicle-panel p { margin: 0; text-wrap: pretty; }
+body[data-chronicle="dialogue"] #encounter-screen {
+  align-items: flex-end;
+  padding-bottom: max(2%, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent 45%, #050611ce);
+}
+body[data-chronicle="dialogue"] .encounter-panel { width: min(94%, 54rem); }
+@media (max-height: 490px), (max-width: 680px) {
+  #chronicle-panel div { bottom: max(3%, env(safe-area-inset-bottom)); font-size: clamp(.85rem, 2.2vw, 1rem); }
+  #chronicle-panel h2 { font-size: clamp(1.2rem, 3vw, 1.7rem); }
+  .chronicle-place, #chronicle-panel small { font-size: .73rem; letter-spacing: .05em; }
+  .chronicle-place { top: max(10px, env(safe-area-inset-top)); }
+}
+@media (orientation: portrait) and (max-width: 760px), (orientation: portrait) and (pointer: coarse) {
+  body[data-chronicle] #game-canvas {
+    background: linear-gradient(#080914ee, #0d0e16ce, #080813ef),
+      url("assets/kage-no-eki-key-art.png") center / cover;
+  }
+  #chronicle-panel div { bottom: 17%; font-size: clamp(.94rem, 3.9vw, 1.25rem); }
+  #chronicle-panel h2 { font-size: clamp(1.3rem, 6vw, 2rem); }
+  body[data-chronicle="dialogue"] #game-canvas { object-position: center 33%; }
+  body[data-chronicle="dialogue"] #encounter-screen { padding-bottom: 5vh; }
+}

@@ -50,11 +50,15 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Rencontres](docs/rencontres.jpg) | 37 personnes et un relais de maintenance, 7 livraisons et 7 marchands |
 | [Gestes d’Akio](docs/mouvements-avances.jpg) | Prise de rebord en 2D, freinage, charge et finition en 2D et FPS |
 | [Plaques détachables](docs/armures-combat.jpg) | 21 modèles, 38 porteurs en 2D et 36 en FPS |
-| [Objets réactifs](docs/decors-reactifs.jpg) | 178 en 2D et 244 en FPS, hors réserves |
-| [Éclats et incendies](docs/incendies.jpg) | 277 objets se fragmentent et 108 peuvent déclencher un incendie |
+| [Objets réactifs](docs/decors-reactifs.jpg) | 183 en 2D et 244 en FPS, hors réserves |
+| [Éclats et incendies](docs/incendies.jpg) | 281 objets se fragmentent et 108 peuvent déclencher un incendie |
 | [Réactions en chaîne](docs/chaines.jpg) | 28 zones et 17 intérieurs, jusqu’à trois relais après l’impact |
 | [Gestes de combat](docs/gestes-combat.jpg) | 44 armes de mêlée et 10 armes de tir, dont le kunai commun aux deux groupes |
 | [Retour des habitants](docs/villages.jpg) | 28 relais, 28 rondes, 5 scènes après sauvetage |
+| [Intérieurs des relais](docs/interieurs-2d.jpg) | 28 comptoirs, 28 passages à l’étage, 28 souvenirs |
+| [Manœuvres et soutien](docs/manoeuvres.jpg) | 6 manœuvres, protection de la ronde, des escortes et des lanternes |
+| [Eau, boue et feu](docs/terrain.jpg) | 13 points d’eau, 5 fuites, empreintes dans les deux vues |
+| [Chroniques en scène](docs/chroniques.jpg) | 12 face-à-face, 12 victoires, 6 traversées, 38 dialogues |
 | [Métamorphoses des boss](docs/phases-boss.jpg) | 12 combats de campagne, 3 formes chacun et 12 attaques de rupture |
 | [Herbes et lumière](docs/sillage.jpg) | 124 touffes dans 10 zones, projections au sol dans les 17 intérieurs FPS |
 | [Armes à deux mains d’Akio](docs/akio-prises.jpg) | 30 armes, 5 070 projections de la main d’appui |
@@ -182,6 +186,19 @@ Chaque héritage reçu fait apparaître un fanion aux deux extrémités du traje
 Consulte **Relais ouverts** dans le journal du refuge pour retrouver les
 habitants. Les sept marchands assurent toujours les échanges.
 
+**[Explorer un relais](docs/interieurs-2d.jpg).** Une fois la rue calme, place-toi
+devant le relais ouvert et appuie sur **E** ou **RB**. Si un voyageur se tient
+devant le seuil, utilise **V**. Termine d’abord toute escorte en cours.
+Le comptoir propose un repas, un achat de yomogi, des mon ou du tamahagane.
+Chaque service est disponible une seule fois.
+
+À l’étage, active les signes dans l’ordre indiqué. À Tokyo, chaque interrupteur
+inverse son voyant et ceux de ses voisins. Allume les trois pour ouvrir le
+passage. Saute la brèche à droite pour atteindre le coffre et la sortie
+secrète. En cas de chute, remonte par la gauche. Chaque coffre rapporte un
+souvenir et **12 mon**. Le journal suit séparément les visites, les passages
+et les souvenirs. La reprise au foyer conserve les ouvertures et les achats.
+
 Allume un foyer pour éveiller une grue de papier. Suis-la vers le fragment
 encore sur place, puis vers la réserve. Dans quatorze zones, une
 [passerelle lumineuse](docs/passages.jpg) relie deux appuis au-dessus de
@@ -241,6 +258,22 @@ Pour interrompre un tir, place un autre ennemi entre le tireur et toi.
 En 2D, le tireur attend une ouverture. En FPS, il peut te contourner.
 Surveille le deuxième adversaire dès l’impact du premier.
 
+**[Sortir d’une tenaille](docs/manoeuvres.jpg).** Si un garde bondit par-dessus
+toi, repère son point de chute. En FPS, recule vers un passage étroit pour
+empêcher le second garde de te déborder. À 40 % de ses PV ou moins, un
+adversaire peut se replier une fois sous la couverture de son partenaire.
+
+Un guetteur ou ton compagnon d’escorte à portée peut intercepter une attaque
+ordinaire dans ton dos, et même de face à 36 PV ou moins. En FPS, le sceau
+du relais en veille ou une lanterne de sauvetage offre la même protection.
+Il faut attendre 13 secondes de jeu entre deux interventions, 9 si le relais
+est ouvert. Le délai continue quand tu franchis une porte.
+
+**[Face aux gardiens](docs/chroniques.jpg).** L’introduction se déclenche à
+vue avant le combat. Si le combat est engagé, tu gardes la main. Le temps de
+jeu s’arrête pendant les plans de victoire et les traversées entre les actes.
+Utilise **Entrée** ou **Passer** pour reprendre aussitôt.
+
 **[Couper les renforts d’un boss](docs/arenes-vivantes.jpg).** Au son du
 cor, regarde l’étendard. Le scribe réagit à tes dernières attaques. Deux
 tirs appellent un **Trait** à franchir en sautant ou à éviter de côté en
@@ -282,6 +315,14 @@ tranche les tiges. Elles repoussent en cinq secondes. En FPS, les caissons
 de papier et les tubes de lumière projettent leur motif sur le sol. Les
 éclats d’armure et de cloison rebondissent contre les murs et restent à
 l’endroit du choc quand tu tournes le regard.
+
+**[Du bassin au coupe-feu](docs/terrain.jpg).** Saute dans l’eau à proximité
+d’herbes en feu pour les éteindre. Coupe les tiges à l’avance pour freiner
+les étincelles. Les touffes brûlées restent calcinées pendant la visite.
+La pluie forte bloque la propagation. Les flaques suivent les sources,
+les vannes et les fuites des pompes. À la sortie, la boue change le bruit
+de tes pas et la couleur des empreintes. En FPS, retourne-toi dans les six
+secondes pour retrouver tes traces.
 
 - **Nuages volumétriques.** Ils dérivent devant les ciels peints dans les
   zones ouvertes. La lune visible les éclaire et ils peuvent la voiler.
@@ -589,6 +630,10 @@ node tools/test-escorts-browser.cjs
 node tools/test-living-arenas-browser.cjs
 node tools/test-immersion-browser.cjs
 node tools/test-field-effects-browser.cjs
+node tools/test-terrain-browser.cjs
+node tools/test-relay-rooms-browser.cjs
+node tools/test-manoeuvres-browser.cjs
+node tools/test-chronicles-browser.cjs
 node tools/test-villages-browser.cjs
 node tools/test-boss-phases-browser.cjs
 node tools/test-roadside-life-browser.cjs

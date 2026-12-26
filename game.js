@@ -2555,6 +2555,8 @@
       playerPosture: 0,
       playerPostureDelay: 0,
       perfectParries: 0,
+      watchCover: null,
+      watchReady: 0,
       settings: persistedGameSettings(),
       rangedViewTimer: 0,
       lastRangedWeaponId: null,
@@ -3624,6 +3626,7 @@
       areaId,
       roadside: roadsideLife(areaId),
       village: villageStreet(areaId),
+      room: null,
       width: area?.width || 2500,
       cameraX: 0,
       player: {
@@ -4274,7 +4277,7 @@
   }
 
   function nearestSidePortal(rangeScale = 1) {
-    if (game.mode !== "side") return null;
+    if (game.mode !== "side" || game.side.room) return null;
     const p = game.side.player;
     const feetY = p.y + p.h;
     return currentSidePortals()
@@ -4301,6 +4304,7 @@
     if (!targetArea) return false;
     suspendEscort();
     if (game.side.areaId !== areaId || resetProjectiles) {
+      leaveFormation(game.side);
       for (const e of game.side.enemies) if (e.banner) {
         e.banner.attack = 0;
         e.rupture = null;
@@ -4328,6 +4332,7 @@
     side.areaId = areaId;
     side.roadside = roadsideLife(areaId);
     side.village = villageStreet(areaId);
+    side.room = null;
     side.guide = side.litPlatforms = null;
     const hearth = targetArea.checkpoints?.[0];
     if (hearth && game.consumedCheckpointIds.has(hearth.id)) wakeHearth(targetArea, hearth);
@@ -4463,8 +4468,12 @@
     const travel = game.pendingTravel;
     travel.swapped = true;
     if (travel.type === "side") {
+      const departed = currentSideArea();
       setCurrentSideArea(travel.areaId, travel.spawnId, true);
       const area = currentSideArea();
+      if (area?.actOrder > departed?.actOrder && !game.side.room && !game.duel && !game.epilogue) {
+        game.eraCrossing = { from: departed, to: area };
+      }
       announce(`${String(area?.label || "NOUVELLE ZONE").toUpperCase()} — PLAN PROFOND`);
     }
     return true;
@@ -4569,6 +4578,7 @@
   }
 
   async function startGame(options = {}) {
+    closeChronicle();
     const continueRequested = options === true || options?.continue === true;
     const selectedLoadout = normalizePlayerLoadout(
       window.KageLoadout?.getCurrentLoadout?.()
@@ -4634,6 +4644,7 @@
   }
 
   function prepareNewGameBriefing() {
+    closeChronicle();
     try { window.KageSave?.reset?.({ preserveSettings: true }); } catch (_) { /* sauvegarde facultative */ }
     game = createGameState();
     applyRosterToGame(game);
@@ -4643,6 +4654,7 @@
   }
 
   function returnToTitle() {
+    closeChronicle();
     if (game.duel) finishDuel("left");
     document.exitPointerLock?.();
     game.status = "title";
@@ -4692,6 +4704,7 @@
           const { stage, reunion, families } = villageProgress(a, profile);
           return {
             area: a.label, stage, reunion: VILLAGE_RESCUES[reunion],
+            room: window.KageRooms?.record(a.id, profile),
             banners: families.map(r => r.name),
           };
         }),
@@ -4759,7 +4772,7 @@
         fragment, cache: Boolean(mission?.detour && !game.takenPickupIds.has(mission.detour.id)),
       });
     }
-    const available = game.mode === "side" && !game.pendingTravel && game.transition <= 0.05
+    const available = game.mode === "side" && !game.side.room && !game.pendingTravel && game.transition <= 0.05
       && !game.side.activeEncounterId && !game.side.enemies.some(isEnemyAlive)
       && destinations.some(entry => entry.areaId === game.side.areaId);
     return { destinations, available };
@@ -5122,6 +5135,7 @@
       enemy.ai.heading = Math.atan2(player.y - enemy.y, player.x - enemy.x);
     });
     clearHeldControls();
+    closeChronicle();
     game = trial;
     game.status = "playing";
     document.body.dataset.state = "playing";
@@ -5293,6 +5307,13 @@
         side ? place : null, SIDE_GROUND_Y, W, side ? null : fpsAmbienceCue(place), side ? game.side.village : null,
       );
       if (side && game.side.litPlatforms) game.atmosphere.setPlatforms(game.side.litPlatforms);
+      if (side && game.brokenScenery.size) {
+        for (const prop of place.props) {
+          if (game.brokenScenery.has(prop.id) && SCENERY_MATERIAL[prop.file] === "mist") {
+            game.atmosphere.spill(sceneryX(prop));
+          }
+        }
+      }
     }
     return game.atmosphere;
   }
@@ -5354,14 +5375,38 @@
   }
 
   function moveStems(dt, reach = 0) {
-    if (game.settings?.reducedMotion) return;
     const swipe = reach ? x => canStrikeSideProp(game.side.player, x, reach) : null;
     currentAtmosphere()?.disturb(game.side, dt, swipe, (dx, sliced) => {
       playAudio("playObjectiveCue", "foliage", { pan: clamp(dx / 100, -1, 1), sliced });
-    });
+    }, game.settings?.reducedMotion);
+  }
+
+  function brushEffect(x, cue) {
+    const p = game.side.player;
+    if (Math.abs(p.x - x) <= 360) playAudio("playObjectiveCue", cue, { pan: soundBearing(p, x) });
+    if (cue !== "brush-fire") return;
+    for (const e of game.side.enemies) {
+      if (!isEnemyAlive(e) || e.boss || isMassiveEnemy(e) || e.hurtTimer > 0) continue;
+      const center = e.x + e.w / 2;
+      if (Math.abs(center - x) <= 26 && Math.abs(e.y + e.h - SIDE_GROUND_Y) < 30
+          && !sideStrikeBlocked(center, x)) staggerByScenery(e, 0.55);
+    }
   }
 
   function update(dt, activeSeconds = dt) {
+    if (game.chronicle) return;
+    const room = game.side.room;
+    if (room) {
+      // Figer l'horloge de la rue, y compris les feux et délais de combat.
+      const time = game.timeByAct[currentSideArea().actId] ||= { side: 0, fps: 0 };
+      time.side += activeSeconds;
+      const dir = Number(key("d") || key("ArrowRight")) - Number(key("a") || key("ArrowLeft"));
+      window.KageRooms.update(room, dt, dir, input.jumpQueued, key("Shift") || input.touchSprint,
+        game.settings.reducedMotion, playAudio);
+      input.jumpQueued = false;
+      updateHud();
+      return;
+    }
     // Seule la simulation est plafonnée à 33 ms. Le chrono mesure le temps
     // actif réel, même sur un écran lent. Les menus arrêtent les deux.
     game.elapsed += activeSeconds;
@@ -5682,12 +5727,18 @@
     p.landingTimer = landing ? PLAYER_LANDING_DURATION
       : p.grounded ? Math.max(0, (p.landingTimer || 0) - dt) : 0;
     if (landing || (p.grounded && horizontalTravel > 0.01)) {
-      p.footstepSurface = landedSurface?.ground && currentAtmosphere()?.wet
-        ? "water" : sideFootstepSurface(landedSurface);
+      const base = sideFootstepSurface(landedSurface);
+      p.footstepSurface = landedSurface?.ground ? currentAtmosphere()?.surfaceAt(p.x + p.w / 2, base) ?? base : base;
     }
     if (landing) {
       const power = clamp(fallingSpeed / 280, 0.32, 1);
       playAudio("playLanding", p.footstepSurface, power);
+      if (landedSurface?.ground && p.footstepSurface === "water") {
+        currentAtmosphere()?.splashAt(p.x + p.w / 2, power, sideStrikeBlocked, brushEffect);
+      }
+      if (landedSurface?.ground && !game.settings?.reducedMotion) {
+        currentAtmosphere()?.footprint(p.x + p.w / 2, SIDE_GROUND_Y, p.footstepSurface, p.facing, power);
+      }
       signalAt("landing", p.x + p.w / 2, p.y + p.h, power);
     }
     if (p.grounded && horizontalTravel > 0.01) {
@@ -5698,8 +5749,12 @@
       if (!previousDistance || Math.floor(previousDistance / stride) !== Math.floor(p.walkDistance / stride)) {
         if (!landing) {
           playAudio("playFootstep", p.footstepSurface);
-          if (sprint || p.footstepSurface === "water") {
-            signalAt("step", p.x + p.w / 2 - p.facing * 4, p.y + p.h, sprint ? 0.45 : 0.32);
+          const power = sprint ? 0.65 : 0.38;
+          if (landedSurface?.ground && !game.settings?.reducedMotion) {
+            currentAtmosphere()?.footprint(p.x + p.w / 2, SIDE_GROUND_Y, p.footstepSurface, p.facing, power);
+          }
+          if (sprint || p.footstepSurface === "water" || p.footstepSurface === "mud") {
+            signalAt("step", p.x + p.w / 2, p.y + p.h, power);
           }
         }
       }
@@ -5719,6 +5774,9 @@
     updateVillageWatch(side, dt);
     updateEscort(side, dt);
     moveStems(dt);
+    if (!game.duel && game.transition <= 0) {
+      currentAtmosphere()?.spread(p.x + p.w / 2, sideStrikeBlocked, brushEffect);
+    }
     updateParticles(side.particles, dt);
     const cameraMin = activeEncounter?.bounds
       ? Math.max(chapterRules.cameraMinX, activeEncounter.bounds.x)
@@ -6139,7 +6197,7 @@
     if (source.boss || game.duel || source.ai.memoryTime > 0) return;
     const { player, enemies } = mission || game.side;
     let nearest = null;
-    let radius = mission ? 3 : 144;
+    let radius = mission ? 3 : 210;
     for (const other of enemies) {
       if (other === source || other.boss || !isEnemyAlive(other) || !other.ai
         || other.ai.memoryTime > 0 || !["idle", "patrol", "investigate"].includes(other.ai.state)) continue;
@@ -6161,6 +6219,204 @@
       recordEnemyStimulus(nearest, player.x + player.w / 2, "ally");
     }
     nearest.ai.memoryTime = Math.min(1.5, nearest.ai.memoryDuration);
+    // L'éclaireur avance seul. Le partenaire de dos ou à l'abri attend
+    // avant de sortir, sans recevoir les déplacements ultérieurs d'Akio.
+    const gap = mission ? Math.hypot(nearest.x - player.x, nearest.y - player.y)
+      : Math.abs(nearest.x + nearest.w / 2 - player.x - player.w / 2);
+    if (gap > (mission ? 1.4 : 42) && !nearest.order && !nearest.regroup
+        && !game.side.room && !nearest.hurtTimer && !nearest.attack && !isMassiveEnemy(nearest)) {
+      nearest.order = { kind: "ambush", left: 0.62, duration: 0.62 };
+      nearest.attackCooldown = Math.max(nearest.attackCooldown, 0.85);
+    }
+  }
+
+  // Les ordres n'existent que le temps du combat. Ils ne changent ni
+  // l'effectif de la zone ni le profil de perception d'une patrouille.
+  function pincerSignal(e, mission) {
+    const p = (mission || game.side).player;
+    const pan = mission ? Math.sin(Math.atan2(e.y - p.y, e.x - p.x) - p.angle)
+      : clamp((e.x - p.x) / 230, -1, 1);
+    playAudio("playObjectiveCue", "pincer", { pan });
+  }
+
+  function squadOrder(e, kind, duration, path = {}) {
+    e.order = { kind, left: duration, duration, ...path };
+    e.regroup = 6;
+  }
+
+  function leaveFormation(area) {
+    game.watchCover = null;
+    for (const e of area.enemies) {
+      if (e.order?.kind === "vault") e.y = e.order.floor;
+      e.order = null;
+      e.regroup = 0;
+    }
+  }
+
+  function vaultPath(e, p) {
+    const start = e.x + e.w / 2, px = p.x + p.w / 2;
+    const end = px + Math.sign(px - start) * 44;
+    const band = sideEnemyNavigationBand(e);
+    if (e.ai.platformId || !p.grounded || Math.abs(e.y + e.h - SIDE_GROUND_Y) > 1
+        || end - e.w / 2 < band.minX || end - e.w / 2 > band.maxX
+        || sideStrikeBlocked(start, end) || !canOccupySideEnemy(e, end - e.w / 2)) return null;
+    // L'arc entier doit tenir entre deux portes, sous les passerelles
+    // et hors des supports de décor, pas seulement le point d'arrivée.
+    const left = Math.min(start, end) - e.w / 2, right = Math.max(start, end) + e.w / 2;
+    if (currentSidePlatforms().some(o => left < o.x + o.w && right > o.x
+        && o.y < SIDE_GROUND_Y - 1 && o.y + o.h > e.y - 64)) return null;
+    return { start, end, floor: e.y };
+  }
+
+  function advanceVault(e) {
+    const order = e.order;
+    if (order?.kind !== "vault") return false;
+    const t = clamp(1 - order.left / 0.72, 0, 1);
+    if ((!t && (e.hurtTimer || e.knockbackVx)) || !isEnemyAlive(e)) {
+      e.y = order.floor;
+      e.order = null;
+      return false;
+    }
+    const x = order.start + (order.end - order.start) * t;
+    e.y = order.floor - 4 * 62 * t * (1 - t);
+    if (canOccupySideEnemy(e, x - e.w / 2)) e.x = x - e.w / 2;
+    e.ai.moveVelocity = t > 0 ? (order.end - order.start) / 0.72 : 0;
+    if (t >= 1) {
+      e.facing = Math.sign(game.side.player.x - e.x) || -e.facing;
+      squadOrder(e, "pincer", 1.2);
+      e.attackCooldown = Math.max(e.attackCooldown, 0.32);
+    }
+    return true;
+  }
+
+  // Chercher une trajectoire en deux temps autour du joueur. Un couloir
+  // étroit conserve la file et le calcul de ligne de tir ordinaire.
+  function pincerPath(e, front, mission) {
+    const p = mission.player;
+    const bearing = Math.atan2(front.y - p.y, front.x - p.x);
+    const cross = (front.x - p.x) * (e.y - p.y) - (front.y - p.y) * (e.x - p.x);
+    const side = cross < 0 ? -1 : 1;
+    const point = (angle, distance) => ({
+      x: p.x + distance * Math.cos(angle), y: p.y + distance * Math.sin(angle),
+    });
+    for (const sign of [side, -side]) {
+      const mid = point(bearing + sign * 1.15, 1.38);
+      const end = point(bearing + sign * 2.26, 1.02);
+      if ([mid, end].every(q => canOccupyFps(mission, q.x, q.y, fpsEnemyRadius(e), e)
+          && lineOfSight(mission, q.x, q.y, p.x, p.y))
+          && lineOfSight(mission, e.x, e.y, mid.x, mid.y)
+          && lineOfSight(mission, mid.x, mid.y, end.x, end.y)) return { mid, end };
+    }
+    return null;
+  }
+
+  function updateSquad(dt, mission = null) {
+    if (game.duel || game.side.room) return;
+    const { player: p, enemies } = mission || game.side;
+    const pair = [];
+    for (const e of enemies) {
+      if (e.boss || e.dead || isMassiveEnemy(e)) continue;
+      e.regroup = Math.max(0, (e.regroup || 0) - dt);
+      const order = e.order;
+      if (order) {
+        order.left = Math.max(0, order.left - dt);
+        if (order.kind === "vault") continue;
+        if (e.hurtTimer > 0 || !isEnemyAlive(e)) e.order = null;
+        else if (!order.left) {
+          if (order.kind === "ambush") pincerSignal(e, mission);
+          e.order = null;
+        }
+      }
+      if (!isEnemyAlive(e) || e.attack || e.hurtTimer || e.order || !e.ai?.targetVisible
+          || e.ai.state !== "pursue") continue;
+      const dx = mission ? e.x - p.x : e.x + e.w / 2 - p.x - p.w / 2;
+      const dy = mission ? e.y - p.y : 0;
+      const dist = Math.hypot(dx, dy);
+      if (dist > (mission ? 3.6 : 210)) continue;
+      if (mission ? !lineOfSight(mission, p.x, p.y, e.x, e.y)
+        : sideStrikeBlocked(p.x + p.w / 2, e.x + e.w / 2)) continue;
+      pair.push({ e, dx, dy, dist });
+    }
+    if (pair.length < 2 || game.transition > 0 || game.engagementGrace > 0) return;
+    pair.sort((a, b) => a.dist - b.dist);
+    const [lead, second] = pair;
+    const a = lead.e, b = second.e;
+    if (mission ? !lineOfSight(mission, a.x, a.y, b.x, b.y)
+      : a.ai.platformId !== b.ai.platformId) return;
+    // Une seule relève par combattant blessé. Le partenaire prend
+    // l'initiative mais respecte toujours la fenêtre de frappe commune.
+    const wounded = [a, b].find(e => !e.fellBack && e.hp <= e.maxHp * 0.4);
+    if (wounded) {
+      wounded.fellBack = true;
+      squadOrder(wounded, "retreat", 0.94);
+      const partner = wounded === a ? b : a;
+      const path = !mission && partner === b && lead.dx * second.dx > 0
+        && second.dist < 150 && second.dist - lead.dist > 48
+        && partner.behaviorFamily === "melee" && partner.legGuard !== 2 && vaultPath(partner, p);
+      if (path) squadOrder(partner, "vault", 1.18, path);
+      else squadOrder(partner, "cover", 1.35);
+      return;
+    }
+    if (a.regroup || b.regroup) return;
+    if (lead.dx * second.dx + lead.dy * second.dy < 0) {
+      squadOrder(a, "pincer", 1.48);
+      squadOrder(b, "pincer", 1.48);
+    } else if (mission) {
+      if (second.dist < 1.16 || fpsEnemyCombatProfile(b).ranged) return;
+      const path = pincerPath(b, a, mission);
+      if (!path) return;
+      squadOrder(b, "flank", 3.9, path);
+      squadOrder(a, "cover", 1.6);
+    } else {
+      if (lead.dist < 42 || lead.dist > 92 || sideEnemyCombatProfile(a).ranged
+          || a.behaviorFamily === "shield" || a.legGuard === 2) return;
+      const path = vaultPath(a, p);
+      if (!path) return;
+      squadOrder(a, "vault", 1.18, path);
+      squadOrder(b, "cover", 1.46);
+    }
+    pincerSignal(b, mission);
+  }
+
+  function followSquadOrder(e, profile, dt, mission = null) {
+    const order = e.order;
+    if (!order || e.attack || game.duel || game.side.room) return false;
+    const p = (mission || game.side).player;
+    const heading = mission ? Math.atan2(p.y - e.y, p.x - e.x) : 0;
+    if (order.kind === "ambush") {
+      if (mission) e.ai.heading = Math.atan2(e.ai.lastKnownY - e.y, e.ai.lastKnownX - e.x);
+      else e.facing = Math.sign(e.ai.lastKnownX - e.x) || e.facing;
+      return true;
+    }
+    if (!e.ai.targetVisible) {
+      e.order = null;
+      return false;
+    }
+    if (order.kind === "flank") {
+      if (Math.hypot(e.x - order.mid.x, e.y - order.mid.y) < 0.2) order.turned = true;
+      const goal = order.turned ? order.end : order.mid;
+      if (Math.hypot(e.x - goal.x, e.y - goal.y) < 0.19
+          || !lineOfSight(mission, e.x, e.y, goal.x, goal.y) || e.ai.stuckTime > 0.25) {
+        squadOrder(e, "pincer", 1.18);
+        return false;
+      }
+      moveFpsEnemyToward(mission, e, goal.x, goal.y, profile.speed * 1.52 * dt, dt);
+      e.ai.heading = heading;
+      return true;
+    }
+    if (order.kind !== "retreat") return false;
+    let moved;
+    if (mission) {
+      moved = moveFpsEnemyToward(mission, e, e.x - Math.cos(heading), e.y - Math.sin(heading),
+        profile.speed * 1.65 * dt, dt);
+      e.ai.heading = heading;
+    } else {
+      const facing = Math.sign(p.x + p.w / 2 - e.x - e.w / 2) || e.facing;
+      moved = moveSideEnemyToward(e, e.x - facing * 80, profile.speed * 1.65, dt);
+      e.facing = facing;
+    }
+    if (!moved) e.order = null;
+    return moved;
   }
 
   // Une seule préparation de frappe à lire. La relève peut armer son coup
@@ -6247,9 +6503,11 @@
     const candidateCenter = candidateX + enemy.w / 2;
     return game.side.enemies.every((other) => {
       if (other === enemy || !isEnemyVisible(other)) return true;
+      const spacing = (enemy.w + other.w) / 2 + 5;
+      if (other.order?.kind === "vault" && candidateBottom > other.order.floor
+          && Math.abs(candidateCenter - other.order.end) < spacing) return false;
       if (candidateBottom <= other.y || candidateTop >= other.y + other.h) return true;
       const otherCenter = other.x + other.w / 2;
-      const spacing = (enemy.w + other.w) / 2 + 5;
       return Math.abs(candidateCenter - otherCenter) >= spacing;
     });
   }
@@ -6617,6 +6875,7 @@
 
   function updateSideEnemies(dt) {
     const player = game.side.player;
+    updateSquad(dt);
     for (const enemy of game.side.enemies) {
       if (enemy.dead) continue;
       const ai = ensureSideEnemyAi(enemy);
@@ -6635,6 +6894,7 @@
       if (enemy.banner) updateBanner(enemy, dt);
       enemy.knockbackVx = approach(enemy.knockbackVx, 0, 420 * dt);
       if (enemy.weakPointTimer > 0) enemy.weakPointTimer = Math.max(0, enemy.weakPointTimer - dt);
+      if (advanceVault(enemy)) continue;
       if (Math.abs(enemy.knockbackVx) > 0.1) {
         const band = sideEnemyNavigationBand(enemy);
         const candidateX = clamp(
@@ -6755,6 +7015,7 @@
       }
 
       if (ai.state === "pursue") {
+        if (followSquadOrder(enemy, profile, dt)) continue;
         const targetX = ai.targetVisible || ai.targetAudible
           ? playerCenter
           : ai.lastKnownX;
@@ -6792,7 +7053,8 @@
               transitionEnemyAi(enemy, "attack", "in-range");
             }
           } else {
-            moveSideEnemyToward(enemy, targetX, profile.speed, dt);
+            const pace = enemy.order?.kind === "cover" || enemy.order?.kind === "pincer" ? 1.3 : 1;
+            moveSideEnemyToward(enemy, targetX, profile.speed * pace, dt);
           }
         }
       } else if (ai.state === "investigate") {
@@ -6883,7 +7145,7 @@
     if (prop.layer !== "world" || prop.id === area?.supply?.propId || !SCENERY_MATERIAL[prop.file]
         || prop.objectiveTargetId || prop.destructible) return false;
     if (prop.compositionRole === "roadside-detail") return true;
-    return (prop.file === "campfire-ring" || prop.file === "brasero-fer")
+    return (prop.file === "campfire-ring" || prop.file === "brasero-fer" || SCENERY_MATERIAL[prop.file] === "mist")
       && prop.colliderProfile?.type === "visualOnly" && !area.platforms.some(p => p.ownerPropId === prop.id);
   }
 
@@ -7020,6 +7282,9 @@
       const wet = !mission && (currentAtmosphere()?.wet
         ?? ["rain", "storm"].includes(currentSideArea()?.scenery?.weather));
       game.sceneryFires.set(prop.id, { end: game.elapsed + (wet ? 4 : 8) });
+      if (!mission) currentAtmosphere()?.kindle(sceneryX(prop));
+    } else if (!mission && kind === "mist") {
+      currentAtmosphere()?.spill(sceneryX(prop));
     } else if (mission && kind === "mist") {
       for (const other of fpsInterior.props) {
         if (game.sceneryFires.has(other.id) && Math.hypot(prop.x - other.x, prop.y - other.y) <= 3.2
@@ -7457,6 +7722,14 @@
       if (mission.stride >= 0.84) {
         mission.stride %= 0.84;
         playAudio("playFootstep", fpsFootstepSurface());
+        if (!game.settings?.reducedMotion) {
+          const p = mission.player;
+          const steps = mission.footprints ||= [];
+          if (steps.length >= 20) steps.shift();
+          const offset = mission.walkDistance < 0.84 ? 0.084 : -0.084;
+          steps.push({ x: p.x - Math.sin(p.angle) * offset, y: p.y + Math.cos(p.angle) * offset,
+            angle: p.angle, start: game.elapsed });
+        }
       }
     }
     // La courte transition sert de sas visuel : aucun ennemi ne peut frapper
@@ -7937,6 +8210,7 @@
 
   function updateFpsEnemies(mission, dt) {
     const player = mission.player;
+    updateSquad(dt, mission);
     for (const enemy of mission.enemies) {
       if (enemy.dead) continue;
       const ai = ensureFpsEnemyAi(enemy);
@@ -8075,6 +8349,7 @@
       }
 
       if (ai.state === "pursue") {
+        if (followSquadOrder(enemy, profile, dt, mission)) continue;
         const targetX = ai.targetVisible || ai.targetAudible
           ? player.x
           : ai.lastKnownX;
@@ -8120,7 +8395,7 @@
               enemy,
               goalX,
               goalY,
-              profile.speed * dt,
+              profile.speed * dt * (enemy.order?.kind === "cover" || enemy.order?.kind === "pincer" ? 1.2 : 1),
               dt,
             );
           } else {
@@ -8265,7 +8540,10 @@
   }
 
   function stopActionsForTravel() {
+    closeChronicle();
+    game.eraCrossing = game.lastGuardian = null;
     game.recoil = null;
+    leaveFormation(game.mode === "fps" ? currentMission() : game.side);
     for (const e of (game.mode === "fps" ? currentMission() : game.side).enemies) {
       if (e.banner) {
         e.banner.attack = 0;
@@ -8288,6 +8566,7 @@
   }
 
   function performGuard(active = true) {
+    if (game.side.room) return false;
     if (game.status !== "playing" || game.playerStagger > 0 || game.dodgeTimer > 0) return false;
     if (active && game.guardHeld) return true;
     game.guardHeld = Boolean(active);
@@ -8313,6 +8592,7 @@
   }
 
   function performDodge() {
+    if (game.side.room) return false;
     if (
       game.status !== "playing"
       || game.dodgeCooldown > 0
@@ -8402,6 +8682,7 @@
   }
 
   function beginPlayerAttack(kind = "light") {
+    if (game.side.room) return;
     const counter = game.counterTimer > 0 && kind === "light";
     const finisher = kind === "heavy" && finishingTarget();
     if (
@@ -8567,6 +8848,7 @@
   }
 
   function performRanged() {
+    if (game.side.room) return;
     if (
       game.status !== "playing"
       || game.attackCooldown > 0
@@ -8885,6 +9167,7 @@
         window.KageSave?.recordWeaponMastery?.(masteryWeaponId, xp);
       }
       if (enemy.boss) {
+        if (!game.duel && enemy.modularEntry) game.lastGuardian = enemy;
         const defeatedIds = [
           enemy.sourceId,
           enemy.rosterId,
@@ -8919,6 +9202,7 @@
         const rewardName = newlyUnlocked
           ? String(arsenalWeaponById(rewardWeaponId)?.name || rewardWeaponId).toUpperCase()
           : "";
+        if (rewardName) enemy.chronicleReward = rewardName;
         const victoryMessage = mode === "side"
           ? `${bossName} TOMBE`
           : `${bossName} TOMBE — PURIFIEZ L'AUTEL`;
@@ -8961,6 +9245,47 @@
       strength: source.attackKind === "charge" ? 1 : clamp(damage / 24, 0.4, 1),
       spirit: source.material === "spirit",
     };
+  }
+
+  // Le guetteur protège les arrières d'Akio et les blessés. Une fois
+  // sous terre, la lanterne du relais transmet son sceau à l'entrée.
+  function interceptWithWatch(source) {
+    const e = source.attacker;
+    if (!e?.ai || e.boss || game.duel || game.side.room || game.elapsed < game.watchReady
+        || !isEnemyAlive(e) || isMassiveEnemy(e)) return false;
+    const side = game.side;
+    const mission = source.mode === "fps" ? currentMission() : null;
+    const p = (mission || side).player;
+    const post = side.village;
+    const x = mission ? e.x : e.x + e.w / 2;
+    const dx = x - (mission ? p.x : p.x + p.w / 2);
+    const behind = mission ? dx * Math.cos(p.angle) + (e.y - p.y) * Math.sin(p.angle) < 0 : dx * p.facing < 0;
+    if (!behind && game.health > 36) return false;
+    let origin, label, pan;
+    if (mission) {
+      const lantern = mission.rescue && mission.lanterns.some(item => game.takenPickupIds.has(item.id));
+      if (!(mission.watch || lantern) || !lineOfSight(mission, p.x, p.y, e.x, e.y)) return false;
+      label = lantern ? "LANTERNE" : "SCEAU DU RELAIS";
+      pan = Math.sin(Math.atan2(e.y - p.y, dx) - p.angle);
+    } else {
+      const escort = side.escort?.phase === "fight" ? side.escort.actor : null;
+      const guard = post?.stage && !side.activeEncounterId ? post.guard : null;
+      const helper = [escort, guard].find(a => a && Math.abs(a.x - x) <= 210
+        && Math.abs(a.x - p.x) <= 246 && !sideStrikeBlocked(a.x, x) && !sideStrikeBlocked(a.x, p.x));
+      if (!helper || Math.abs(e.y + e.h - SIDE_GROUND_Y) > 40) return false;
+      origin = helper.x;
+      label = helper === guard ? "GUETTEUR" : side.escort.route.name.toUpperCase();
+      pan = clamp((origin - p.x) / 230, -1, 1);
+    }
+    // Partager le délai entre les deux vues pour que le seuil d'une
+    // porte ne permette pas de bloquer deux coups consécutifs.
+    game.watchReady = game.elapsed + (post?.stage === 2 ? 9 : 13);
+    game.watchCover = { time: game.elapsed, origin, x, label, pan, fps: Boolean(mission) };
+    staggerByScenery(e, 0.72);
+    e.order = null;
+    game.invulnerable = 0.22;
+    playAudio("playObjectiveCue", "watch-cover", { pan });
+    return true;
   }
 
   function damagePlayer(amount, source = {}) {
@@ -9015,6 +9340,7 @@
       return false;
     }
 
+    if (!guarding && interceptWithWatch(source)) return false;
     if (guarding) {
       const chargeMultiplier = source.attackKind === "charge" ? 1.35 : 1;
       const guardCost = Math.max(6, incomingDamage * 1.25 * chargeMultiplier);
@@ -9312,6 +9638,7 @@
   function nearbyTraveller() {
     const side = game.side;
     const p = side.player;
+    if (side.room) return null;
     if (game.mode !== "side" || game.pendingTravel || game.transition > 0.05 || game.duel
         || side.activeEncounterId || !p.grounded || game.attackTimer || game.rangedViewTimer
         || game.hurtTimer || game.dodgeTimer || game.playerStagger) return null;
@@ -9331,6 +9658,7 @@
 
   function leaveTraveller() {
     if (game.status !== "encounter") return;
+    closeChronicle();
     game.status = "playing";
     game.traveller = null;
     document.body.dataset.state = "playing";
@@ -9356,6 +9684,7 @@
     game.traveller = actor;
     game.status = "encounter";
     document.body.dataset.state = "encounter";
+    if (window.KageCinematic?.showChronicle && !game.side.room) stageChronicle("dialogue");
     showOnly(dom.encounter);
     exchangeWithTraveller();
   }
@@ -9508,16 +9837,55 @@
     dom.encounter.firstElementChild.scrollTop = 0;
   }
 
+  function relayThreshold() {
+    const { village, player, room, activeEncounterId, escort } = game.side;
+    if (!village || !window.KageRooms || game.mode !== "side" || room || activeEncounterId
+        || game.duel || escort || game.pendingTravel || game.transition > 0.05
+        || !player.grounded || Math.abs(player.y + player.h - SIDE_GROUND_Y) > 8
+        || Math.abs(player.x + player.w / 2 - village.x) > 34) return null;
+    return village;
+  }
+
+  function relayPrompt(street, alternate = false) {
+    if (street.stage !== 2) return "Relais fermé · Sécurise la zone";
+    return (alternate ? "V pour entrer" : "E · Entrer au relais");
+  }
+
+  function enterRelay(street) {
+    if (street.stage !== 2) return announce(relayPrompt(street));
+    if (game.attackTimer || game.rangedViewTimer || game.dodgeTimer || game.playerStagger
+        || game.hurtTimer || game.weaponSwap || game.side.enemies.some(e =>
+          isEnemyAlive(e) && Math.abs(e.x + e.w / 2 - street.x) < 112 && !sideStrikeBlocked(e.x, street.x))) {
+      return announce("RELAIS · ÉCARTE LE DANGER AVANT D’ENTRER");
+    }
+    clearHeldControls();
+    dom.announce.classList.remove("show");
+    game.side.room = window.KageRooms.enter(currentSideArea(), game.side.player);
+    playAudio("playTransition", "2d");
+    updateHud();
+  }
+
   function interact() {
     // Une seconde interaction sur le seuil de départ pourrait charger son
     // intérieur FPS pendant que la sauvegarde bascule sur le foyer d'arrivée.
     if (game.status !== "playing" || (game.pendingTravel && !game.pendingTravel.swapped)) return;
     if (game.duel) return finishDuel("left");
     if (game.mode === "side") {
+      if (game.side.room) {
+        if (window.KageRooms.interact(game.side.room, game, playAudio, persistRunProgress)) {
+          game.side.room = null;
+          clearHeldControls();
+          playAudio("playTransition", "2d");
+        }
+        updateHud();
+        return;
+      }
       const portal = nearestSidePortal();
       if (!portal) {
         const traveller = nearbyTraveller();
         if (traveller) return speakToTraveller(traveller);
+        const street = relayThreshold();
+        if (street) return enterRelay(street);
         announce("APPROCHEZ-VOUS DE L'ENTRÉE");
         return;
       }
@@ -9665,10 +10033,12 @@
   }
 
   function switchMode() {
+    if (game.side.room) return;
     if (game.duel && game.status === "playing") return finishDuel("left");
     if (game.status !== "playing" || game.transition > 0.25) return;
     if (game.mode === "side") {
       if (nearestSidePortal()) interact();
+      else if (relayThreshold()) enterRelay(game.side.village);
       else announce("APPROCHEZ D'UNE ENTRÉE ET APPUYEZ SUR E");
       return;
     }
@@ -9697,6 +10067,8 @@
     );
     const def = currentMission().definition;
     const mission = currentMission();
+    mission.watch = Boolean(game.side.village?.stage
+      && (!mission.sourceAreaId || mission.sourceAreaId === game.side.areaId));
     mission.stride = 0;
     mission.walking = false;
     mission.walkDistance = 0;
@@ -9763,6 +10135,7 @@
   }
 
   function finishGame(victory) {
+    closeChronicle();
     if (game.duel) return finishDuel("lost");
     if (!victory) persistRunTime();
     game.status = "ended";
@@ -9903,13 +10276,281 @@
     particles.length = active;
   }
 
+  // Les scènes ont leur propre horloge. Les IA, les tirs, les délais de
+  // combat et le temps enregistré de la partie restent en suspens.
+  function closeChronicle() {
+    if (!game.chronicle) return;
+    game.chronicle = null;
+    window.KageCinematic?.showChronicle?.(null);
+  }
+
+  function skipChronicle() {
+    if (!game.chronicle || game.status !== "playing") return false;
+    closeChronicle();
+    clearHeldControls();
+    canvas.focus();
+    lastTime = performance.now();
+    return true;
+  }
+
+  function stageChronicle(type, enemy, departed) {
+    const area = currentSideArea();
+    const entry = enemy?.modularEntry;
+    if (type === "boss") enemy.introduced = true;
+    const scene = game.chronicle = {
+      type, time: 0, enemy, departed, area, mode: game.mode,
+      act: area.actOrder, place: game.mode === "fps" ? currentMission().label : area.label,
+      boss: entry && { id: entry.id, name: entry.name, reward: enemy.chronicleReward },
+      duration: type === "boss" ? 5.4 : type === "win" ? 3.6 : 4.2,
+    };
+    clearHeldControls();
+    // Sans cela l'ancienne annonce CSS serait rejouée à chaque réapparition du HUD.
+    dom.announce.classList.remove("show");
+    if (type === "dialogue") document.body.dataset.chronicle = type;
+    else {
+      window.KageCinematic.showChronicle(scene);
+      playAudio("playObjectiveCue", "chronicle-" + type);
+    }
+    for (const pose of ["idle", "guard", "stow", "move"]) requestBitmap(bitmapAssets.akioModular[pose]);
+    if (enemy) {
+      const set = animationSetForEnemy(enemy, 0);
+      requestBitmap(set.idle);
+      requestBitmap(type === "win" ? set.death : set.attack);
+    }
+    return true;
+  }
+
+  function advanceChronicle(seconds) {
+    if (!window.KageCinematic?.showChronicle || previewEnvironmentIndex != null) return false;
+    const scene = game.chronicle;
+    if (scene) {
+      if (scene.area !== currentSideArea() || scene.mode !== game.mode || game.side.room || game.duel) {
+        closeChronicle();
+        return false;
+      }
+      scene.time += Math.min(0.125, seconds);
+      if (scene.type === "dialogue") return true;
+      if (scene.time >= scene.duration) closeChronicle();
+      else window.KageCinematic.showChronicle(scene);
+      return true;
+    }
+    if (game.duel || game.side.room || game.transition || game.pendingTravel || game.epilogue
+        || game.status !== "playing" || !currentSideArea()) return false;
+    const field = game.mode === "side" ? game.side : currentMission();
+    const p = field.player;
+    if (game.attackTimer || game.rangedViewTimer || game.dodgeTimer || isPlayerGuarding()
+        || game.weaponSwap || game.playerStagger || game.hurtTimer || game.hitStop > 0
+        || (game.mode === "side" && (!p.grounded || p.climb || field.projectiles.length))) return false;
+    const fps = game.mode === "fps";
+    // Aucun arrêt au milieu d'un échange ou d'un télégraphe.
+    if (field.enemies.some(e => areaThreat(e) && (e.attack > 0 || e.banner?.attack > 0 || e.rupture ||
+        (!e.boss && (fps ? Math.hypot(e.x - p.x, e.y - p.y) < 2.4 : Math.abs(e.x - p.x) < 118))))) return false;
+    const journey = game.eraCrossing;
+    if (journey) {
+      game.eraCrossing = null;
+      if (!fps && journey.to === currentSideArea()) return stageChronicle("era", null, journey.from);
+    }
+    const victory = game.lastGuardian;
+    if (victory && (!field.enemies.includes(victory) || victory.dead)) {
+      game.lastGuardian = null;
+      if (field.enemies.includes(victory)) return stageChronicle("win", victory);
+    }
+    for (const enemy of field.enemies) {
+      if (!enemy.boss || enemy.introduced || !enemy.modularEntry || !isEnemyAlive(enemy)
+          || enemy.hp < enemy.maxHp || enemy.ambush) continue;
+      const dx = enemy.x - p.x;
+      if (fps) {
+        const dy = enemy.y - p.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 1.65 || distance > 7 || Math.abs(normalizeAngle(Math.atan2(dy, dx) - p.angle)) > FOV * 0.46
+            || !lineOfSight(field, p.x, p.y, enemy.x, enemy.y)) continue;
+      } else {
+        const gap = Math.abs(dx + (enemy.w - p.w) / 2) - enemy.w / 2;
+        if (gap < 76 || gap > 338 || sideStrikeBlocked(p.x + p.w / 2, enemy.x + enemy.w / 2)) continue;
+      }
+      return stageChronicle("boss", enemy);
+    }
+    return false;
+  }
+
+  function chronicleLandscape(area, travel) {
+    const i = area.environmentIndex;
+    const layers = bitmapAssets.parallaxBackgrounds[i];
+    const y = i === 3 || i === 4 ? 205 : 233;
+    const tint = area.scenery?.mist || "#5d5370";
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, W, H);
+    const panorama = bitmapAssets.panoramas[area.scenery?.panorama];
+    if (panorama && paintLayer(ctx, parallaxPlacement(panorama, travel, 0.1, 0.45, 0.12, 24))) return;
+    if (!layers) return;
+    paintLayer(ctx, parallaxPlacement(layers.sky, travel, 0.01, 0.56, 0.12, 22, 8));
+    paintLayer(ctx, parallaxPlacement(layers.far, travel, 0.044, 0.54, SIDE_FAR_SOURCE_Y[i] / 936, y));
+    paintLayer(ctx, parallaxPlacement(layers.mid, travel, 0.12, 0.48, SIDE_MIDGROUND_SOURCE_Y[i] / 936, 275));
+  }
+
+  function chronicleGuardian(scene, t) {
+    const e = scene.enemy;
+    const win = scene.type === "win";
+    const set = animationSetForEnemy(e, 0);
+    const threat = t > 0.65 && t < 2.45;
+    const anim = displayAnimation(set, win ? "death" : threat ? "attack" : "idle");
+    if (!modularAnimationReady(set, anim)) return;
+    const cell = anim === "death" ? Math.min(5, Math.floor(t * 3.2))
+      : anim === "attack" ? Math.min(5, Math.floor((t - 0.65) * 3.32)) : Math.floor(t * 5) % 6;
+    const massive = isMassiveEnemy(e);
+    const image = set[anim];
+    const crop = opaqueAnimationFrameBounds(set, anim, massive ? cell : 0);
+    if (!crop) return;
+    const width = image.naturalWidth / 6;
+    const ratio = Math.min((massive ? 310 : 214) / crop.w, (massive ? 184 : 157) / crop.h);
+    const w = (massive ? crop.w : width) * ratio;
+    const h = (massive ? crop.h : image.naturalHeight) * ratio;
+    ctx.save();
+    ctx.translate(463 - Math.min(1, t / 0.9) * 19, 252);
+    ctx.scale(-1, 1);
+    if (!massive) ctx.translate(0, (image.naturalHeight - crop.y - crop.h) * ratio);
+    if (win) ctx.globalAlpha *= clamp(1.35 - t * 0.58, 0, 1);
+    // Mêmes repères d'équipement et même ordre des couches qu'en combat.
+    const behind = e.weaponAsset?.id !== AKA_USHI_YOKE
+      && weaponLayerForFrame(e.modularEntry, enemyWeaponRig(e, anim, cell, false), "side") === "behind-body";
+    const weapon = () => drawEnemyWeapon(e, anim, { width: w, height: h, croppedSet: massive ? set : null }, false, cell);
+    if (!win && behind) weapon();
+    if (massive) drawCroppedAnimationSprite(set, anim, cell, -w / 2, -h, w, h);
+    else drawAnimationSprite(set, anim, cell, -w / 2, -h, w, h);
+    if (!win && !behind) weapon();
+    ctx.restore();
+  }
+
+  function chronicleAkio(scene, t) {
+    const { type } = scene;
+    const travel = type === "era";
+    const dialogue = type === "dialogue";
+    const victory = type === "win";
+    const weapon = currentPlayerWeapon();
+    const family = weaponFamilyKey(weapon || {});
+    const approaching = Math.sin(Math.min(1, t * 0.8) * Math.PI / 2);
+    const x = travel ? 128 + t * 86 : dialogue ? 214 : victory ? 186 + 46 * approaching : 116 + 34 * approaching;
+    const scale = travel ? 1.94 : dialogue ? 2.24 : victory ? 2.66 : 2.13;
+    ctx.save();
+    ctx.translate(x, dialogue ? 214 : 252);
+    ctx.scale(scale, scale);
+    if (travel) {
+      const pose = { animation: "move", frame: Math.floor(t * 8) % 6 };
+      drawAnimationSprite(bitmapAssets.akioModular, pose.animation, pose.frame, -48, -80, 96, 80);
+    } else {
+      const bow = victory ? Math.sin(Math.PI * clamp((t - 1.15) / 2.24, 0, 1))
+        : dialogue ? Math.sin(Math.PI * Math.min(1, t)) * 0.49 : 0;
+      const ready = AKIO_READY[family] || AKIO_READY.katana;
+      const stow = victory ? clamp((t - 0.36) / 0.93, 0, 1) : 0;
+      const grip = dialogue ? [13, -27 - 4 * bow, 0]
+        : poseMix([4, -33, -0.5], victory ? ready[1] : ready[0], victory ? stow : approaching);
+      const rig = akioStance(false, family, grip, 0.55 * (1 - bow), bow);
+      rig.shoulder[1] += 6 * bow;
+      rig.pose = { animation: victory ? "stow" : "guard", frame: Math.floor(5 * stow) };
+      if (dialogue || stow > 0.84) {
+        rig.fist = dialogue ? grip : [8, -24];
+        rig.support = [15, -28 + bow * 4];
+        drawAkioProfile(rig);
+        akioFist(ctx, rig.fist, 0, 1, false);
+        akioFist(ctx, rig.support, 0, 0.9, false);
+      } else if (!drawAkioTechnique(false, weapon, playerWeaponBitmap(weapon), rig)) {
+        drawAkioProfile(rig);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawChronicle(scene) {
+    const { type, act, area } = scene;
+    const win = type === "win", dialogue = type === "dialogue";
+    const still = game.settings?.reducedMotion || window.KageCinematic.effectiveReducedMotion();
+    const t = still ? (win ? 2 : type === "era" ? 2.1 : 0.53) : scene.time;
+    const tint = act === 7 ? "#f587e9" : act === 6 ? "#7fedff" : win || dialogue ? "#ffe598" : "#ff7743";
+    const cam = Math.max(100, game.side.cameraX) + t * 111;
+    const floor = dialogue ? 214 : 252;
+    ctx.save();
+    chronicleLandscape(area, cam);
+    if (type === "era") {
+      const seam = 610 - t * 138;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let i = 0; i <= 30; i++) ctx.lineTo(seam + 38 - i * 4 + Math.sin(i * 5 + t * 6) * 8, i * 12);
+      ctx.lineTo(0, H);
+      ctx.clip();
+      chronicleLandscape(scene.departed, cam + 321);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(seam, 116);
+      ctx.rotate(0.31);
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 9; i++) {
+        ctx.globalAlpha = 0.15;
+        ctx.fillStyle = tint;
+        ctx.fillRect(-i * 3, -300, 6 * i + 2, 600);
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = "#0e07173d";
+    ctx.fillRect(0, 0, W, H);
+    const sun = type === "era" ? 320 : dialogue ? 346 : win ? 224 : 443;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    fpsPropGlow(sun, 135, 205, tint);
+    ctx.fillStyle = tint;
+    ctx.strokeStyle = tint;
+    ctx.globalAlpha = 0.24;
+    ctx.beginPath();
+    ctx.arc(sun, 135, dialogue ? 51 : 84, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.58;
+    ctx.lineWidth = 1.35;
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + t * 0.14;
+      ctx.beginPath();
+      ctx.arc(sun, 135, dialogue ? 58 : 93, a, a + 0.98);
+      ctx.stroke();
+    }
+    ctx.restore();
+    const shade = ctx.createLinearGradient(0, floor - 48, 0, H);
+    shade.addColorStop(0, "#09091900");
+    shade.addColorStop(0.34, "#110d19ed");
+    shade.addColorStop(1, "#060811");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, floor - 48, W, H);
+    ctx.fillStyle = "#1c1522";
+    ctx.fillRect(0, floor, W, H - floor);
+    ctx.fillStyle = tint + "80";
+    ctx.fillRect(0, floor, W, 1);
+    if (scene.enemy) chronicleGuardian(scene, t);
+    if (dialogue && game.traveller) {
+      const actor = { ...game.traveller, time: t, walking: false, lift: 0.19 * (1 + Math.cos(t * 2.3)) };
+      ctx.save();
+      ctx.translate(418, floor);
+      ctx.scale(-2.6, 2.6);
+      if (actor.kind === "drone") { ctx.translate(0, 54); drawRoadDrone(actor); }
+      else drawPasserby(actor, area.environmentIndex);
+      ctx.restore();
+    }
+    chronicleAkio(scene, t);
+    for (let i = 0; i < 48; i++) {
+      const x = win ? 421 + Math.sin(i * 16.4) * 98 + 24 * Math.sin(t + i) : (i * 221 + t * 32) % W;
+      const y = floor - (i * 113 + t * (8 + i % 23)) % 240;
+      ctx.globalAlpha = 0.28 + 0.21 * (1 + Math.sin(t * 2 + i));
+      ctx.fillStyle = tint;
+      ctx.fillRect(Math.floor(x), Math.floor(y), 2 + i % 3, 1 + i % 2);
+    }
+    ctx.restore();
+  }
+
   function draw() {
     // Les menus plein écran masquent le monde. Garder la dernière image
     // et éviter de charger une zone avant le choix du joueur.
     if (game.status === "title" || game.status === "briefing"
         || game.status === "campaign" || game.status === "loadout") return;
+    if (game.chronicle) return drawChronicle(game.chronicle);
     ctx.save();
-    const effectiveShake = game.status !== "paused" && game.status !== "encounter"
+    const effectiveShake = !game.side.room && game.status !== "paused" && game.status !== "encounter"
       && game.settings?.screenShake !== false && !game.settings?.reducedMotion
       ? game.shake
       : 0;
@@ -9929,8 +10570,24 @@
     return left + width >= camera - 128 && left <= camera + W + 128;
   }
 
+  function drawRoomProp(file, x, floor, maxWidth, maxHeight) {
+    const image = requestBitmap(worldPropImageByFile(file));
+    const bounds = opaqueGroundBoundsForImage(image);
+    if (!bounds) return;
+    const scale = Math.min(maxWidth / bounds.w, maxHeight / bounds.h);
+    const width = Math.round(bounds.w * scale), height = Math.round(bounds.h * scale);
+    ctx.fillStyle = "rgba(8,7,18,.8)";
+    ctx.fillRect(x - width * 0.4, floor - 2, width * 0.8, 3);
+    drawOpaqueBitmap(image, x - width / 2, floor - height, width, height, bounds);
+  }
+
   function drawSide() {
     const side = game.side;
+    if (side.room) {
+      window.KageRooms.draw(side.room, ctx, drawRoomProp,
+        drawSamurai2d, drawPasserby, controlPrompt);
+      return;
+    }
     const cam = Math.floor(side.cameraX);
     const scene = previewEnvironmentIndex == null ? currentSideArea()?.scenery : null;
     drawSideBackdrop(cam, scene);
@@ -9949,10 +10606,13 @@
     if (scene) currentAtmosphere()?.drawPlants(ctx, cam, game.settings?.reducedMotion);
     drawSideDepthScene(side, props);
     for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
-    if (sideEmitters || (scene && !game.settings?.reducedMotion && currentAtmosphere()?.climate.puddle > 0.06)) {
+    if (sideEmitters || (scene && currentAtmosphere())) {
       // La lumière porte sur le monde. Les repères de jeu restent au-dessus.
       ctx.translate(cam, 0);
-      if (!game.settings?.reducedMotion) drawPuddles(cam);
+      if (scene) {
+        drawPuddles(cam);
+        if (!game.settings?.reducedMotion) currentAtmosphere()?.drawTracks(ctx, cam);
+      }
       if (sideEmitters) drawSideLight(cam, scene);
       ctx.translate(-cam, 0);
     }
@@ -9970,6 +10630,7 @@
     if (!bossWarning) drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
     for (const enemy of side.enemies) {
+      if (enemy.order?.kind === "vault") drawVaultMark(enemy.order);
       if (enemy.rupture && isEnemyAlive(enemy)) drawRuptureWarning(enemy);
       if (liveBanner(enemy)?.attack > 0) drawVolleyWarning(enemy.banner);
       if (enemy.boss && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
@@ -9978,6 +10639,7 @@
         drawSideWeakPoint(enemy);
       }
     }
+    drawWatchCover(false);
     ctx.restore();
 
     if (scene) sideSceneryStrips(scene).verge?.(cam);
@@ -10874,6 +11536,20 @@
     const entrance = nearestSidePortal();
     if (!entrance) {
       const actor = game.traveller || nearbyTraveller();
+      const street = relayThreshold();
+      if (street && (!actor || street.stage === 2)) {
+        const x = clamp(street.x - cam, 100, W - 100);
+        const y = SIDE_GROUND_Y - (actor ? 131 : 109);
+        ctx.save();
+        ctx.fillStyle = "rgba(14,11,18,.94)";
+        ctx.fillRect(x - 97, y - 14, 194, 19);
+        ctx.fillStyle = street.stage === 2 ? "#96f8ce" : "#ffda8b";
+        ctx.font = "bold 10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(controlPrompt(relayPrompt(street, Boolean(actor))), x, y, 184);
+        ctx.restore();
+        if (!actor) return;
+      }
       if (actor) {
         const x = Math.round(actor.x - cam);
         const y = actor.y - (actor.kind === "drone" ? 107 : actor.kind === "umbrella" ? 69 : 58);
@@ -11286,7 +11962,7 @@
   let puddleMirror = null;
   function drawPuddles(cam) {
     const atmosphere = currentAtmosphere();
-    if (!atmosphere?.climate?.puddle || !document.createElement) return;
+    if (!atmosphere?.hasWater || !document.createElement) return;
     if (!puddleMirror) {
       puddleMirror = document.createElement("canvas");
       puddleMirror.width = W;
@@ -11295,7 +11971,7 @@
     const c = puddleMirror.getContext?.("2d");
     if (!c?.drawImage) return;
     c.drawImage(canvas, 0, (SIDE_GROUND_Y - 76) * RENDER_SCALE_Y, canvas.width, 76 * RENDER_SCALE_Y, 0, 0, W, 76);
-    atmosphere.reflect(ctx, cam, puddleMirror);
+    atmosphere.reflect(ctx, cam, puddleMirror, game.settings?.reducedMotion);
   }
 
   // Chargement anticipé, hors du dessin. Priorité au décor vers lequel la
@@ -16928,6 +17604,14 @@
   }
 
   function sidePlayerPose(p) {
+    if (game.side.room?.player === p) {
+      const { transition, clock, motion, type } = game.side.room;
+      if (transition && !type) return { animation: "interact", frame: 2 + Math.floor(motion * 7) % 2 };
+      if (!p.grounded) return { animation: "jump", frame: p.vy < -90 ? 0 : p.vy < 0 ? 1 : p.vy < 100 ? 2 : 3 };
+      if (!p.vx) return { animation: "idle", frame: Math.floor(clock / 0.165) % 6 };
+      return { animation: p.vx > 145 || p.vx < -145 ? "sprint" : "move",
+        frame: Math.floor(p.walkDistance / SIDE_WALK_DISTANCE_PER_FRAME) % 6 };
+    }
     if (game.status === "encounter") return { animation: "stow", frame: 5 };
     const combat = playerCombatPose();
     if (combat) return combat;
@@ -17727,6 +18411,7 @@
   }
 
   function drawCastShadow(actor, sheet, frame, crop, w, h, flip, margin = 0) {
+    if (game.side.room) return;
     const x = Math.round(actor.x) + actor.w / 2;
     const foot = Math.round(actor.y + actor.h);
     if (previewEnvironmentIndex != null || !nearSideViewport(x, 0)) return;
@@ -17753,7 +18438,7 @@
     const x = Math.round(p.x);
     const y = Math.round(p.y);
     const flip = p.facing;
-    const blink = !game.settings?.reducedMotion && game.invulnerable > 0
+    const blink = !game.side.room && !game.settings?.reducedMotion && game.invulnerable > 0
       && !game.dodgeTimer && !game.counterTimer && !game.guardBroken && Math.floor(game.invulnerable * 8) % 2;
 
     const dying = game.status === "dying" || game.health <= 0;
@@ -17769,13 +18454,13 @@
       const layer = weaponLayerForFrame(playerRosterEntry(), rig, "side");
       const drawBody = () =>
         drawAnimationSprite(bitmapAssets.akioModular, animation, frame, -48, -80, 96, 80);
-      if (game.interactionTimer > 0 && (animation === "interact" || game.interaction.carry)) {
+      if (!game.side.room && game.interactionTimer > 0 && (animation === "interact" || game.interaction.carry)) {
         drawSideContact(p, frame);
       }
-      const articulated = akioProfilePose(p);
+      const articulated = !game.side.room && akioProfilePose(p);
       if (articulated?.climbing) {
         drawAkioProfile(articulated);
-      } else if (game.status === "encounter") {
+      } else if (game.status === "encounter" || game.side.room) {
         drawBody();
       } else if (articulated && drawAkioTechnique(false, articulated.weapon,
           playerWeaponBitmap(articulated.weapon, "side"), articulated)) {
@@ -17879,21 +18564,121 @@
     ctx.restore();
   }
 
+  const ORDER_LABELS = {
+    ambush: "AFFÛT", vault: "REVERS", pincer: "TENAILLE", flank: "FLANC",
+    retreat: "REPLI", cover: "RELÈVE",
+  };
+
+  function drawVaultMark(order) {
+    ctx.save();
+    const time = game.settings.reducedMotion ? 0 : order.duration - order.left;
+    for (let i = 0; i < 13; i++) {
+      const t = i / 13;
+      if (t <= 1 - order.left / 0.72) continue;
+      const x = Math.round(order.start + (order.end - order.start) * t);
+      const y = Math.round(SIDE_GROUND_Y - 15 - 248 * t * (1 - t));
+      ctx.fillStyle = "#191324";
+      ctx.fillRect(x - 2, y - 2, 4, 4);
+      ctx.fillStyle = "#ffb761";
+      ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    ctx.translate(order.end, SIDE_GROUND_Y - 3);
+    ctx.fillStyle = "#231329";
+    ctx.fillRect(-14, -2, 28, 4);
+    ctx.fillStyle = "#ff9755";
+    ctx.fillRect(-13, -1, 26, 2);
+    for (let i = -4; i <= 4; i++) {
+      ctx.fillRect(i, Math.round(-7 - Math.abs(i) + Math.sin(time * 10) * 2), 1, 3);
+    }
+    ctx.restore();
+  }
+
+  function drawWatchCover(fps) {
+    const effect = game.watchCover;
+    if (!effect || effect.fps !== fps) return;
+    const age = game.elapsed - effect.time;
+    if (age >= 0.95) return;
+    const scale = fps ? 1.65 : 1;
+    const x = fps ? W / 2 + effect.pan * 130 : effect.x;
+    const y = fps ? H * 0.4 : SIDE_GROUND_Y - 34;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (0.95 - age) * 3);
+    if (!fps) {
+      for (let i = 0; i <= 25; i++) {
+        const t = i / 25;
+        const dx = effect.origin + (x - effect.origin) * t;
+        const dy = y + 6 - 74 * t * (1 - t);
+        ctx.fillStyle = "#0e3c4c";
+        ctx.fillRect(Math.round(dx) - 2, Math.round(dy) - 2, 4, 4);
+        ctx.fillStyle = i % 3 ? "#78ead5" : "#fcf4cd";
+        ctx.fillRect(Math.round(dx) - 1, Math.round(dy) - 1, 2, 2);
+      }
+    }
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.fillStyle = "#101526";
+    ctx.fillRect(-59, -47 * scale, 118, 15);
+    ctx.textAlign = "center";
+    ctx.font = "bold 10px monospace";
+    ctx.fillStyle = "#abfcec";
+    ctx.fillText(effect.label + " · GARDE", 0, 11 - 47 * scale, 112);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#124e60e0";
+    ctx.strokeStyle = "#89ffe1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -17);
+    for (const [px, py] of [[13, -11], [10, 7], [0, 14], [-10, 7], [-13, -11], [0, -17]]) ctx.lineTo(px, py);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#c8fffa";
+    ctx.fillRect(-1, -8, 2, 14);
+    ctx.fillRect(-6, -4, 12, 2);
+    ctx.restore();
+  }
+
+  // L'assaillant hors champ reste audible et lisible. Le signal est
+  // réservé à un coup réellement armé, sur une ligne de vue libre.
+  function drawRearThreat(mission) {
+    if (game.duel) return;
+    const p = mission.player;
+    const e = mission.enemies.find(e => !e.boss && isEnemyAlive(e)
+      && e.attack > 0 && !e.attackHitApplied && lineOfSight(mission, p.x, p.y, e.x, e.y));
+    if (!e) return;
+    const delta = normalizeAngle(Math.atan2(e.y - p.y, e.x - p.x) - p.angle);
+    if (Math.abs(delta) <= FOV / 2) return;
+    const dir = Math.sign(delta);
+    ctx.save();
+    ctx.translate(dir < 0 ? 56 : W - 56, Math.round(H * 0.75));
+    ctx.fillStyle = "#180f1f";
+    ctx.fillRect(-42, -9, 84, 18);
+    ctx.textAlign = "center";
+    ctx.font = "bold 10px monospace";
+    ctx.fillStyle = "#ffb171";
+    ctx.fillText(Math.abs(delta) > 2.26 ? "DANS LE DOS" : "FLANC", 0, 3);
+    for (let i = -5; i <= 5; i++) ctx.fillRect(dir * (49 - Math.abs(i)), i, 2, 1);
+    ctx.restore();
+  }
+
   function drawGuardNotice(enemy, center, top) {
-    const notice = enemy.guardNotice;
-    if (!notice || notice.end <= game.elapsed || enemy.attack > 0) return;
+    const order = enemy.order;
+    const notice = enemy.guardNotice?.end > game.elapsed && !enemy.attack ? enemy.guardNotice : null;
+    if (!notice && !order) return;
+    const label = notice?.label || ORDER_LABELS[order.kind];
     ctx.save();
     ctx.filter = "none";
-    ctx.globalAlpha *= Math.min(1, (notice.end - game.elapsed) * 4);
+    ctx.globalAlpha *= Math.min(1, (notice ? notice.end - game.elapsed : order.left) * 5);
     const x = Math.round(center);
-    const y = Math.max(26, Math.round(top) - 7);
-    const half = notice.label.length * 3 + 4;
+    const higher = order?.kind === "cover" || (order?.kind === "pincer" && enemy.facing === 1);
+    const y = Math.max(26, Math.round(top) - (higher ? 24 : 7));
+    const half = label.length * 3 + 4;
     ctx.fillStyle = "#170f20";
     ctx.fillRect(x - half, y - 7, half * 2, 14);
     ctx.font = "bold 9px monospace";
-    ctx.fillStyle = notice.broken ? "#ffe09b" : "#8ce9e2";
+    ctx.fillStyle = notice ? (notice.broken ? "#ffe09b" : "#8ce9e2")
+      : order.kind === "retreat" ? "#b3c8fd" : "#ffc281";
     ctx.textAlign = "center";
-    ctx.fillText(notice.label, x, y + 3);
+    ctx.fillText(label, x, y + 3);
+    if (!notice) ctx.fillRect(x - half, y + 6, Math.round(2 * half * order.left / order.duration), 1);
     ctx.restore();
   }
 
@@ -19553,6 +20338,54 @@
     }
   }
 
+  // Les trois morceaux de semelle sont reprojetés séparément sur le sol.
+  // La profondeur est testée colonne par colonne, y compris au coin d'un mur.
+  const soleParts = [
+    [[-7, -1.6], [-6, -2.4], [-3, -2.4], [-3, 2.4], [-6, 2.4], [-7, 1.6]],
+    [[-1.6, -2.3], [2, -3.2], [2, 3.2], [-1.6, 2.3]],
+    [[3, -3.2], [5, -3.2], [7, -1.4], [7, 1.4], [5, 3.2], [3, 3.2]],
+  ];
+  function drawFpsTracks(mission) {
+    if (!mission.footprints?.length || game.settings?.reducedMotion) return;
+    const p = mission.player, sin = Math.sin(p.angle), cos = Math.cos(p.angle);
+    const focal = W / (2 * Math.tan(FOV / 2));
+    const wet = fpsAirType(mission) === "drip";
+    ctx.save();
+    for (const mark of mission.footprints) {
+      const age = game.elapsed - mark.start;
+      if (age >= 6) continue;
+      const dx = mark.x - p.x, dy = mark.y - p.y;
+      const center = dx * cos + dy * sin, side = dy * cos - dx * sin;
+      if (center < 0.84 || center > 7) continue;
+      if (wet && age < 1.15) drawFpsRipple(side, center, focal, age / 1.15, "#beecff");
+      const a = mark.angle - p.angle, c = Math.cos(a), s = Math.sin(a);
+      ctx.globalAlpha = (1 - age / 6) * (wet ? 0.62 : 0.41);
+      ctx.fillStyle = wet ? "#15313b" : "#090608";
+      for (const part of soleParts) {
+        const d = center + part[1][0] * c * 0.019;
+        const u = W / 2 + focal * (side + part[1][0] * s * 0.019) / d;
+        const half = focal * 0.14 / d;
+        ctx.save();
+        if (clipBillboardToDepth(u - half, 2 * half, d)) {
+          ctx.beginPath();
+          for (const [k, j] of part) {
+            const z = center + (k * c - j * s) * 0.019;
+            ctx.lineTo(W / 2 + focal * (side + (k * s + j * c) * 0.019) / z, H / 2 + H / (2 * z));
+          }
+          ctx.closePath();
+          ctx.fill();
+          if (wet) {
+            ctx.lineWidth = 1.3 / d;
+            ctx.strokeStyle = "#b8ecfc";
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawFpsAtmosphere(interior, visibleCells) {
     if (!interior) return;
     const { mission, air, cells, shaft } = interior;
@@ -20272,6 +21105,7 @@
 
     // Les personnages et objets occultent le voile, les armes et le HUD
     // conservent leur contraste, même sous la source la plus proche.
+    drawFpsTracks(mission);
     drawFpsAtmosphere(interior, room?.airCells);
     for (const enemy of mission.enemies) drawCrackedGround(enemy, mission);
     // Même profondeur perpendiculaire pour les objets, les acteurs et les
@@ -20299,6 +21133,8 @@
     }
     drawHitConfirm();
     drawCrosshair();
+    drawRearThreat(mission);
+    drawWatchCover(true);
     const owner = mission.enemies.find(e => e.banner);
     if (owner?.rupture && isEnemyAlive(owner)) drawRuptureWarning(owner, mission);
     const banner = liveBanner(owner);
@@ -21100,19 +21936,23 @@
       : "Sceaux historiques";
     if (dom.seals.title !== sealTitle) dom.seals.title = sealTitle;
     hudText(dom.score, game.kills);
-    hudText(dom.mode, game.duel?.rush ? "LA PROCESSION DES SIX"
+    const room = game.side.room;
+    hudText(dom.mode, room ? "RELAIS · INTÉRIEUR" : game.duel?.rush ? "LA PROCESSION DES SIX"
       : game.duel?.hunt ? "CHASSE AUX GÉANTS"
       : game.duel?.pair ? "LES CINQ ALLIANCES"
       : game.duel?.oath ? "SERMENTS DE MINUIT"
       : game.duel ? "DÉFI DES TREIZE" : game.mode === "side" ? "VUE LATÉRALE" : "VUE SUBJECTIVE");
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
     const person = !nearbyPortal && nearbyTraveller();
-    hudText(dom.hint, controls?.hint(game.mode, person ? travellerPrompt(person) : nearbyPortal?.prompt) ?? (game.mode === "side"
+    const street = !nearbyPortal && relayThreshold();
+    const nearby = person ? travellerPrompt(person) : street ? relayPrompt(street) : nearbyPortal?.prompt;
+    hudText(dom.hint, room ? controlPrompt("E · " + (window.KageRooms.nearest(room)?.label || "Interagir au repère"))
+      : controls?.hint(game.mode, nearby) ?? (game.mode === "side"
       ? (nearbyPortal
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
       : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller"));
-    hudText(dom.objective, controlPrompt(objectiveText()));
+    hudText(dom.objective, room ? room.title : controlPrompt(objectiveText()));
     const activeWeapon = currentPlayerWeapon();
     hudText(dom.activeWeaponName, activeWeapon?.name || "KUROKAGE");
     const counterReady = game.counterTimer > 0;
@@ -21143,7 +21983,7 @@
     }
 
     const mission = game.mode === "fps" ? currentMission() : null;
-    const boss = game.mode === "side"
+    const boss = room ? null : game.mode === "side"
       ? game.side.enemies.find((enemy) => enemy.boss && !enemy.dead)
       : mission?.enemies.find((enemy) => enemy.boss && !enemy.dead);
     if (dom.bossBar.hidden !== !boss) dom.bossBar.hidden = !boss;
@@ -21283,6 +22123,7 @@
     const dt = Math.min(0.033, activeSeconds);
     lastTime = now;
     const wasPlaying = game.status === "playing";
+    const wasWatching = Boolean(game.chronicle);
     if (samples) {
       const view = wasPlaying && !document.hidden && !game.transition ? game.mode : null;
       if (view && previousView === view && activeSeconds > 0) {
@@ -21293,7 +22134,11 @@
       previousView = view;
     }
     controls?.poll(now, game.status === "playing", pressControl, releaseInputGuard, suspendControls);
-    if (game.status === "playing") update(dt, wasPlaying ? activeSeconds : 0);
+    if (game.status === "playing") {
+      const seconds = wasPlaying ? activeSeconds : 0;
+      if (!advanceChronicle(seconds) && !wasWatching) update(dt, seconds);
+    }
+    else if (game.status === "encounter") advanceChronicle(activeSeconds);
     else if (game.status === "dying") {
       game.deathTimer = Math.max(0, game.deathTimer - dt);
       game.shake = Math.max(0, game.shake - dt * 22);
@@ -21397,6 +22242,7 @@
   }
 
   function equipWeapon(idOrSlot) {
+    if (game.side.room) return false;
     const previous = currentPlayerWeapon();
     const value = String(idOrSlot);
     const numeric = Number(idOrSlot);
@@ -21435,12 +22281,14 @@
   }
 
   function signalPlayerIntent() {
+    if (game.side.room) return;
     if (game.status !== "playing" || game.engagementGrace <= 0) return;
     game.engagementGrace = Math.min(game.engagementGrace, 0.65);
   }
 
   function pressControl(id) {
     if (id === "escape" || id === "p") return togglePause();
+    if (game.chronicle && id !== "m" && skipChronicle()) return;
     if (id === "c") return openCampaignScreen();
     if (game.status !== "playing") return;
     if (["move", "a", "d", "w", "s", "arrowleft", "arrowright", "arrowup", "arrowdown", " ", "j", "l", "u", "h", "k", "3", "e"].includes(id)) {
@@ -21473,6 +22321,10 @@
     if (!["playing", "paused", "campaign"].includes(game.status)) return;
     if (document.querySelector?.("#settings-screen.active")) return;
     if (event.key === " " && event.target?.tagName === "BUTTON") return;
+    if (event.key === "Enter" && event.target?.tagName !== "BUTTON" && skipChronicle()) {
+      event.preventDefault();
+      return;
+    }
     const id = controls ? controls.translate(event.key, event.code) : event.key.toLowerCase();
     if (!id) return;
     if (game.status === "campaign") {
@@ -21606,11 +22458,16 @@
     if (game.status === "loadout") closeLoadout();
   });
   document.addEventListener("mousemove", (event) => {
+    if (game.chronicle) return;
     if (game.status === "playing" && game.mode === "fps" && document.pointerLockElement === canvas) {
       currentMission().player.angle = normalizeAngle(currentMission().player.angle + event.movementX * 0.0025);
     }
   });
   canvas.addEventListener("pointerdown", (event) => {
+    if (skipChronicle()) {
+      event.preventDefault();
+      return;
+    }
     // Sur mobile, le canvas ne doit jamais confondre un geste de caméra avec
     // un coup. Les attaques tactiles ont leurs boutons dédiés.
     if (event.pointerType === "touch") return;
@@ -21749,6 +22606,7 @@
   });
 
   window.KageGame = {
+    skipChronicle,
     frameReport,
     start: startGame,
     continue: continueGame,
@@ -21792,6 +22650,7 @@
     }),
     interact,
     getState: () => ({
+      chronicle: game.chronicle?.type || null,
       difficulty: game.duel ? "standard" : campaignDifficulty,
       status: game.status, mode: game.mode, chapter: game.chapter, health: game.health,
       stamina: game.stamina, ammo: game.ammo, seals: game.seals, kills: game.kills,
@@ -21806,6 +22665,8 @@
       activeWeaponSlot: game.activeWeaponSlot,
       loadout: { ...game.loadout, omamori: [...(game.loadout.omamori || [])] },
       sideAreaId: game.side.areaId,
+      room: game.side.room ? { title: game.side.room.title, open: Boolean(game.side.room.open),
+        prize: Boolean(game.side.room.prize), player: { ...game.side.room.player } } : null,
       campaignCompatibilityMode: game.campaignCompatibilityMode,
       visitedAreas: [...(game.side.visitedAreas || [])],
       nearbyPortal: nearestSidePortal()?.id || null,

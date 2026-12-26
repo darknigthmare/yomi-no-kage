@@ -9,7 +9,7 @@ const swaps = melee.flatMap(w => ["stow", "draw"].map(phase => ({
   phase, weaponId: w.id, family: w.category, weaponFamily: w.family,
 })));
 
-const surfaces = ["earth", "wood", "water", "stone", "metal", "tech", "asphalt", "tatami"];
+const surfaces = ["earth", "wood", "water", "mud", "stone", "metal", "tech", "asphalt", "tatami"];
 const effects = {
   playWeather: ["gust", "rain", "thunder", "fire", "spirit", "data", "drip", "spark"],
   playEscort: ["warning", "aid", "safe"],
@@ -18,7 +18,8 @@ const effects = {
   playObjectiveCue: ["bell", "sluice", "generator", "overload", "snap", "embers", "memory", "sample",
     "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech",
     "brazier", "arc", "steam", "spores", "cones", "charge-ready", "finisher", "armor-break", "breach",
-    "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn", "phase-shift", "foliage"],
+    "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn", "phase-shift", "foliage",
+    "pincer", "watch-cover", "chronicle-boss", "chronicle-era", "chronicle-win", "brush-fire", "douse"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 
@@ -183,7 +184,7 @@ assert.ok(drawVoices("bokuto")[0].endFrequency < drawVoices("01-kurokage")[0].en
 assert.ok(drawVoices("otsuchi")[1].frequency < drawVoices("bo")[1].frequency);
 assert.equal(drawVoices("chigiriki").filter(e => e.resonant).length, 3);
 assert.ok(drawVoices("tessen-ouvert").length > drawVoices("tessen-ferme").length);
-console.log(`Effets audio OK — 8 ambiances, 8 surfaces, 3 sons de duel, 6 gestes, ${effects.playObjectiveCue.length} interactions, 11 familles et `
+console.log(`Effets audio OK — 8 ambiances, ${surfaces.length} surfaces, 3 sons de duel, 6 gestes, ${effects.playObjectiveCue.length} interactions, 11 familles et `
   + melee.length + " armes de mêlée, rangement et dégainage compris.");
 
 // Avec --render, contrôler aussi le signal en sortie du compresseur sans

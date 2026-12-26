@@ -186,14 +186,16 @@
     const species = seed < 3 ? 0 : seed < 6 ? 1 : 2;
     let rustleAt = 0;
 
-    function disturb(side, dt, strike, rustle) {
+    function disturb(side, dt, strike, rustle, still) {
       const p = side.player;
       const center = p.x + p.w / 2;
       for (const patch of plants) {
+        if (patch.charred) continue;
         const dx = patch.x - center;
         if (strike && (patch.cut > 0 || !strike(patch.x))) continue;
         if (!strike) {
           patch.cut = Math.max(0, patch.cut - dt);
+          if (still) continue;
           if (Math.abs(dx) > 160 && !patch.bend) continue;
           const target = Math.abs(dx) < 25 && p.y + p.h > ground - 13
             ? Math.sign(p.vx || dx) * (1 - Math.abs(dx) / 25) * 19 : 0;
@@ -214,6 +216,7 @@
           rustle(dx, !!strike);
           rustleAt = time + 0.32;
         }
+        if (still) continue;
         for (let i = 0; i < (strike ? 9 : 3); i++) {
           const life = 0.61 + i * 0.045;
           side.particles.push({ x: patch.x + (i * 13 % 25) - 12, y: ground - 10 - (i * 7 % 11),
@@ -227,8 +230,12 @@
       if (typeof document.createElement !== "function" || !ctx.transform) return;
       for (const patch of plants) {
         if (patch.x < cam - 50 || patch.x > cam + width + 50) continue;
+        if (patch.charred) {
+          drawChar(ctx, patch, still);
+          continue;
+        }
         const lean = still ? 0 : patch.bend + sway * 7 + Math.sin(time * 2.8 + patch.x) * 1.4;
-        const h = still ? 28 : Math.round((28 - Math.min(7, Math.abs(lean) * 0.4))
+        const h = still ? (patch.cut ? 6 : 28) : Math.round((28 - Math.min(7, Math.abs(lean) * 0.4))
           * (1 - 0.78 * Math.min(1, patch.cut / 2)));
         ctx.save();
         ctx.translate(patch.x, ground);
@@ -272,6 +279,196 @@
     const frontPeak = 27 + seed % 6 * 3;
     const flash = () => storm && rainfall > 0.35 ? pulse((cycle - strike) / 0.62) : 0;
 
+    // Les bassins et les vannes alimentent le chemin même entre deux averses.
+    // Coordonnées du monde. Le contact, le reflet et les berges partagent
+    // les mêmes intervalles, même lorsque la caméra change de sens.
+    const water = [];
+    function basin(x, half) {
+      water.push({ x: Math.round(x), half, permanent: true });
+    }
+    function spill(x) {
+      const pool = water.find(w => w.x === Math.round(x) && w.permanent);
+      if (pool) pool.half = 106;
+      else basin(x, 78);
+    }
+    for (const prop of area?.props || []) {
+      if (prop.bottomY !== ground) continue;
+      if (["forest-spring-basin", "bassin-purification", "irrigation-sluice"].includes(prop.file)) {
+        basin(prop.x + prop.width / 2, prop.file === "irrigation-sluice" ? 74 : 52);
+      }
+    }
+    if (area?.id === "fields-drowned-paddies") basin(218, 138);
+    if (rainZone || leak) {
+      for (let cell = 0; cell * 74 < area.width; cell++) {
+        const size = fract(Math.sin(cell * 12.9898 + seed) * 43758.5453);
+        const x = cell * 74 + 37 + Math.round((size - 0.5) * 40);
+        if (water.some(w => w.permanent && Math.abs(w.x - x) < w.half)) continue;
+        water.push({ x, size, half: 0 });
+      }
+    }
+    function waterLevel() {
+      for (const w of water) {
+        if (w.permanent) continue;
+        const half = Math.round((puddle * 1.25 - w.size * 0.8) * 62);
+        w.half = half < 5 ? 0 : half;
+      }
+    }
+    waterLevel();
+    function surfaceAt(x, base) {
+      let bank = false;
+      for (const w of water) {
+        if (!w.half) continue;
+        const d = Math.abs(x - w.x) - w.half;
+        if (d <= 0) return "water";
+        if (d <= 32) bank = true;
+      }
+      return bank && base === "earth" ? "mud" : base;
+    }
+
+    const tracks = [];
+    // La paille en feu attend le passage du joueur. Les lanternes et
+    // foyers cassés par un coup transmettent leur chaleur au même réseau.
+    const straw = plants.length ? area.props.filter(p => p.file === "burning-crop-pile" && p.layer === "world")
+      .map(p => p.x + p.width / 2) : [];
+    const embers = [];
+    function kindle(x) {
+      if (plants.length) embers.push({ x, due: time + 0.49 });
+    }
+    function spread(center, blocked, effect) {
+      for (let i = straw.length - 1; i >= 0; i--) {
+        if (Math.abs(straw[i] - center) > 310) continue;
+        kindle(straw[i]);
+        straw.splice(i, 1);
+      }
+      for (let i = embers.length - 1; i >= 0; i--) {
+        const source = embers[i];
+        if (time < source.due) continue;
+        embers.splice(i, 1);
+        if (rainfall > 0.55) continue;
+        for (const sign of [-1, 1]) {
+          // La touffe la plus proche fait écran, même coupée. Impossible
+          // de sauter le coupe-feu, un bassin ou une porte fermée.
+          const reach = 134 + 38 * sway * sign - 45 * rainfall;
+          let next;
+          for (const p of plants) {
+            const d = sign * (p.x - source.x);
+            if (d > 0 && d <= reach && (!next || d < sign * (next.x - source.x))) next = p;
+          }
+          if (!next || next.cut || next.charred || blocked(source.x, next.x)) continue;
+          const left = Math.min(source.x, next.x), right = Math.max(source.x, next.x);
+          if (water.some(w => w.half && w.x + w.half >= left && w.x - w.half <= right)) continue;
+          next.charred = true;
+          next.until = time + 3.2;
+          kindle(next.x);
+          effect(next.x, "brush-fire");
+        }
+      }
+      for (const p of plants) {
+        if (!p.charred || p.until <= time) continue;
+        if (rainfall > 0.55 || surfaceAt(p.x, "earth") === "water") douse(p, effect);
+      }
+    }
+    function douse(patch, effect) {
+      patch.until = time;
+      patch.steam = time + 0.86;
+      const i = embers.findIndex(e => e.x === patch.x);
+      if (i !== -1) embers.splice(i, 1);
+      effect(patch.x, "douse");
+    }
+    function splashAt(x, power, blocked, effect) {
+      if (surfaceAt(x, "earth") !== "water") return;
+      for (const p of plants) {
+        if (p.until > time && Math.abs(x - p.x) <= 102 * power && !blocked(x, p.x)) douse(p, effect);
+      }
+    }
+    function drawChar(ctx, patch, still) {
+      ctx.save();
+      ctx.translate(patch.x, ground);
+      const burning = patch.until > time;
+      const t = still ? 0 : time;
+      for (let i = -5; i <= 5; i++) {
+        const h = 3 + (17 + i * 7) % 4;
+        ctx.fillStyle = "#271f21";
+        ctx.fillRect(i * 3, -h, 2, h);
+        ctx.fillStyle = burning ? "#ff9744" : "#786d68";
+        ctx.fillRect(i * 3, -h, 2, 1);
+      }
+      if (burning) {
+        ctx.globalCompositeOperation = "lighter";
+        const strength = Math.min(1, (patch.until - time) * 1.6);
+        const halo = ctx.createRadialGradient(0, -9, 0, 0, -9, 40);
+        halo.addColorStop(0, "#ff5300ae");
+        halo.addColorStop(1, "#fa370000");
+        ctx.globalAlpha = strength;
+        ctx.fillStyle = halo;
+        ctx.fillRect(-40, -49, 80, 57);
+        for (let i = -4; i <= 4; i++) {
+          const phase = fract(t * 2.8 + i * 0.371 + patch.x * 0.37);
+          const height = 11 + Math.round((1 - phase) * (21 - Math.abs(i) * 3));
+          for (let h = 0; h < height; h += 3) {
+            ctx.fillStyle = h < height * 0.4 ? "#ffbb40" : "#ec370e";
+            const dx = Math.sin(i + t * 9 + h * 0.29) * h * 0.12 + (still ? 0 : h * sway * 0.5);
+            ctx.fillRect(i * 3 + Math.round(dx), -h - 4, h > height * 0.63 ? 2 : 4, 3);
+          }
+          if (!still) ctx.fillRect(i * 4 + Math.round(phase * sway * 24), -24 - Math.floor(phase * 23), 1, 2);
+        }
+      } else if (!still && patch.steam > time) {
+        ctx.globalAlpha = (patch.steam - time) * 0.58;
+        ctx.fillStyle = "#e6e9de";
+        for (let i = 0; i < 7; i++) {
+          const h = fract(t * 1.7 + i * 0.41);
+          ctx.fillRect(i * 5 - 18 + h * sway * 12, -6 - h * 36, 4 + h * 5, 3);
+        }
+      }
+      ctx.restore();
+    }
+    let boot = 0, residue = 0, stain;
+    function footprint(x, y, material, facing, power) {
+      if (tracks.length >= 32) tracks.shift();
+      const liquid = material === "water";
+      if (liquid || material === "mud") {
+        residue = 4;
+        stain = liquid ? "#89c8d9" : "#593322";
+      } else if (residue) residue--;
+      const color = residue ? stain : kind === "snow" ? "#bcd2ef" : "#27191a";
+      tracks.push({ x: Math.round(x), y: y + (++boot % 2 ? 4 : 9), facing, power,
+        start: time, color, liquid, life: liquid ? 0.84 : residue ? 6 : 3.2 });
+    }
+    function drawTracks(ctx, cam) {
+      ctx.save();
+      for (const mark of tracks) {
+        const x = mark.x - cam, y = mark.y, t = (time - mark.start) / mark.life;
+        if (t >= 1 || x < -85 || x > width + 85) continue;
+        if (!mark.liquid) {
+          ctx.globalAlpha = (1 - t * t) * (0.42 + mark.power * 0.31);
+          ctx.fillStyle = mark.color;
+          ctx.fillRect(x - mark.facing * 4 - 1, y, 3, 2);
+          ctx.fillRect(x + mark.facing * 2 - 2, y - 1, 5, 3);
+          ctx.fillStyle = "#efca92";
+          ctx.globalAlpha *= 0.46;
+          ctx.fillRect(x + mark.facing * 2 - 2, y + 2, 4, 1);
+          continue;
+        }
+        // Deux fronts amortis. Arrêter chaque arc au rivage et garder
+        // son ellipse dans les quinze lignes du plan d'eau.
+        for (const phase of [t, t - 0.19]) {
+          if (phase < 0) continue;
+          const r = (28 + 53 * mark.power) * (2 * phase - phase * phase);
+          ctx.globalAlpha = (1 - t) * (phase === t ? 0.89 : 0.46);
+          for (let i = 0; i < 32; i++) {
+            const a = i * Math.PI / 16;
+            const u = Math.round(mark.x + Math.cos(a) * r);
+            const v = Math.round(Math.sin(a) * Math.min(6, r * 0.14));
+            if (!water.some(w => w.half && Math.abs(mark.x - w.x) <= w.half &&
+                ((u - w.x) / w.half) ** 2 + (v / 7.5) ** 2 <= 1)) continue;
+            ctx.fillStyle = v < 0 ? "#70d5ec" : "#d0f9ff";
+            ctx.fillRect(u - cam - 1, ground + 8 + v, 3, 1);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
     function advance(dt, play) {
       const previous = cycle;
       time += dt;
@@ -288,6 +485,7 @@
       if (rainZone) {
         const goal = rainfall * Math.min(1, 0.44 + intensity * 0.8);
         puddle += (goal - puddle) * (1 - Math.exp(-dt * (goal > puddle ? 0.17 : 0.06)));
+        waterLevel();
       }
       // Intégrale de la rafale. Les feuilles ne rebroussent pas chemin
       // lorsque le vent retombe, même au changement de période.
@@ -575,15 +773,23 @@
 
     // Reflet de la scène dans les flaques. `mirror` contient la bande située
     // juste au-dessus du sol. Les flaques sont ancrées dans le monde.
-    function reflect(ctx, cam, mirror) {
-      if (puddle <= 0) return;
+    function reflect(ctx, cam, mirror, still) {
       const depth = 15;
       ctx.save();
-      for (let cell = Math.floor((cam - 90) / 74); cell * 74 < cam + width + 90; cell++) {
-        const size = fract(Math.sin(cell * 12.9898 + seed) * 43758.5453);
-        const half = (puddle * 1.25 - size * 0.8) * 62;
-        if (half < 5) continue;
-        const center = cell * 74 + 37 + Math.round((size - 0.5) * 40) - cam;
+      for (const { x, half, permanent } of water) {
+        const center = x - cam;
+        if (!half || center < -half - 32 || center > width + half + 32) continue;
+        if (seed < 14) {
+          for (const sign of [-1, 1]) {
+            const edge = center + half * sign;
+            for (let i = 0; i < 16; i++) {
+              const s = fract(Math.sin(i * 35 + x) * 318);
+              ctx.globalAlpha = 0.51;
+              ctx.fillStyle = i % 3 ? "#513025" : "#b47f50";
+              ctx.fillRect(edge + sign * Math.floor(i * 1.8) - 6, ground + 2 + Math.floor(s * 11), 14 - i * 0.65, 2);
+            }
+          }
+        }
         for (let row = 0; row < depth; row++) {
           const v = (row + 0.5) / depth * 2 - 1;
           const r = Math.round(half * Math.sqrt(1 - v * v));
@@ -591,11 +797,11 @@
           if (right <= left) continue;
           const y = ground + 1 + row;
           ctx.globalCompositeOperation = "source-over";
-          ctx.globalAlpha = 0.35 + 0.4 * puddle;
-          ctx.fillStyle = "#070b16";
+          ctx.globalAlpha = permanent ? 0.84 : 0.35 + 0.4 * puddle;
+          ctx.fillStyle = permanent ? "#0e3c4a" : "#070b16";
           ctx.fillRect(left, y, right - left, 1);
           // L'impact des gouttes et le vent décalent les lignes du reflet.
-          const wave = Math.round(Math.sin(row * 1.7 + time * 5 + cell) * (0.6 + intensity + gust));
+          const wave = still ? 0 : Math.round(Math.sin(row * 1.7 + time * 5 + x) * (0.6 + intensity + gust));
           const from = Math.max(0, Math.min(width - (right - left), left + wave));
           ctx.globalCompositeOperation = "lighter";
           ctx.globalAlpha = 1 - row * 0.03;
@@ -603,7 +809,7 @@
           // Tension de surface : un liseré du ciel sur le bord lointain.
           if (row < 2) {
             ctx.globalAlpha = 0.2;
-            ctx.fillStyle = light;
+            ctx.fillStyle = permanent ? "#89faff" : light;
             ctx.fillRect(left, y, right - left, 1);
           }
         }
@@ -634,14 +840,16 @@
         if (t >= 1) continue;
         if (contact) {
           const exposed = !leak && top?.[event.x] === y;
-          const splash = puddle > 0.23 && exposed;
-          const color = splash ? palettes.rain[0] : exposed ? light : "#d5bba0";
+          const soil = y === ground ? surfaceAt(event.x, "earth") : null;
+          const splash = soil === "water";
+          const color = splash ? palettes.rain[0] : soil === "mud" ? "#935330" : exposed ? light : "#d5bba0";
           if (splash || kind === "landing") ripple(ctx, x, y, t, 5 + power * 19, color);
           ctx.fillStyle = color;
           ctx.globalAlpha = (exposed ? 0.78 : 0.47) * (1 - t);
           for (let i = 0; i < power * 8; i++) {
             const u = Math.round((i % 2 ? 1 : -1) * (2 + (5 + i * 2) * t) + (exposed ? t * t * sway * 13 : 0));
-            const h = Math.round((exposed ? t * (1 - t) * 4 : t) * (4 + (i * 3) % 8) * power);
+            const h = Math.round((exposed || splash || soil === "mud" ? t * (1 - t) * 4 : t)
+              * ((splash ? 12 : 4) + (i * 3) % 8) * power);
             ctx.fillRect(x + u, y - h - 1, splash ? 1 : 3, 1 + Number(splash));
           }
         } else {
@@ -671,6 +879,9 @@
 
     return {
       advance, lightning, rear, front, signal, propEffect, reflect, setPlatforms, disturb, drawPlants,
+      surfaceAt, footprint, drawTracks,
+      kindle, spread, splashAt, spill,
+      get hasWater() { return water.some(w => w.half); },
       get wet() { return rainZone && puddle > 0.23; },
       // État commun du ciel, des nuages et de l'éclairage.
       get climate() {
