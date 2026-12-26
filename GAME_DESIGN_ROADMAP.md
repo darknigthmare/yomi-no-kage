@@ -37,7 +37,9 @@ route complète de la forêt de Kai au Shogun Zero :
 | Serments de minuit | 6 arènes avec objectifs de combat et records séparés |
 | Les cinq alliances | 5 duos avec deux jauges et deux repères sur la carte |
 | Chasse aux géants | 10 combats et 21 phases dans 10 arènes réutilisées |
-| Parallaxe et météo | 5 à 6 plans par zone, 12 ambiances 2D |
+| Parallaxe et météo | 7 à 8 plans par zone, 12 ambiances 2D, alternance pluie et éclaircies dans 13 zones |
+| Rencontres facultatives | 7 escortes, 7 embuscades et 7 héritages |
+| Arènes avec renfort du scribe | 10 en 2D et 2 en FPS |
 | Largeur 2D cumulée | 86 400 px |
 
 Le jeu possède également un refuge, quatre services, quatre contrats, une
@@ -357,15 +359,16 @@ ceinture en 2D et en bas de l’écran en FPS. La course et le saut conservent
 leurs appuis pendant la permutation.
 Les [gestes spécialisés](docs/gestes-akio.jpg) couvrent huit enchaînements
 pour 44 armes, le contact de 18 types d’interactions et les réactions au choc.
-Les [prises de rebord, freinages, charges et finitions](docs/mouvements-avances.jpg)
-réemploient les poses existantes. Le jeu prend en compte le rebord visé,
-le sens du mouvement, la durée de maintien et la garde de l’adversaire.
+Aux [gestes avancés](docs/mouvements-avances.jpg) s’ajoutent des
+[poses articulées](docs/poses-akio.jpg). Akio pose ses deux mains sur le
+rebord puis reprend appui avec le pied. La charge et la finition varient
+selon les huit familles de mêlée. Les 44 armes partagent ces mouvements.
 
 Prochaines animations à travailler
 
 1. Dessiner les variantes de garde et de visée par famille d’arme.
 2. Vérifier la lisibilité du freinage et de la charge sur écran tactile.
-3. Dessiner des poses intermédiaires propres aux prises de rebord et aux finitions.
+3. Étendre les prises articulées aux enchaînements légers et au coup lourd bref.
 4. Soigner les transitions d’entrée, de sortie et d’impact en FPS.
 
 Critères de sortie :
@@ -389,6 +392,11 @@ Les cinq autres chefs de la route et deux chefs en FPS alternent leur
 frappe habituelle et une technique annoncée. Les [protections détachables](docs/armures-combat.jpg)
 de 21 modèles permettent de viser le bras ou la jambe. Il reste à observer
 la lisibilité des plaques sous une cape et dans les groupes serrés.
+
+Dans les [douze arènes de campagne](docs/arenes-vivantes.jpg), le scribe
+enchaîne après une attaque de boss et adapte sa réponse aux coups d’Akio.
+La hampe et les accessoires fragiles peuvent céder sous une frappe du boss.
+Ce renfort commun laisse encore à chaque boss ses techniques propres à développer.
 
 Travail restant :
 
@@ -451,10 +459,14 @@ Les [38 contacts](docs/rencontres.jpg) des sept actes gardent en mémoire
 les premières rencontres, les remises et les achats. Chaque expéditeur
 réagit au retour du joueur après livraison. Il reste à confronter le revenu
 facultatif de 560 mon aux habitudes d’achat de joueurs découvrant la route.
+Les [sept escortes](docs/escortes.jpg) débloquent trois provisions et quatre
+tamahaganes. Six héritages relient deux époques. Le dernier relie les rails
+du maglev au cœur de Neo-Edo. Les essais économiques de la route principale
+laissent ces récompenses facultatives de côté.
 
 - relire les introductions et bilans du journal et mettre les transitions en scène ;
 - ajouter dialogues de refuge, survivants et antagonistes ;
-- montrer les conséquences entre 1638, le Japon contemporain et Neo-Edo ;
+- montrer dans les décors les conséquences déjà racontées par les héritiers ;
 - intégrer journaux, indices et codex sans interrompre le rythme ;
 - relire le vocabulaire, les noms et la chronologie avec la bible de lore ;
 - produire une fin complète et ses variantes si les choix deviennent

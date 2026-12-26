@@ -6,6 +6,16 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Pluie, lumière et reflets au sol](immersion.jpg)
+
+Les trois premières lignes suivent une averse dans la forêt de Kai, la clairière des bambous et les ruines du maglev. La caméra avance entre la deuxième et la troisième capture. Les rais de lumière et les silhouettes proches défilent à deux vitesses différentes. Les tests de pluie couvrent sept averses et six éclaircies, à deux cadences, ainsi que l’ajout d’une passerelle pendant la pluie.
+
+Les trois dernières lignes comparent le même couloir avec le reflet désactivé pour la capture, avec le reflet normal, puis après rotation. Dans les sept intérieurs concernés, le test vérifie que le reflet modifie le sol et laisse intacte la moitié haute du rendu. Dans les 17 intérieurs, un brasero de contrôle permet de mesurer le changement de côté du son et de l’ombre après un demi-tour, puis l’effet de son extinction. En 2D, le contrôle des pixels d’ombre sur une plateforme porte sur la forêt de Kai.
+
+### [De l’embuscade à l’héritage](escortes.jpg)
+
+Les huit captures montrent le choix initial, les marques au sol, les soins et plusieurs remises dans une autre zone. Un premier test isole les sept escortes pour vérifier la suspension du trajet, la reprise après victoire et les récompenses uniques. Un second test place Akio au départ puis utilise les commandes du clavier. Il conserve les patrouilles au sol sur le trajet, avec leurs positions et leurs PV d’origine. À chaque cadence, Akio bat douze assaillants et neuf gardes. Sur deux trajets, un garde est encore à moins de 225 pixels pendant l’embuscade.
+
 ### [Passerelles et cloisons](passages.jpg)
 
 Les trois premières lignes comparent le même lieu avant et après l’allumage du foyer, puis montrent Akio sur le nouvel appui. La grue guide le joueur vers un fragment, puis vers la réserve. Le mode de mouvement réduit la place directement au-dessus de sa cible.
@@ -163,9 +173,17 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Prises articulées et escalade](poses-akio.jpg)
+
+Les 28 captures montrent sept séquences de quatre instants. Chaque famille de mêlée a sa trajectoire de charge et de finition. Pour chaque arme, le test échantillonne six instants de chaque geste, dans les deux sens en 2D et en vue subjective. Sur 1 584 configurations, les 2 664 points de prise coïncident avec les ancrages de l’arme. Le contrôle de l’escalade suit 70 positions sur les deux bords d’un même toit. Ces mesures portent sur les articulations calculées. Elles ne garantissent pas la lisibilité de chaque doigt sur un petit écran.
+
+### [Le scribe de l’étendard](arenes-vivantes.jpg)
+
+Ces recadrages isolent cinq rencontres, avant l’appel, pendant l’avertissement et après la chute de l’étendard. Le scribe marque la cible pendant 1,12 s pour le Trait et le Sceau, ou 1,45 s pour la Rupture. Les tests vérifient les trois réponses dans les douze arènes à deux cadences. Ils couvrent aussi les obstacles, la parade parfaite, la casse du décor et le retour après sauvegarde. Les soldats doivent patienter pendant la salve.
+
 ### [Prise de rebord, freinage, charge et finition](mouvements-avances.jpg)
 
-Les 24 captures suivent six gestes de leur amorce à la reprise du contrôle. Le moteur combine les poses existantes, les changements d’appui, la trajectoire de l’arme et les effets d’impact. Le test sonde 520 approches de rebord sur 28 zones. Les douze ascensions complètes portent sur le même toit de la forêt, dans les deux sens et aux deux cadences, au clavier, à la manette et en tactile simulés. Il vérifie aussi le coût de la charge, son interruption et l’identité de l’adversaire visé par la finition.
+Ces 24 captures documentent les gestes avant l’ajout des poses articulées. Le test sonde 520 approches de rebord sur 28 zones. Les douze ascensions complètes portent sur le même toit de la forêt, dans les deux sens et aux deux cadences, au clavier, à la manette et en tactile simulés. Il vérifie aussi le coût de la charge, son interruption et l’identité de l’adversaire visé par la finition.
 
 ### [Épaulières, cuissards et attaques de boss](armures-combat.jpg)
 
@@ -232,7 +250,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

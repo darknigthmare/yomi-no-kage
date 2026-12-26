@@ -2385,13 +2385,72 @@
   const ROAD_SHOPS = ["forest-abandoned-camp", "bamboo-moon-clearing", "fields-drowned-paddies",
     "city-castle-approach", "castle-armory", "modern-subway-station", "cyber-neon-market"];
 
+  // Les deux extrémités de chaque escorte sont au sol, dans la même rue.
+  // Aucun itinéraire ne traverse une porte ou une arène de boss.
+  const ESCORTS = [
+    { area: "kai-forest-pass", name: "Nao", goal: 1756, title: "Les herbes du torrent",
+      request: "Le sentier des simples est infesté. Passe devant, je ramasserai de quoi panser tes plaies.",
+      safe: "Je planterai ces herbes près de la source. Même nos petits-enfants pourront s’y soigner.",
+      next: "modern-subway-station", heir: "Jun", gift: "supplies",
+      echo: "La trousse du quai porte le nom de Nao. Sa famille nous fournit ces herbes depuis des siècles." },
+    { area: "shigure-bamboo-grove", name: "Bun", goal: 1977, title: "Le signal de bambou",
+      request: "Je dois graver le code des guetteurs près du bassin. Couvre-moi si quelque chose sort des tiges.",
+      safe: "Trois entailles, puis une. Le mot de passe de la relève est gravé.",
+      next: "modern-quarantine-hospital", heir: "Kō", gift: "tamahagane",
+      echo: "Trois coups, puis un. Le code de Bun a ouvert le coffre du poste de garde. Cet acier est pour toi." },
+    { area: "fields-drowned-paddies", name: "Jirō", goal: 1480, title: "Le lit de la rivière",
+      request: "Il faut relever les marques de crue avant que la digue cède. Marche devant moi jusqu’aux piquets.",
+      safe: "Je tracerai une carte des terres qui restent au sec. Garde-la en mémoire.",
+      next: "modern-metropolitan-lab", heir: "Kiri", gift: "supplies",
+      echo: "La carte de Jirō a sauvé nos réserves pendant la crue. J’ai gardé une ration pour son guide." },
+    { area: "kurokawa-main-street", name: "Dai", goal: 2250, title: "Le timbre de l’alerte",
+      request: "Un fondeur attend le battant de la cloche à l’est. Si la rue se referme, je te donnerai le signal.",
+      safe: "Le fondeur recopiera les trois notes d’alerte sur le métal. La ville les entendra toujours.",
+      next: "modern-metropolitan-lab", heir: "Ena", gift: "tamahagane",
+      echo: "Nos sirènes reprennent les trois notes de Dai. On a conservé le métal du premier battant." },
+    { area: "castle-residence", name: "Ume", goal: 1322, title: "Le sceau de la scribe",
+      request: "Aide-moi à cacher le sceau des familles sous le plancher. Les gardes du Kanrei nous cherchent.",
+      safe: "Sous cette latte, le sceau échappera aux flammes. Quelqu’un saura le lire un jour.",
+      next: "neo-edo-cyber-rift", heir: "Nagi", gift: "tamahagane",
+      echo: "Sous le vieux palais, on a retrouvé le sceau d’Ume. Sa marque a authentifié les familles effacées." },
+    { area: "tokyo-contemporary-rift", name: "Ren", goal: 904, title: "Le dernier convoi",
+      request: "Le fourgon sanitaire attend à l’ouest. Si on atteint la route, je pourrai transmettre la liste des rescapés.",
+      safe: "Liste transmise. La balise restera allumée même si le réseau s’éteint.",
+      next: "cyber-yomi-datacenter", heir: "Sen", gift: "supplies",
+      echo: "La balise de Ren vient de répondre. Le fourgon est arrivé à bon port. Le dépôt te doit une ration." },
+    { area: "cyber-maglev-ruins", name: "Toki", goal: 344, title: "La rame fantôme",
+      request: "Le frein de secours se trouve derrière les conduites. Escorte-moi à l’ouest avant le prochain départ.",
+      safe: "Frein verrouillé. J’ai détourné la cargaison vers le relais du cœur.",
+      next: "cyber-shogun-core", heir: "K-07", gift: "tamahagane",
+      echo: "Cargaison de Toki réceptionnée. Frein de secours actif. Une barre d’acier vous attend au relais." },
+  ];
+
   function roadsideLife(areaId) {
-    return (ROADSIDE_ROUTES[areaId] || []).map(([kind, left, right, y = SIDE_GROUND_Y], i) => ({
+    const actors = (ROADSIDE_ROUTES[areaId] || []).map(([kind, left, right, y = SIDE_GROUND_Y], i) => ({
       kind, left, right, y, x: (left + right) / 2, facing: i % 2 ? -1 : 1,
       person: kind === "drone" && i > 0 ? null : TRAVELLERS[areaId]?.[kind],
       wait: 0, alarm: 0, time: left % 11, stride: 0, lift: 0, walking: false,
     }));
+    const choices = window.KageSave?.load?.()?.decisions || {};
+    for (const actor of actors) {
+      if (!actor.person) continue;
+      const name = actor.person[0];
+      actor.guide = ESCORTS.some(r => r.area === areaId && r.name === name && choices["escort:" + r.area] !== "safe");
+      actor.heir = ESCORTS.some(r => r.next === areaId && r.heir === name
+        && choices["escort:" + r.area] === "safe" && !choices["heir:" + r.area]);
+    }
+    return actors;
   }
+
+  // Décalages depuis l'apparition du chef, sur un tronçon de sol libre.
+  // L'étendard est traversable comme les autres petits décors cassables.
+  const BANNER_OFFSETS = {
+    "kurokawa-market-east": 148, "castle-donjon": -135,
+    "forest-root-sanctuary": 100, "bamboo-moon-clearing": 66,
+    "fields-burning-granary": -192, "city-castle-approach": -104,
+    "castle-yomi-rift": 235, "modern-metropolitan-lab": -190,
+    "cyber-yomi-datacenter": -104, "cyber-shogun-core": -110,
+  };
 
   let game = createGameState();
   let lastTime = performance.now();
@@ -2799,7 +2858,7 @@
     if (
       !area?.campaignZoneId
       || !objectives.length
-      || game.side.enemies.some(isEnemyAlive)
+      || game.side.enemies.some(areaThreat)
       || objectives.some((objective) => !campaignObjectiveCompleted(objective))
     ) return false;
     try {
@@ -2921,7 +2980,7 @@
       ]);
       const completeZone = areaObjectives.length > 0
         && areaObjectives.every((entry) => completedAfter.has(entry.id))
-        && game.side.enemies.every((enemy) => !isEnemyAlive(enemy));
+        && game.side.enemies.every((enemy) => !areaThreat(enemy));
       const acts = campaignActs();
       const act = window.KageLevels?.campaignActs?.[meta.actId]
         || acts.find((entry) => entry.id === meta.actId);
@@ -2973,7 +3032,7 @@
           && (!objective.targetEnemyId || aliases.has(objective.targetEnemyId));
       } else if (reason === "clear") {
         matches = (method === "area-clear" || type === "defense")
-          && game.side.enemies.every((enemy) => !isEnemyAlive(enemy));
+          && game.side.enemies.every((enemy) => !areaThreat(enemy));
       } else if (reason === "checkpoint") {
         const targetIds = Array.isArray(objective.targetIds)
           ? objective.targetIds.filter(Boolean)
@@ -2983,7 +3042,7 @@
       }
       if (matches && markCampaignObjectiveCompleted(objective, reason)) completed += 1;
     }
-    if (game.side.enemies.every((enemy) => !isEnemyAlive(enemy))) {
+    if (game.side.enemies.every((enemy) => !areaThreat(enemy))) {
       finalizeCurrentCampaignZoneIfReady(reason);
     }
     return completed;
@@ -3005,9 +3064,9 @@
     }
     if (
       portal.requiresAreaClear
-      && game.side.enemies.some(isEnemyAlive)
+      && game.side.enemies.some(areaThreat)
     ) {
-      const remaining = game.side.enemies.filter(isEnemyAlive).length;
+      const remaining = game.side.enemies.filter(areaThreat).length;
       announce(`SECURISEZ D'ABORD LA ZONE - ${remaining} INFECTE${remaining > 1 ? "S" : ""}`);
       return false;
     }
@@ -3328,11 +3387,11 @@
     };
   }
 
-  function makeSideEnemiesForArea(areaId, chapter = 0) {
+  function makeSideEnemiesForArea(areaId, chapter = 0, ambush = null) {
     const area = sideAreaById(areaId);
     const areaAlreadyCleared = persistedCampaignAreaCleared(areaId, area);
     const defeated = new Set(savedProgress()?.defeatedEnemyIds || []);
-    const definitions = area?.enemies;
+    const definitions = ambush || area?.enemies;
     const rules = SIDE_CHAPTER_RULES[chapter] || SIDE_CHAPTER_RULES[0];
     const entries = Array.isArray(definitions) && definitions.length
       ? definitions
@@ -3386,7 +3445,9 @@
         platformId: definition.platformId || null,
       };
       enemy.placementId = `side:${areaId}:${enemy.sourceId}`;
-      if (areaAlreadyCleared || defeated.has(enemy.placementId)) {
+      if (ambush) {
+        enemy.ambush = true;
+      } else if (areaAlreadyCleared || defeated.has(enemy.placementId)) {
         enemy.hp = 0;
         enemy.dead = true;
         enemy.dying = false;
@@ -3432,6 +3493,10 @@
             enemy.dying = false;
           }
         }
+      }
+      if (enemy.boss) {
+        const offset = BANNER_OFFSETS[areaId];
+        if (offset) enemy.banner = warBanner(areaId, enemy.x + width / 2 + offset, SIDE_GROUND_Y);
       }
       enemy.ai = createSideEnemyAi(definition, area, width, height, i, massive);
       return enemy;
@@ -3603,6 +3668,8 @@
         dying: false,
         attack: 0, attackDuration: 0.92, attackCooldown: 0.4, attackHitApplied: false,
         hurtTimer: 0, deathTimer: 0, knockbackX: 0, knockbackY: 0,
+        banner: def.id === "daimyo-archive" ? warBanner(def.id, 10.6, 2.24)
+          : def.id === "kurokawa-donjon" ? warBanner(def.id, 8.3, 11.85) : null,
         flash: 0, boss: true, spriteIndex: 5, impactMaterial: "armor",
         behaviorFamily: "shield", posture: 0, maxPosture: 110,
         postureDelay: 0, postureBrokenTimer: 0,
@@ -3724,6 +3791,7 @@
       baselineY: SIDE_GROUND_Y, depthBias: -0.5,
     };
     side.litPlatforms = [...area.platforms, beam];
+    if (game.atmospherePlace === area) game.atmosphere?.setPlatforms(side.litPlatforms);
   }
 
   function updateHearthGuide(side, dt) {
@@ -3947,9 +4015,9 @@
     }
     if (
       portal.requiresAreaClear
-      && game.side.enemies.some(isEnemyAlive)
+      && game.side.enemies.some(areaThreat)
     ) {
-      const remaining = game.side.enemies.filter(isEnemyAlive).length;
+      const remaining = game.side.enemies.filter(areaThreat).length;
       return `LA FAILLE RESTE INSTABLE — ${remaining} INFECTÉ${remaining > 1 ? "S" : ""} À ÉLIMINER`;
     }
     if (
@@ -4156,7 +4224,9 @@
   function setCurrentSideArea(areaId, spawnId, resetProjectiles = false) {
     const targetArea = sideAreaById(areaId);
     if (!targetArea) return false;
+    suspendEscort();
     if (game.side.areaId !== areaId || resetProjectiles) {
+      for (const e of game.side.enemies) if (e.banner) e.banner.attack = 0;
       game.sceneryFlights.length = game.looseArmor.length = 0;
     }
     const side = game.side;
@@ -4323,6 +4393,10 @@
 
   function isEnemyAlive(enemy) {
     return Boolean(enemy && !enemy.dead && !enemy.dying && enemy.hp > 0);
+  }
+
+  function areaThreat(enemy) {
+    return !enemy.ambush && isEnemyAlive(enemy);
   }
 
   function isEnemyVisible(enemy) {
@@ -4629,6 +4703,7 @@
       duels: duelRoster(profile),
       travel: linkedCheckpoints(profile),
       mail: travelJournal(profile.decisions || {}),
+      escorts: escortJournal(profile.decisions || {}),
       // Le suivi des chemins facultatifs ne modifie pas les points de la chronique.
       passages: {
         bridges: acts.flatMap(act => (act.areaIds || []).filter(id => HEARTH_SPANS[id]).map(id => {
@@ -5131,12 +5206,61 @@
       game.atmosphere = window.KageAtmosphere.create(
         side ? place : null, SIDE_GROUND_Y, W, side ? null : fpsAmbienceCue(place),
       );
+      if (side && game.side.litPlatforms) game.atmosphere.setPlatforms(game.side.litPlatforms);
     }
     return game.atmosphere;
   }
 
+  // Axe droit du regard en FPS, axe de la rue en vue latérale. Les sons
+  // ponctuels changent de côté avec la caméra, contrairement au lit de pluie.
+  function soundBearing(player, x, y) {
+    if (y == null) return clamp((x - player.x - player.w / 2) / 210, -0.94, 0.94);
+    const dx = x - player.x, dy = y - player.y;
+    return (dy * Math.cos(player.angle) - dx * Math.sin(player.angle)) / Math.max(0.65, Math.hypot(dx, dy));
+  }
+
+  const AMBIENT_EMITTERS = {
+    fire: /brasero|burning|foyer-incendie|lanterne/,
+    spirit: /racines|infected-root|mushroom|shrine-tech/,
+    data: /relay|vending|holo|battery|charging|terminal/,
+    spark: /relay|generator|battery|charging/,
+    drip: /bassin|basin|pump|conduit|water|pipe/,
+  };
+  function localAmbience(cue) {
+    const fps = game.mode === "fps";
+    const mission = fps && currentMission();
+    const room = fps && fpsInterior?.mission === mission ? fpsInterior : null;
+    const p = fps ? mission.player : game.side.player;
+    const pattern = AMBIENT_EMITTERS[cue];
+    if (!fps && cue === "thunder") {
+      const x = currentAtmosphere().climate.strike - game.side.cameraX * 0.035;
+      return { pan: clamp(x / (W / 2) - 1, -1, 1), gain: 1 };
+    }
+    if (!pattern) return null;
+    const radius = fps ? 6 : 420;
+    let best = null;
+    function consider(source, weight) {
+      const x = fps ? source.x : sceneryX(source), y = fps ? source.y : null;
+      const dx = x - p.x - (fps ? 0 : p.w / 2);
+      const distance = fps ? Math.hypot(dx, y - p.y) : Math.abs(dx);
+      if (distance >= radius) return;
+      const raw = weight / (1 + (2 * distance / radius) ** 2);
+      if (best && raw <= best.gain) return;
+      const clear = fps ? lineOfSight(mission, p.x, p.y, x, y) : !sideStrikeBlocked(p.x + p.w / 2, x);
+      const gain = clear ? raw : raw * 0.16;
+      if (!best || gain > best.gain) best = { gain, pan: soundBearing(p, x, y) };
+    }
+    for (const prop of (fps ? room?.props : currentSideArea()?.props) || []) {
+      if (pattern.test(prop.file) && !game.brokenScenery.has(prop.id)) consider(prop, 1);
+    }
+    // Dans un couloir vide, la réverbération vient des ouvertures éclairées.
+    if (!best && room) for (const cell of room.cells) if (cell.lit) consider(cell, 0.55);
+    return best || { gain: 0.25, pan: 0 };
+  }
+
   function playAtmosphereSound(cue, strength) {
-    playAudio("playWeather", cue, strength);
+    const origin = localAmbience(cue);
+    playAudio("playWeather", cue, strength * (origin?.gain ?? 1), origin || undefined);
   }
 
   function signalAt(kind, x, y, power) {
@@ -5237,6 +5361,7 @@
     const fighting = game.attackTimer > 0 || game.rangedViewTimer > 0 || game.hurtTimer > 0;
     const storm = currentSideArea()?.scenery?.weather === "storm" && sideClimate()?.flash > 0.1;
     for (const actor of side.roadside) {
+      if (side.escort?.actor === actor) continue;
       const { x, left, right, kind } = actor;
       const pet = kind === "fox" || kind === "cat";
       const guard = kind === "watch" || kind === "drone";
@@ -5459,6 +5584,7 @@
     updateSideCheckpoint();
     updateHearthGuide(side, dt);
     updateRoadsideLife(side, dt);
+    updateEscort(side, dt);
     updateParticles(side.particles, dt);
     const cameraMin = activeEncounter?.bounds
       ? Math.max(chapterRules.cameraMinX, activeEncounter.bounds.x)
@@ -5907,7 +6033,7 @@
   // dès l'impact, pendant la récupération du premier combattant.
   function allyWindingUp(enemy, enemies) {
     return !enemy.boss && !game.duel && enemies.some(other => other !== enemy
-      && isEnemyAlive(other) && other.attack > 0 && !other.attackHitApplied);
+      && isEnemyAlive(other) && ((other.attack > 0 && !other.attackHitApplied) || other.banner?.attack > 0));
   }
 
   function sideAllyAhead(enemy, player) {
@@ -6055,6 +6181,132 @@
     };
   }
 
+  function warBanner(area, x, y) {
+    return { id: "war-banner-" + area, x, y, w: 0, width: 0, attack: 0, cooldown: 0 };
+  }
+
+  function liveBanner(boss) {
+    const banner = boss?.banner;
+    return banner && !game.duel && isEnemyAlive(boss) && !game.brokenScenery.has(banner.id)
+      ? banner : null;
+  }
+
+  function fellBanner(boss, parried = false) {
+    const banner = liveBanner(boss);
+    if (!banner) return;
+    game.brokenScenery.set(banner.id, -1);
+    if (game.mode === "side") shatterProp(banner.x, "wood");
+    else {
+      playAudio("playObjectiveCue", "supply-wood");
+      spawnImpactParticles(banner, "armor", "fps");
+    }
+    if (parried || banner.attack > 0) {
+      boss.attackCooldown = Math.max(boss.attackCooldown, 1.15);
+      boss.hurtTimer = Math.max(boss.hurtTimer, 0.6);
+      banner.attack = 0;
+    }
+    persistRunProgress();
+    announce("ÉTENDARD À TERRE · RENFORT COUPÉ");
+  }
+
+  // Le scribe s'incarne dans la bannière. Son seul point d'appui est la
+  // hampe, jamais une cible de quête, une source de butin ou un obstacle.
+  function startBannerVolley(boss, mission) {
+    const banner = liveBanner(boss);
+    if (!banner || banner.cooldown > 0 || !boss.attackHitApplied || boss.hurtTimer > 0
+        || (boss.strikeIndex < 2 && boss.hp > boss.maxHp * 0.65 && !(banner.repeats >= 3))) return;
+    const p = (mission || game.side).player;
+    const x = mission ? p.x : p.x + p.w / 2;
+    const dx = x - banner.x, dy = mission ? p.y - banner.y : 0;
+    if (mission ? Math.hypot(dx, dy) > 5.5 || !lineOfSight(mission, banner.x, banner.y, x, p.y)
+      || !lineOfSight(mission, banner.x, banner.y, boss.x, boss.y)
+      : Math.abs(dx) > 300 || sideStrikeBlocked(banner.x, x)
+      || sideStrikeBlocked(banner.x, boss.x + boss.w / 2)) return;
+    const angle = Math.atan2(dy, dx);
+    const pan = mission ? Math.sin(angle + Math.PI - p.angle) : clamp(-dx / 260, -1, 1);
+    // Deux tirs consécutifs appellent un trait rasant, deux lourds un
+    // sceau de rupture. Varier ses coups limite le scribe à un petit sceau.
+    const kind = banner.repeats >= 2 ? banner.last : null;
+    banner.label = kind === "shot" ? "TRAIT" : kind === "heavy" ? "RUPTURE" : "SCEAU";
+    banner.targetX = x;
+    banner.targetY = p.y;
+    banner.heading = angle;
+    banner.attack = banner.duration = kind === "heavy" ? 1.45 : 1.12;
+    banner.cooldown = 6;
+    boss.attackCooldown = Math.max(boss.attackCooldown, banner.duration + 0.64);
+    playAudio("playObjectiveCue", "war-horn", { pan });
+  }
+
+  function volleyConnects(banner, mission) {
+    const p = (mission || game.side).player;
+    const bolt = banner.label === "TRAIT";
+    const wide = banner.label === "RUPTURE";
+    if (mission) {
+      if (!lineOfSight(mission, banner.x, banner.y, p.x, p.y)) return false;
+      if (!bolt) return Math.hypot(p.x - banner.targetX, p.y - banner.targetY) <= (wide ? 0.82 : 0.48);
+      const dx = p.x - banner.x, dy = p.y - banner.y;
+      const ux = Math.cos(banner.heading), uy = Math.sin(banner.heading);
+      return dx * ux + dy * uy >= 0 && dx * ux + dy * uy <= 5.5 && Math.abs(dx * uy - dy * ux) < 0.34;
+    }
+    const x = p.x + p.w / 2;
+    if (sideStrikeBlocked(banner.x, x) || Math.abs(SIDE_GROUND_Y - p.y - p.h) > (wide ? 44 : 22)) return false;
+    if (!bolt) return Math.abs(x - banner.targetX) <= (wide ? 42 : 24);
+    const travel = (x - banner.x) * Math.cos(banner.heading);
+    return travel >= 0 && travel <= 300;
+  }
+
+  function updateBanner(boss, dt, mission = null) {
+    const banner = liveBanner(boss);
+    if (!banner) return;
+    banner.cooldown = Math.max(0, banner.cooldown - dt);
+    if (banner.attack <= 0) return;
+    banner.attack = Math.max(0, banner.attack - dt);
+    if (banner.attack > 0) return;
+    playAudio("playWeapon", "fan", "ranged");
+    if (!volleyConnects(banner, mission)) return;
+    const previous = game.perfectParries;
+    damagePlayer(9, { attacker: banner, sourceX: banner.x, sourceY: banner.y,
+      direction: Math.sign(Math.cos(banner.heading)), material: "spirit", mode: mission ? "fps" : "side",
+      postureDamage: banner.label === "RUPTURE" ? 40 : 18, attackKind: "spirit", impactAge: 0 });
+    if (game.perfectParries !== previous) fellBanner(boss, true);
+  }
+
+  function bossStrikeTerrain(boss, profile, mission = null) {
+    const strike = boss.bossStrike;
+    const x = mission ? boss.x : boss.x + boss.w / 2;
+    const y = boss.y;
+    const ux = mission ? Math.cos(boss.ai.heading) : strike.direction;
+    const uy = mission ? Math.sin(boss.ai.heading) : 0;
+    const reach = mission ? profile.reach + 0.12 : (strike.end - x) * ux;
+    const along = prop => {
+      const px = mission ? prop.x : prop.x + prop.width / 2;
+      const dx = px - x, dy = mission ? prop.y - y : 0;
+      const forward = dx * ux + dy * uy;
+      if (forward < (mission ? 0 : strike.safe) || forward > reach) return Infinity;
+      if (mission ? Math.abs(dx * uy - dy * ux) > (profile.aimWidth || 0.32)
+          || !lineOfSight(mission, x, y, px, prop.y) : sideStrikeBlocked(x, px)) return Infinity;
+      return forward;
+    };
+    const banner = liveBanner(boss);
+    if (banner && along(banner) < Infinity) {
+      fellBanner(boss);
+      return;
+    }
+    const area = mission ? null : currentSideArea();
+    const scenery = mission ? (fpsInterior?.mission === mission ? fpsInterior.props : []) : area.props;
+    let best = Infinity, target;
+    for (const prop of scenery) {
+      if (game.brokenScenery.has(prop.id) || !SCENERY_MATERIAL[prop.file]
+          || (area && !isReactiveDetail(prop, area))) continue;
+      const distance = along(prop);
+      if (distance < best) {
+        best = distance;
+        target = prop;
+      }
+    }
+    if (target) breakScenery(target, mission);
+  }
+
   function sweepArenaProps(enemy, strike, previousCenter) {
     const arena = enemy.massiveProfile?.arena;
     if (!arena || arena.zoneId !== game.side.areaId) return;
@@ -6111,6 +6363,7 @@
       }
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
       updateMassiveEnemyPhase(enemy, game.side.particles, "side");
+      if (enemy.banner) updateBanner(enemy, dt);
       enemy.knockbackVx = approach(enemy.knockbackVx, 0, 420 * dt);
       if (enemy.weakPointTimer > 0) enemy.weakPointTimer = Math.max(0, enemy.weakPointTimer - dt);
       if (Math.abs(enemy.knockbackVx) > 0.1) {
@@ -6197,6 +6450,7 @@
           const connects = inReach && feetGap < (strike?.low ? 24 : 55)
             && !sideStrikeBlocked(center, playerCenter) && !sideAllyAhead(enemy, player);
           if (strike) {
+            bossStrikeTerrain(enemy, profile);
             const missed = !connects || game.invulnerable > 0;
             exposeBossWeakPoint(enemy, strike, missed);
             if (missed && enemy.signature) enemy.attackCooldown = Math.max(enemy.attackCooldown, enemy.attack + 1);
@@ -6213,6 +6467,7 @@
             });
             if (damaged) playAudio("playZombie");
           }
+          if (strike) startBannerVolley(enemy);
         }
         if (enemy.attack <= 0) {
           transitionEnemyAi(enemy, "pursue", "attack-recovery");
@@ -6493,7 +6748,8 @@
     const overheats = kind === "arc" && previous?.kind !== "mist"
       && ["battery-bank", "damaged-power-relay", "emergency-generator"].includes(prop.file);
     if (kind === "fire" || overheats) {
-      const wet = !mission && ["rain", "storm"].includes(currentSideArea()?.scenery?.weather);
+      const wet = !mission && (currentAtmosphere()?.wet
+        ?? ["rain", "storm"].includes(currentSideArea()?.scenery?.weather));
       game.sceneryFires.set(prop.id, { end: game.elapsed + (wet ? 4 : 8) });
     } else if (mission && kind === "mist") {
       for (const other of fpsInterior.props) {
@@ -6537,7 +6793,7 @@
     const area = mission ? null : currentSideArea();
     const field = mission || game.side;
     const player = field.player;
-    let volume = 0;
+    let volume = 0, pan = 0;
     for (const prop of (mission ? fpsInterior.props : area?.props || [])) {
       const fire = game.sceneryFires.get(prop.id);
       if (!fire || (area && !isReactiveDetail(prop, area))) continue;
@@ -6547,6 +6803,7 @@
       const strength = (1 - distance / (mission ? 4 : 280)) * Math.min(1, fire.end - game.elapsed);
       if (strength > volume && (mission ? lineOfSight(mission, x, prop.y, px, player.y) : !sideStrikeBlocked(x, px))) {
         volume = strength;
+        pan = soundBearing(player, x, mission ? prop.y : null);
       }
       // Une seule interruption par garde et par foyer, sans cumul avec la détonation.
       const radius = mission ? 0.78 : prop.width * 0.5 + 9;
@@ -6564,7 +6821,7 @@
         } else e.knockbackVx = Math.sign(ex - x) * 96;
       }
     }
-    if (volume > 0) playAtmosphereSound("fire", volume * 0.72);
+    if (volume > 0) playAudio("playWeather", "fire", volume * 0.72, { pan });
   }
 
   function sideSceneryTarget(reach, projectile = null) {
@@ -6599,6 +6856,14 @@
     const p = mission.player;
     const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
     let best = victim ? (victim.x - p.x) * cos + (victim.y - p.y) * sin : Infinity;
+    const boss = mission.enemies.find(e => e.banner);
+    const banner = liveBanner(boss);
+    if (banner) {
+      const dx = banner.x - p.x, dy = banner.y - p.y;
+      const depth = dx * cos + dy * sin;
+      if (depth > 0 && depth <= Math.min(best, reach) && Math.abs(dy * cos - dx * sin) < 0.18
+          && lineOfSight(mission, p.x, p.y, banner.x, banner.y)) fellBanner(boss);
+    }
     let target;
     for (const prop of fpsInterior?.mission === mission ? fpsInterior.props : []) {
       if (!SCENERY_MATERIAL[prop.file] || game.brokenScenery.has(prop.id)) continue;
@@ -6707,6 +6972,10 @@
         firstHit = t;
       }
       // Le sceau se déchire sans absorber un tir destiné à l'ennemi.
+      const boss = side.enemies.find(e => e.banner);
+      const banner = liveBanner(boss);
+      if (banner && sideHitTime(start, startY, travel, rise, banner.x - 9, banner.x + 9,
+        SIDE_GROUND_Y - 70, SIDE_GROUND_Y) < firstHit && !sideStrikeBlocked(start, banner.x)) fellBanner(boss);
       const supply = sealedSupply();
       if (supply && sideHitTime(start, startY, travel, rise, supply.x - 12, supply.x + 12,
         SIDE_GROUND_Y - 34, SIDE_GROUND_Y) < firstHit && !sideStrikeBlocked(start, supply.x)) {
@@ -7413,6 +7682,7 @@
       enemy.knockbackX = approach(enemy.knockbackX, 0, 2.8 * dt);
       enemy.knockbackY = approach(enemy.knockbackY, 0, 2.8 * dt);
       updateMassiveEnemyPhase(enemy, mission.particles, "fps");
+      if (enemy.banner) updateBanner(enemy, dt, mission);
       if (Math.hypot(enemy.knockbackX, enemy.knockbackY) > 0.01) {
         const nx = enemy.x + enemy.knockbackX * dt;
         const ny = enemy.y + enemy.knockbackY * dt;
@@ -7494,6 +7764,7 @@
           const targetInFront = Math.abs(angle) <= Math.PI * 0.38
             && (!profile.aimWidth || Math.abs(Math.sin(angle) * distance) <= profile.aimWidth);
           if (enemy.boss && !game.duel && !isMassiveEnemy(enemy)) enemy.strikeIndex = (enemy.strikeIndex || 0) + 1;
+          if (enemy.banner) bossStrikeTerrain(enemy, profile, mission);
           if (profile.sound) playAudio("playWeapon", profile.sound, profile.ranged ? "ranged" : "swing");
           if (
             targetInFront
@@ -7513,6 +7784,7 @@
             });
             if (damaged) playAudio("playZombie");
           }
+          if (enemy.banner) startBannerVolley(enemy, mission);
         }
         if (enemy.attack <= 0) {
           transitionFpsEnemyAi(enemy, "pursue", "attack-recovery");
@@ -7722,6 +7994,9 @@
 
   function stopActionsForTravel() {
     game.recoil = null;
+    for (const e of (game.mode === "fps" ? currentMission() : game.side).enemies) {
+      if (e.banner) e.banner.attack = 0;
+    }
     // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
     game.sceneryFlights.length = game.looseArmor.length = 0;
     clearHeldControls();
@@ -7998,6 +8273,9 @@
     if (game.mode === "side") {
       const p = game.side.player;
       const supply = sealedSupply();
+      const boss = game.side.enemies.find(e => e.banner);
+      const banner = liveBanner(boss);
+      if (banner && canStrikeSideProp(p, banner.x, spec.sideReach)) fellBanner(boss);
       if (supply && canStrikeSideProp(p, supply.x, spec.sideReach)) openSupply(supply);
       else {
         const prop = sideSceneryTarget(spec.sideReach);
@@ -8212,6 +8490,12 @@
     if (!isEnemyAlive(enemy)) return false;
     const normalized = typeof options === "string" ? { mode: options } : options;
     const mode = normalized.mode || game.mode;
+    const banner = liveBanner(enemy);
+    if (banner) {
+      const technique = normalized.ranged ? "shot" : normalized.heavy ? "heavy" : "light";
+      banner.repeats = technique === banner.last ? banner.repeats + 1 : 1;
+      banner.last = technique;
+    }
     const material = enemy.impactMaterial || impactMaterialForEntry(enemy.modularEntry, enemy);
     const weakPoint = mode === "side" && enemy.weakPointTimer > 0 ? enemy.weakPoint : null;
     const exposed = weakPoint && (weakPoint.attachTo !== "rearLegs" || normalized.direction === enemy.facing);
@@ -8241,7 +8525,7 @@
     }
     game.shake = Math.max(game.shake, material === "armor" ? 4.8 : 3.8);
     game.hitStop = material === "armor" ? 0.055 : 0.042;
-    game.score += 25;
+    if (!enemy.ambush) game.score += 25;
     playAudio("playImpact", material);
     spawnImpactParticles(enemy, material, mode, part);
     if (mode === "side") {
@@ -8282,6 +8566,8 @@
       enemy.deathTimer = ENEMY_DEATH_DURATION;
       enemy.hurtTimer = 0;
       enemy.attack = 0;
+      // Une embuscade interrompue ne doit pas servir à cultiver la maîtrise.
+      if (enemy.ambush) return true;
       if (game.duel) {
         // La première chute libère la ligne de vue, sans arrêter le chrono
         // ni attribuer de récompense de campagne.
@@ -8354,7 +8640,7 @@
           : `${bossName} TOMBE — PURIFIEZ L'AUTEL`;
         announce(rewardName ? `${victoryMessage} · ${rewardName} DÉBLOQUÉE` : victoryMessage);
       }
-      if (mode === "side" && game.side.enemies.every((entry) => !isEnemyAlive(entry))) {
+      if (mode === "side" && game.side.enemies.every((entry) => !areaThreat(entry))) {
         evaluateCampaignObjectives("clear", { id: game.side.areaId });
       }
     } else if (enemy.boss && mode === "side") {
@@ -8584,6 +8870,161 @@
     });
   }
 
+  function escortJournal(decisions) {
+    return ESCORTS.map(route => ({
+      name: route.name, title: route.title, area: sideAreaById(route.area)?.label,
+      heir: route.heir, next: sideAreaById(route.next)?.label,
+      state: decisions["escort:" + route.area],
+      gift: MARKET_LOTS.find(l => l.key === route.gift).label,
+      received: Boolean(decisions["heir:" + route.area]),
+    }));
+  }
+
+  function suspendEscort() {
+    const side = game.side;
+    if (!side.escort) return;
+    // L'aire mise en cache conserve la référence au tableau des ennemis.
+    for (let i = side.enemies.length - 1; i >= 0; i--) {
+      if (side.enemies[i].ambush) side.enemies.splice(i, 1);
+    }
+    const { actor } = side.escort;
+    actor.x = (actor.left + actor.right) / 2;
+    actor.walking = false;
+    actor.lift = 0;
+    side.escort = null;
+  }
+
+  function startEscort(actor, route, profile) {
+    const key = "escort:" + route.area;
+    const clear = profile.decisions[key] === "clear";
+    if (!clear) {
+      profile.decisions[key] = "started";
+      window.KageSave.save(profile);
+    }
+    actor.alarm = actor.lift = 0;
+    actor.facing = Math.sign(route.goal - actor.x);
+    game.side.escort = {
+      actor, route, start: actor.x, dir: actor.facing, phase: clear ? "clear" : "walk",
+      aided: !!profile.decisions["aid:" + route.area], pulse: 0,
+    };
+    leaveTraveller();
+    announce("ESCORTE · " + route.name.toUpperCase() + (actor.facing < 0 ? " ◂ OUEST" : " EST ▸"));
+  }
+
+  function escortSound(phase, x) {
+    playAudio("playEscort", phase, { pan: clamp((x - game.side.player.x) / 235, -1, 1) });
+  }
+
+  function summonAmbush(side, run) {
+    // L'attaque est annoncée au sol avant la matérialisation des assaillants.
+    const area = currentSideArea();
+    const pool = window.KageLevels.rosterPools?.[area.rosterPoolId];
+    const entries = (pool?.regular || []).concat(pool?.special || []);
+    const definitions = run.marks.map((mark, i) => {
+      // Une patrouille ou Akio peut rejoindre le repère pendant le préavis.
+      const dir = Math.sign(mark - run.actor.x);
+      const x = [0, 24, -24, 48, -48, 72, -72, 96].map(dx => mark + dir * dx)
+        .find(cx => Math.abs(cx - side.player.x - side.player.w / 2) > 40
+          && !sideStrikeBlocked(cx, run.actor.x)
+          && side.enemies.every(e => !isEnemyAlive(e) || Math.abs(cx - e.x - e.w / 2) > e.w / 2 + 16)) ?? mark;
+      return {
+        id: "ambush-" + i, rosterId: entries.length ? entries[(i + ESCORTS.indexOf(run.route)) % entries.length] : null,
+        x: x - 8, facing: -dir, hp: i ? 2 : 3,
+        ai: { perception: { sight: 310, hearing: 180, memory: 6 }, leash: 360 },
+      };
+    });
+    const enemies = makeSideEnemiesForArea(area.id, game.chapter, definitions);
+    enemies.forEach((e, i) => {
+      const entry = modularRoster.characters.find(c => c.id === e.rosterId)
+        || side.enemies.find(c => !c.boss && c.modularEntry)?.modularEntry
+        || getRosterCategory("regular")[i];
+      equipRosterEntry(e, entry, i);
+      e.attackCooldown = 0.75;
+      recordEnemyStimulus(e, side.player.x, "ambush");
+      side.enemies.push(e);
+    });
+    run.phase = "fight";
+  }
+
+  function updateEscort(side, dt) {
+    const run = side.escort;
+    if (!run || game.status !== "playing" || game.pendingTravel || game.health <= 0) return;
+    const { actor, route, dir } = run;
+    const p = side.player;
+    const x = p.x + p.w / 2;
+    const gap = Math.abs(x - actor.x);
+    const key = "escort:" + route.area;
+    if (gap > 395) {
+      suspendEscort();
+      announce("ESCORTE EN PAUSE · RETROUVE " + route.name.toUpperCase() + " AU DÉPART");
+      return;
+    }
+    actor.walking = false;
+    if (!game.settings.reducedMotion) actor.time += dt;
+    run.pulse = Math.max(0, run.pulse - dt);
+    if (run.phase === "warning") {
+      run.delay -= dt;
+      if (run.delay <= 0) summonAmbush(side, run);
+      return;
+    }
+    if (run.phase === "fight") {
+      actor.facing = Math.sign(x - actor.x) || dir;
+      if (side.enemies.some(e => e.ambush && isEnemyAlive(e))) return;
+      run.phase = "clear";
+      actor.lift = 0;
+      const profile = window.KageSave.load();
+      profile.decisions[key] = "clear";
+      window.KageSave.save(profile);
+      announce("PASSAGE LIBRE · MARCHE JUSQU’AU FANION");
+    }
+    // Le soin n'est dépensé qu'à portée, après le combat, une fois par trajet.
+    if (!run.aided && run.phase === "clear" && game.health < 100 && gap <= 90 && p.grounded) {
+      const profile = window.KageSave.load();
+      const gain = Math.min(15, 100 - game.health);
+      game.health += gain;
+      profile.progress.health = game.health;
+      profile.decisions["aid:" + route.area] = true;
+      window.KageSave.save(profile);
+      run.aided = true;
+      run.pulse = 1.5;
+      escortSound("aid", actor.x);
+      announce(route.name.toUpperCase() + " TE SOIGNE · +" + Math.ceil(gain) + " PV");
+    }
+    // Le guide ne quitte pas sa rue et ne dépasse jamais Akio.
+    const remaining = Math.max(0, (route.goal - actor.x) * dir - 28);
+    const step = Math.min(remaining, Math.max(0, (x - actor.x) * dir - 28), dt * (gap > 80 ? 157 : 98));
+    if (step > 0) {
+      actor.x += dir * step;
+      actor.walking = !game.settings.reducedMotion;
+      actor.stride += step;
+      actor.facing = dir;
+    }
+    if (run.phase === "walk" && Math.abs(actor.x - run.start) >= Math.abs(route.goal - run.start) * 0.38) {
+      run.phase = "warning";
+      run.delay = 1.4;
+      actor.lift = 0.78;
+      const index = ESCORTS.indexOf(route);
+      const offsets = index === 0 ? [171] : index === 1 ? [-149] : index % 2 ? [172, -127] : [-139, 192];
+      run.marks = offsets.map(d => actor.x + dir * d);
+      escortSound("warning", run.marks[0]);
+      announce(run.marks.length > 1 ? "EMBUSCADE · DEUX FLANCS" : index ? "EMBUSCADE · DERRIÈRE" : "EMBUSCADE · DEVANT");
+    }
+    if (run.phase !== "clear" || Math.abs(actor.x - route.goal) > 42 || Math.abs(x - route.goal) > 68
+        || !p.grounded || Math.abs(p.y + p.h - SIDE_GROUND_Y) > 8) return;
+    const profile = window.KageSave.load();
+    profile.decisions[key] = "safe";
+    window.KageSave.save(profile);
+    // En attendant de quitter la zone, le voyageur reste au fanion.
+    actor.guide = false;
+    actor.arrived = true;
+    actor.left = actor.x - 6;
+    actor.right = actor.x + 6;
+    suspendEscort();
+    actor.facing = Math.sign(x - actor.x) || dir;
+    escortSound("safe", actor.x);
+    announce(route.name.toUpperCase() + " À L’ABRI · RETROUVE " + route.heir.toUpperCase());
+  }
+
   function nearbyTraveller() {
     const side = game.side;
     const p = side.player;
@@ -8591,7 +9032,7 @@
         || side.activeEncounterId || !p.grounded || game.attackTimer || game.rangedViewTimer
         || game.hurtTimer || game.dodgeTimer || game.playerStagger) return null;
     const x = p.x + p.w / 2;
-    return side.roadside.find(a => a.person && Math.abs(a.x - x) <= 56
+    return side.roadside.find(a => a.person && a !== side.escort?.actor && Math.abs(a.x - x) <= 56
       && Math.abs(a.y - (p.y + p.h)) <= 10 && !sideStrikeBlocked(x, a.x));
   }
 
@@ -8705,6 +9146,52 @@
           note = fullPurse ? "Bourse pleine. Fais de la place pour la récompense." : mail.item + " · Destinataire trouvé";
           offers.push(["give", "Remettre · +" + MAIL_FEE + " mon", fullPurse]);
         }
+      }
+    }
+    const route = ESCORTS.find(r => r.area === id && r.name === name);
+    if (route && !game.side.escort) {
+      const state = choices["escort:" + route.area];
+      if (state === "safe") {
+        if (action === "memory") {
+          line = route.safe;
+          note = route.title + " · Escorte terminée";
+          offers.splice(0, offers.length, ["back", "Retour"]);
+        } else if (main && ROAD_MAIL.some(m => m.from === id)) {
+          // La réplique de la livraison reste accessible après l'escorte.
+          offers[1] = ["memory", "Souvenir de l’escorte"];
+        } else line = route.safe;
+      } else if (action === "start") {
+        return startEscort(actor, route, profile);
+      } else if (action === "escort") {
+        line = route.request;
+        const direction = route.goal < actor.x ? "ouest" : "est";
+        note = (state === "clear" ? "Passage sécurisé" : "Embuscade possible")
+          + " · Guide-moi vers le fanion à l’" + direction + ". Si tu t’éloignes, retrouve-moi ici.";
+        offers.splice(0, offers.length, ["start", "Commencer l’escorte"], ["back", "Retour"]);
+      } else {
+        offers[1] = ["escort", state ? "Reprendre l’escorte" : "Proposer une escorte"];
+      }
+    }
+    const legacy = ESCORTS.find(r => r.next === id && r.heir === name && choices["escort:" + r.area] === "safe");
+    if (legacy && !changed) {
+      const key = "heir:" + legacy.area;
+      const source = (/^[AEIOU]/.test(legacy.name) ? "d’" : "de ") + legacy.name;
+      const lot = MARKET_LOTS.find(l => l.key === legacy.gift);
+      if (!choices[key] && action === "inherit" && !lot.full(profile)) {
+        if (lot.key === "supplies") profile.hub.supplies++;
+        else profile.currencies.tamahagane++;
+        changed = true;
+        choices[key] = true;
+        actor.heir = false;
+      }
+      if (action === "inherit" || action === "legacy") {
+        line = legacy.echo;
+        note = "Héritage " + source + " · " + (choices[key] ? "Cadeau reçu · " + lot.label : "Cadeau unique");
+        offers.length = 0;
+        if (!choices[key]) offers.push(["inherit", lot.full(profile) ? "Réserve pleine" : "Recevoir · " + lot.label, lot.full(profile)]);
+        offers.push(["back", "Retour"]);
+      } else {
+        offers[1] = ["legacy", (choices[key] ? "Souvenir " : "Héritage ") + source];
       }
     }
     if (!changed && game.sceneryFires.size && area.props.some(p => game.sceneryFires.has(p.id)
@@ -8914,6 +9401,7 @@
 
   function enterFps(index, automatic) {
     if (game.status !== "playing") return;
+    suspendEscort();
     ensureFpsPlayerAssets();
     stopActionsForTravel();
     game.side.player.vx = 0;
@@ -9132,11 +9620,11 @@
     drawActiveSideEncounterBarriers(props);
     drawSideDepthScene(side, props);
     for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
-    if (sideEmitters) {
+    if (sideEmitters || (scene && !game.settings?.reducedMotion && currentAtmosphere()?.climate.puddle > 0.06)) {
       // La lumière porte sur le monde. Les repères de jeu restent au-dessus.
       ctx.translate(cam, 0);
-      drawPuddles(cam);
-      drawSideLight(cam, scene);
+      if (!game.settings?.reducedMotion) drawPuddles(cam);
+      if (sideEmitters) drawSideLight(cam, scene);
       ctx.translate(-cam, 0);
     }
     const rescue = currentSideArea()?.portals?.find(p => p.rescue);
@@ -9153,6 +9641,7 @@
     if (!bossWarning) drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
     for (const enemy of side.enemies) {
+      if (liveBanner(enemy)?.attack > 0) drawVolleyWarning(enemy.banner);
       if (enemy.boss && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
         drawSideBossWindup(enemy);
       } else if (enemy.weakPointTimer > 0 && isEnemyAlive(enemy)) {
@@ -9162,8 +9651,9 @@
     ctx.restore();
 
     if (scene) sideSceneryStrips(scene).verge?.(cam);
-    if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.front(ctx, cam);
+    if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.front(ctx, cam, game.brokenScenery);
     if (!bossWarning) drawSideEntrancePrompt(cam);
+    if (side.escort) drawEscort(side.escort, cam);
     drawSideMiniMap();
     drawHitConfirm(cam);
     if (bossWarning) return;
@@ -9243,6 +9733,12 @@
     } else if (foyer) {
       target = foyer;
       label = "SCEAU FPS";
+    }
+
+    if (side.escort) {
+      const ambush = threats.find(e => e.ambush);
+      target = ambush || { x: side.escort.route.goal };
+      label = ambush ? "EMBUSCADE" : "FANION";
     }
 
     // Profil de la zone sous la ligne de sol. Sur téléphone, centrer entre
@@ -9979,6 +10475,63 @@
     ctx.restore();
   }
 
+  function drawEscort(run, cam) {
+    const { actor, route, phase } = run;
+    const bx = Math.round(route.goal - cam);
+    const ax = Math.round(actor.x - cam);
+    const y = SIDE_GROUND_Y;
+    const teal = "#87f5dd", alert = "#ff9670";
+    ctx.save();
+    ctx.fillStyle = "#1a181e";
+    ctx.fillRect(bx - 2, y - 82, 5, 82);
+    ctx.fillStyle = "#d5a469";
+    ctx.fillRect(bx, y - 80, 2, 80);
+    ctx.fillStyle = "#094b51";
+    ctx.fillRect(bx + 2, y - 77, 21, 33);
+    ctx.fillStyle = teal;
+    ctx.fillRect(bx + 2, y - 76, 20, 2);
+    ctx.fillRect(bx + 2, y - 49, 20, 2);
+    mapDiamond(bx + 12, y - 61, teal);
+    ctx.font = "bold 10px monospace";
+    ctx.textAlign = "center";
+    if (phase === "warning") {
+      for (const mark of run.marks) {
+        const x = Math.round(mark - cam);
+        const height = game.settings.reducedMotion ? 49 : 16 + Math.floor(52 * (1 - run.delay / 1.4));
+        ctx.fillStyle = "#ff482e55";
+        ctx.fillRect(x - 15, y - height, 30, height);
+        ctx.fillStyle = alert;
+        ctx.fillRect(x - 17, y - 3, 34, 3);
+        ctx.fillRect(x - 2, y - height - 19, 4, 10);
+        ctx.fillRect(x - 2, y - height - 7, 4, 4);
+      }
+    }
+    for (const enemy of game.side.enemies) {
+      if (enemy.ambush && isEnemyAlive(enemy)) mapDiamond(Math.round(enemy.x + enemy.w / 2 - cam), y - 76, alert);
+    }
+    const danger = phase === "warning" || phase === "fight";
+    const text = run.pulse > 0 ? "+ SOIN" : route.name.toUpperCase();
+    const color = danger ? alert : teal;
+    const x = clamp(ax, 27, W - 27);
+    ctx.fillStyle = "#10131cf5";
+    ctx.fillRect(x - 24, y - 83, 48, 16);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y - 72, 45);
+    ctx.fillStyle = "#316066";
+    ctx.fillRect(x - 23, y - 67, 46, 2);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - 23, y - 67, Math.round(46 * (actor.x - run.start) / (route.goal - run.start)), 2);
+    if (run.pulse > 0) {
+      const px = game.side.player.x + game.side.player.w / 2 - cam;
+      for (const dx of [-16, 16]) {
+        const py = y - 62 - (game.settings.reducedMotion ? 0 : (1.5 - run.pulse) * 17);
+        ctx.fillRect(px + dx - 1, py - 4, 3, 9);
+        ctx.fillRect(px + dx - 4, py - 1, 9, 3);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawSideEntrancePrompt(cam) {
     const entrance = nearestSidePortal();
     if (!entrance) {
@@ -10179,6 +10732,7 @@
       ctx.fillRect(0, 0, W, H);
       drawSideMist(ctx, mist, mistPhase(mistShift - ambient * 0.17 * depth), 216);
       const { fittings, structure } = sideSceneryStrips(scene);
+      drawLightShafts(cam, scene, weather);
       if (panorama === "clinic") {
         paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.93, 320, 15));
       } else {
@@ -10231,9 +10785,14 @@
         if (cache) { cache.scene = scene; cache.key = key; }
       }
       if (cache) ctx.drawImage(cache.canvas, 0, 0, W, H);
+      if (scene) drawLightShafts(cam, scene, weather);
       paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20));
     }
-    if (scene) sideSceneryStrips(scene).canopy?.(cam);
+    if (scene) {
+      const { bank, canopy } = sideSceneryStrips(scene);
+      bank?.(cam);
+      canopy?.(cam);
+    }
     ctx.restore();
   }
 
@@ -10383,13 +10942,14 @@
   let puddleMirror = null;
   function drawPuddles(cam) {
     const atmosphere = currentAtmosphere();
-    if (!activeRenderer() || !atmosphere?.climate?.puddle) return;
+    if (!atmosphere?.climate?.puddle || !document.createElement) return;
     if (!puddleMirror) {
       puddleMirror = document.createElement("canvas");
       puddleMirror.width = W;
       puddleMirror.height = 76;
     }
-    const c = puddleMirror.getContext("2d");
+    const c = puddleMirror.getContext?.("2d");
+    if (!c?.drawImage) return;
     c.drawImage(canvas, 0, (SIDE_GROUND_Y - 76) * RENDER_SCALE_Y, canvas.width, 76 * RENDER_SCALE_Y, 0, 0, W, 76);
     atmosphere.reflect(ctx, cam, puddleMirror);
   }
@@ -10521,8 +11081,101 @@
       canopy: paint(0.54 * scene.depth, 0, 70, paintCanopy, vegetation ? 6 : 0),
       // Tout le premier plan passe sous les pieds, même au bord de l'écran.
       verge: paint(1.16, H - 45, 45, paintVerge, vegetation ? -10 : 0),
+      shafts: paint(0.152 * scene.depth, 0, SIDE_GROUND_Y, paintLightShafts),
+      bank: paint(0.42 * scene.depth, SIDE_GROUND_Y - 97, 97, paintStreetEdge),
     };
     return sceneryStrips;
+  }
+
+  function drawLightShafts(cam, scene, weather) {
+    const climate = weather?.climate;
+    ctx.save();
+    if (climate?.rainfall) {
+      ctx.globalAlpha = climate.rainfall * 0.24;
+      ctx.fillStyle = "#112541";
+      ctx.fillRect(0, 0, W, SIDE_GROUND_Y);
+    }
+    ctx.globalAlpha = climate ? Math.min(1, 0.95 - climate.cover * 0.8 + climate.flash) : 0.47;
+    sideSceneryStrips(scene).shafts?.(cam);
+    ctx.restore();
+  }
+
+  // Les rais et leurs poussières partagent la perspective de l'ouverture.
+  // La découpe est calculée une seule fois à l'entrée dans la zone.
+  function paintLightShafts(width, dot, roll, index, scene) {
+    const cool = index === 3 || index === 4;
+    const tint = cool ? "#95ecff" : index === 5 || index === 1 ? "#b6caff" : "#ffdca7";
+    const slope = scene.panorama ? 0.095 : 0.31 + roll(15) / 100;
+    for (let x = 70 + roll(60); x < width + 130; x += 310 + roll(200)) {
+      const y = scene.panorama ? 45 + roll(35) : roll(35);
+      const size = 72 + roll(74);
+      for (let j = 0; j < 268; j += 2) {
+        const t = j / 268;
+        const left = x - slope * j;
+        const w = size * (0.6 + t * 0.8);
+        const fade = Math.round(Math.sin(t * Math.PI) * 65);
+        const c = n => tint + Math.round(fade * n).toString(16).padStart(2, "0");
+        dot(c(0.54), left, y + j, w * 0.74, 2);
+        dot(c(0.85), left + w * 0.13, y + j, w * 0.28, 2);
+        dot(c(0.88), left + w * 0.47, y + j, 3, 2);
+        dot(c(0.54), left + w * 0.82, y + j, w * 0.13, 2);
+        if (roll(6) === 0) dot(tint + "a8", left + roll(w * 0.7), y + j, 1 + roll(2), 1);
+      }
+    }
+  }
+
+  // Au-delà de la rue, une rive discontinue laisse des fenêtres sur le
+  // panorama. Toutes les bases plongent dans la chaussée, à y = 300.
+  function paintStreetEdge(width, dot, roll, index, scene) {
+    const tech = index === 3 || index === 4;
+    const field = index === 6;
+    const ink = "#101222", shade = tech ? "#202136" : "#29202a";
+    const rim = scene.mist + "b8", light = tech ? "#6de3ec" : "#ffbc68";
+    for (let x = -roll(80); x < width; x += 250 + roll(131)) {
+      const n = 3 + roll(4);
+      const gap = tech ? 29 : field ? 35 : 22;
+      const base = 62 + roll(11);
+      const span = n * gap;
+      for (const y of [base, base + 14]) {
+        dot(ink, x, y, span, 5);
+        dot(shade, x, y + 1, span, 2);
+        dot(rim, x, y, span, 1);
+      }
+      if (tech) {
+        dot(ink, x, base + 18, span, 20);
+        for (let j = 3; j < span; j += 6) dot("#2a3148", x + j, base + 20, 3, 14);
+        if (index === 4) dot("#af4688", x, base + 2, span, 1);
+      }
+      for (let j = 0; j <= n; j++) {
+        const a = x + gap * j;
+        const pole = j === n - 1;
+        const top = pole ? 25 + roll(13) : base - 4 - roll(5);
+        dot(ink, a - 3, top, 7, 97 - top);
+        dot(shade, a - 2, top + 1, 3, 96 - top);
+        dot(rim, a - 2, top, 1, 95 - top);
+        dot(rim, a - 3, top, 6, 1);
+        if (!tech) for (const y of [base, base + 14]) {
+          dot("#604738", a - 4, y, 9, 3);
+          dot("#936753", a - 4, y + 1, 7, 1);
+        }
+        if (!pole) continue;
+        // Le même montant porte une lanterne de pierre ou un feu de balisage.
+        const w = tech ? 5 : 8;
+        dot(ink, a - w, top - 15, 2 * w + 1, 16);
+        dot("#251f31", a - w + 1, top - 13, w * 2 - 1, 12);
+        dot(light + "6d", a - w + 2, top - 12, 2 * w - 3, 9);
+        dot(light, a - w + 3, top - 11, tech ? 2 : 5, 7);
+        dot("#fff1c9", a - w + 3, top - 10, 1, 4);
+        if (!tech) {
+          for (let k = 0; k < 6; k++) {
+            const r = 3 + k * 2;
+            dot(k === 0 ? rim : ink, a - r, top - 20 + k, 2 * r + 1, 2);
+          }
+          dot(shade, a - 12, top - 15, 25, 1);
+          dot(ink, a - 10, top - 3, 21, 3);
+        }
+      }
+    }
   }
 
   function paintCeilingFittings(width, dot, roll, index, scene) {
@@ -11934,6 +12587,133 @@
     );
   }
 
+  function drawWarBanner(banner, x, ground, scale, fps = false) {
+    const active = banner.attack > 0;
+    const t = game.settings?.reducedMotion ? 0 : game.elapsed;
+    const cyber = banner.id.startsWith("war-banner-cyber");
+    const modern = banner.id.startsWith("war-banner-modern");
+    const light = active ? "#bafff9" : cyber ? "#7af5f8" : "#ffd78d";
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(ground));
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#100b14a0";
+    ctx.fillRect(-13, -2, 26, 3);
+    ctx.fillStyle = "#261927";
+    ctx.fillRect(-7, -5, 14, 5);
+    ctx.fillStyle = "#776052";
+    ctx.fillRect(-6, -6, 12, 3);
+    ctx.fillStyle = "#321b23";
+    ctx.fillRect(-2, -15, 4, 10);
+    ctx.fillStyle = "#ca895a";
+    ctx.fillRect(-1, -14, 1, 8);
+    if (game.brokenScenery.has(banner.id)) {
+      ctx.fillStyle = "#cf9c64";
+      ctx.fillRect(0, -16, 2, 3);
+      ctx.fillStyle = "#8c3640";
+      ctx.fillRect(-15, -3, 10, 2);
+      ctx.fillRect(-11, -5, 6, 2);
+      ctx.restore();
+      return;
+    }
+    ctx.fillStyle = "#291523";
+    ctx.fillRect(-2, -69, 4, 55);
+    ctx.fillRect(-13, -66, 26, 3);
+    ctx.fillStyle = "#d39e60";
+    ctx.fillRect(-1, -68, 1, 54);
+    ctx.fillRect(-12, -66, 24, 1);
+    ctx.fillStyle = light;
+    ctx.fillRect(-1, -72, 2, 5);
+    ctx.fillRect(-2, -71, 4, 3);
+    ctx.fillRect(-13, -67, 2, 5);
+    ctx.fillRect(11, -67, 2, 5);
+    for (let i = 0; i < 19; i++) {
+      const u = Math.round(Math.sin(t * 3 - i * 0.26) * i * 0.12);
+      const y = -63 + i * 2;
+      ctx.fillStyle = active ? "#142446" : cyber ? "#231543" : "#450f20";
+      ctx.fillRect(u - 9, y, 18, 2);
+      ctx.fillStyle = active ? "#286188" : cyber ? "#773799" : modern ? "#5d4132" : "#a43243";
+      ctx.fillRect(u - 7, y, 14, 2);
+      ctx.fillStyle = light;
+      if (i === 1 || i === 16) ctx.fillRect(u - 7, y, 14, 1);
+      const ring = 6 - Math.abs(7 - i);
+      if (ring >= 0) {
+        ctx.fillRect(u - ring - 1, y, 2, 2);
+        ctx.fillRect(u + ring - 1, y, 2, 2);
+        if (ring > 3) ctx.fillRect(u - 1, y, 2, 2);
+      }
+    }
+    if (active) {
+      const entry = modularRoster.characters.find(c => c.id === "s12-shikigami-scribe");
+      const set = fps ? fpsAnimationSetForRosterEntry(entry, "front") : animationSetForRosterEntry(entry);
+      const progress = 1 - banner.attack / banner.duration;
+      const frame = Math.min(5, Math.floor(progress * 6));
+      const width = bitmapReady(set?.attack) ? 78 * set.attack.naturalWidth / (6 * set.attack.naturalHeight) : 0;
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = "#54d9e7";
+      for (let i = 0; i < 9; i++) {
+        const height = (i * 13 + t * 38) % 70;
+        ctx.fillRect(Math.round(Math.sin(i * 5 + t) * 17), -height - 5, 1, 3);
+      }
+      if (width) {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha *= Math.min(0.94, 0.35 + progress * 4);
+        ctx.shadowColor = "#8ff9ff";
+        ctx.shadowBlur = 6;
+        if (!fps && banner.targetX > banner.x) ctx.scale(-1, 1);
+        drawAnimationSprite(set, "attack", frame, -width / 2, -85, width, 78);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawVolleyWarning(banner, mission = null) {
+    const danger = volleyConnects(banner, mission);
+    const parry = danger && banner.attack <= combatRules().parry
+      && attackInsideGuardArc({ attacker: banner, mode: mission ? "fps" : "side" });
+    const color = parry ? "#fff6b8" : danger ? "#ffaf76" : "#8cebd6";
+    const bolt = banner.label === "TRAIT";
+    const radius = banner.label === "RUPTURE" ? 42 : 24;
+    const facing = Math.sign(Math.cos(banner.heading));
+    const cameraX = Math.floor(game.side.cameraX);
+    const x = mission ? W / 2 : clamp(banner.targetX, cameraX + 64, cameraX + W - 64);
+    ctx.save();
+    if (!mission) {
+      let a = bolt ? banner.x : banner.targetX - radius;
+      let b = bolt ? banner.x + facing * 300 : banner.targetX + radius;
+      // La prévisualisation s'arrête sur le même verrou que le trait.
+      for (const portal of sideBlockedPortals()) {
+        const wall = sidePortalBarrier(portal);
+        if (banner.x < wall.left) {
+          a = Math.min(a, wall.left);
+          b = Math.min(b, wall.left);
+        } else if (banner.x > wall.right) {
+          a = Math.max(a, wall.right);
+          b = Math.max(b, wall.right);
+        }
+      }
+      const left = Math.min(a, b), right = Math.max(a, b);
+      ctx.fillStyle = "#181229";
+      ctx.fillRect(left, SIDE_GROUND_Y - 10, right - left, 5);
+      ctx.fillStyle = color;
+      for (let n = left; n < right; n += 7) ctx.fillRect(n, SIDE_GROUND_Y - 9, 4, 2);
+      for (const n of [left, right]) ctx.fillRect(n, SIDE_GROUND_Y - 18, 2, 13);
+    }
+    const side = mission ? Math.sin(banner.heading + Math.PI - mission.player.angle) : 0;
+    const text = banner.label + (parry ? " · PARADE" : !danger ? " · HORS AXE"
+      : bolt && !mission ? " · SAUT" : " · ESQUIVE");
+    const w = Math.ceil(text.length * 3.2) + 8;
+    ctx.translate(Math.round(x), mission ? 85 : SIDE_GROUND_Y - 115);
+    ctx.fillStyle = parry ? color : "#150f21";
+    ctx.fillRect(-w, -9, w * 2, 21);
+    ctx.fillStyle = parry ? "#150f21" : color;
+    ctx.font = "bold 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(text, 0, 3);
+    if (Math.abs(side) > 0.15) ctx.fillText(side < 0 ? "◀" : "▶", Math.sign(side) * (w + 7), 3);
+    ctx.fillRect(3 - w, 7, (2 * w - 6) * (1 - banner.attack / banner.duration), 2);
+    ctx.restore();
+  }
+
   function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
     if (previewEnvironmentIndex == null) {
@@ -11986,6 +12766,10 @@
           x: enemy.detachedEquipment.x,
         });
       }
+      if (enemy.banner && isEnemyAlive(enemy) && nearSideViewport(enemy.banner.x - 42, 84)) {
+        sceneEntries.push({ kind: "banner", payload: enemy.banner, baseline: SIDE_GROUND_Y,
+          depthBias: 0, tieOrder: 0.75, x: enemy.banner.x });
+      }
       if (!isEnemyVisible(enemy)) continue;
       sceneEntries.push({
         kind: "enemy",
@@ -11996,6 +12780,12 @@
         tieOrder: 1,
         x: enemy.x,
       });
+    }
+    for (const actor of side.roadside) {
+      if (actor.arrived || actor === side.escort?.actor) {
+        sceneEntries.push({ kind: "escort", payload: actor, baseline: SIDE_GROUND_Y,
+          depthBias: 0, tieOrder: 0.8, x: actor.x });
+      }
     }
     sceneEntries.push({
       kind: "player",
@@ -12017,9 +12807,18 @@
       else if (entry.kind === "platform") drawPlatform(entry.payload);
       else if (entry.kind === "pickup") drawPickup(entry.payload);
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
+      else if (entry.kind === "banner") drawWarBanner(entry.payload, entry.x, SIDE_GROUND_Y, 1);
       else if (entry.kind === "armor") {
         const piece = entry.payload;
         drawLooseArmor(piece, piece.x + piece.dx * armorTravel(piece), piece.y, 52);
+      }
+      else if (entry.kind === "escort") {
+        const actor = entry.payload;
+        ctx.save();
+        ctx.translate(Math.round(actor.x), actor.y);
+        ctx.scale(1.16 * actor.facing, 1.16);
+        drawPasserby(actor, currentSideEnvironmentIndex());
+        ctx.restore();
       }
       else if (entry.kind === "enemy") drawZombie2d(entry.payload);
       else drawSamurai2d(entry.payload);
@@ -12358,9 +13157,20 @@
     if (previewEnvironmentIndex != null) return;
     const era = currentSideEnvironmentIndex();
     for (const actor of side.roadside) {
-      if (!nearSideViewport(actor.x - 110, 220)) continue;
+      if (actor.arrived || actor === side.escort?.actor || !nearSideViewport(actor.x - 110, 220)) continue;
       ctx.save();
       ctx.translate(Math.round(actor.x), actor.y);
+      if ((actor.guide || actor.heir) && Math.abs(actor.x - side.player.x - side.player.w / 2) > 56) {
+        const y = actor.kind === "drone" ? -114 : -70;
+        ctx.fillStyle = "#121621";
+        ctx.fillRect(-6, y - 7, 13, 14);
+        if (actor.heir) mapDiamond(0, y, "#f7c375");
+        else {
+          ctx.fillStyle = "#87f5dd";
+          ctx.fillRect(-3, y - 5, 2, 10);
+          ctx.fillRect(-1, y - 5, 5, 6);
+        }
+      }
       ctx.scale(actor.facing, 1);
       const { kind, time, lift } = actor;
       if (kind === "fox" || kind === "cat") drawRoadAnimal(actor);
@@ -14919,13 +15729,14 @@
 
   // Balayage entre les deux prises dessinées. Le poignet se déplace avec
   // la lame, même pendant la fente. Aucun historique lié au débit d'images.
-  function drawBladeTrail(view, animation, frame, rotation, length, shaft, correction) {
+  function drawBladeTrail(view, animation, frame, rotation, length, shaft, correction, motion) {
     if (game.settings?.reducedMotion || !game.attackTimer || game.attackSpec?.heldFor != null || frame < 2 || frame > 4
         || !ATTACK_POSES.includes(animation)) return;
-    const current = playerFrameWeaponRig(animation, frame, view);
-    const previous = playerFrameWeaponRig(animation, frame - 1, view);
-    if (!current || !previous) return;
     const fps = view === "fps";
+    const current = motion || playerFrameWeaponRig(animation, frame, view);
+    const previous = motion ? akioTechnique(fps, Math.max(0, 1 - game.attackTimer / game.attackDuration - 0.09))
+      : playerFrameWeaponRig(animation, frame - 1, view);
+    if (!current || !previous) return;
     const dx = (previous.primaryHand[0] - current.primaryHand[0]) * (fps ? FPS_VIEWMODEL_RECT.width : 96);
     const dy = (previous.primaryHand[1] - current.primaryHand[1]) * (fps ? FPS_VIEWMODEL_RECT.height : 80);
     const sweep = normalizeAngle(previous.angle - current.angle);
@@ -14960,11 +15771,11 @@
     ctx.restore();
   }
 
-  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY, frame = 0, redrawHand = false) {
+  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY, frame = 0, redrawHand = false, motion) {
     const fps = view === "fps";
     const meta = playerWeaponMeta(weapon);
     const family = weaponFamilyKey(weapon);
-    const rotation = angle + (fps ? meta.fpsRotation : meta.sideRotation);
+    const rotation = motion ? angle : angle + (fps ? meta.fpsRotation : meta.sideRotation);
     const renderScale = scale * (fps ? meta.profile.fpsScale : meta.profile.sideScale);
     ctx.translate(mountX, mountY);
     if (!fps && !redrawHand) {
@@ -14993,8 +15804,9 @@
     }
     // Une lame diagonale est plus longue que son rectangle englobant.
     const axis = weaponVisualMetrics(image).sourceRotation;
+    if (motion && AKIO_TWO_HANDED.has(family)) orientation = angle - axis - (AKIO_SHAFT_TILT[weapon.id] || 0);
     const shaft = orientation + axis + (AKIO_SHAFT_TILT[weapon.id] || 0);
-    const correction = AKIO_TWO_HANDED.has(family)
+    const correction = !motion && AKIO_TWO_HANDED.has(family)
       ? akioGripCorrection(view, animation, frame, shaft) : null;
     if (correction) orientation += correction;
     let length = (fps ? 268 : 49) * renderScale;
@@ -15004,7 +15816,7 @@
     if (weapon.id === "yumi-hankyu") length = fps ? 201 : 42;
     if (fps && family === "firearm") length = Math.min(length, 166);
     if (["katana", "blade", "shortBlade", "polearm"].includes(family)) {
-      drawBladeTrail(view, animation, frame, orientation + axis, length, shaft, correction);
+      drawBladeTrail(view, animation, frame, orientation + axis, length, shaft, correction, motion);
     }
     ctx.rotate(orientation);
     drawWeaponImage(image, {
@@ -15403,6 +16215,334 @@
     return displayPlayerPose(ensureFpsPlayerAssets(), pose);
   }
 
+  // Chaque école a son armement et son contact. Coordonnées du poing
+  // directeur et angle du manche en radians, en profil puis en vue subjective.
+  const AKIO_TECHNIQUES = {
+    katana:     [[ 14, -53, -1.69], [24, -34, -0.10], [396, 228, -1.79], [259, 210, -0.44]],
+    heavy:      [[ -9, -57, -2.36], [19, -29, 0.21], [422, 195, -2.10], [307, 232, -1.27]],
+    polearm:    [[ -4, -32, -0.21], [29, -36, -0.06], [412, 272, -2.54], [334, 201, -1.90]],
+    staff:      [[ -9, -38, -2.02], [22, -40, -0.35], [224, 224, -1.08], [369, 221, -2.69]],
+    shortBlade: [[ -6, -28, 0.09], [33, -28, -0.49], [416, 288, -2.62], [300, 190, -1.25]],
+    flexible:   [[ -6, -55, -2.74], [26, -44, -0.28], [439, 224, -1.88], [269, 199, -0.66]],
+    fan:        [[ 10, -44, -1.12], [27, -29, 0.04], [377, 245, -0.99], [239, 229, -1.18]],
+    throwing:   [[ -5, -49, -0.55], [32, -39, 0.07], [452, 207, -2.46], [343, 184, -2.08]],
+  };
+
+  function poseMix(a, b, t) {
+    return a.map((v, i) => v + (b[i] - v) * t);
+  }
+
+  function akioTechnique(fps, progress) {
+    const { family, finisher } = game.attackSpec;
+    const style = AKIO_TECHNIQUES[family];
+    const start = fps ? [316, 239, -0.95] : [5, -33, -0.91];
+    const wind = style[fps ? 2 : 0].slice();
+    const strike = style[fps ? 3 : 1].slice();
+    if (finisher) {
+      // Ramener la poignée près du flanc, puis traverser en remontant.
+      wind[0] = fps ? 425 - (wind[0] - 320) * 0.33 : wind[0] / 2 - 7;
+      wind[1] = fps ? 272 + (wind[1] - 221) * 0.34 : -25 + (wind[1] + 39) * 0.29;
+      wind[2] = fps ? -2.75 + 0.14 * (wind[2] + 1.8) : 0.08 + 0.11 * (wind[2] + 1);
+      strike[0] += fps ? -40 : 3;
+      strike[1] += fps ? -24 : -4;
+      strike[2] = fps ? -0.82 + strike[2] * 0.3 : -0.36 + strike[2] * 0.38;
+    }
+    const pull = finisher ? 0.22 : 0.28;
+    const contact = PLAYER_ATTACK_ACTIVE_AT;
+    const t = clamp((progress - pull) / (contact - pull), 0, 1);
+    const follow = clamp((progress - contact) / 0.24, 0, 1);
+    const recover = clamp((progress - contact - 0.24) / 0.38, 0, 1);
+    const windup = Math.min(1, progress / pull) * (1 - t);
+    const drive = t * (1 - recover);
+    const end = fps
+      ? [strike[0] + (strike[0] < 320 ? -45 : 40), finisher ? 179 : 272, strike[2] + (finisher ? -0.44 : 0.38)]
+      : [strike[0] - 6, finisher ? -48 : -22, finisher ? -1.19 : 0.31];
+    const pivot = progress < contact ? poseMix(poseMix(start, wind, Math.min(1, progress / pull)), strike, t)
+      : poseMix(poseMix(strike, end, follow), start, recover);
+    const [x, y, angle] = pivot;
+    // Sur une hampe, la main d'appui glisse en avant du poing directeur.
+    // Sur une lame, elle retient le pommeau. Les deux centres restent sur l'axe.
+    const spacing = family === "polearm" || family === "staff" ? (fps ? 31 : 9) * (1 - 0.32 * drive)
+      : family === "heavy" ? (fps ? 23 : 6) : (fps ? -17 : -4);
+    const support = AKIO_TWO_HANDED.has(family)
+      ? [x + Math.cos(angle) * spacing, y + Math.sin(angle) * spacing]
+      : fps ? [244 - 48 * drive, 265 + 59 * drive - 40 * windup] : [12 - 23 * drive, -35 + 8 * drive - 5 * windup];
+    const rect = FPS_VIEWMODEL_RECT;
+    const primaryHand = fps ? [(x - rect.x) / rect.width, (y - rect.y) / rect.height]
+      : [0.5 + x / 96, 1 + y / 80];
+    const push = drive * (finisher ? 1.24 : 1);
+    const hip = [6 * push - 4 * windup, -30 + (family === "heavy" ? 7 : 4) * windup + 6 * push];
+    const shoulder = [hip[0] + 1 + 9 * push - 2 * windup, hip[1] - 12 + 3 * push];
+    const spread = 9 * push + 6 * windup;
+    return { hip, shoulder, back: [-14 - spread * 0.72, -3], front: [13 + spread, -3],
+      fist: [x, y], support, angle, primaryHand, scale: fps ? 1 - 0.19 * drive : 1 };
+  }
+
+  function akioClimbPose(p) {
+    const { age, edge, deck } = p.climb;
+    const x = (edge - Math.round(p.x) - p.w / 2) * p.facing;
+    const y = deck.y - Math.round(p.y) - p.h;
+    const reach = clamp(age / 0.085, 0, 1);
+    const tuck = clamp((age - 0.08) / 0.12, 0, 1);
+    const turn = clamp((age - 0.19) / 0.11, 0, 1);
+    const rise = clamp((age - 0.30) / 0.06, 0, 1);
+    // Garder les mains au bord pendant la traction. Le genou avant et
+    // le pied prennent ensuite le poids du corps avant le lâcher.
+    const fist = poseMix(poseMix([13, -38], [x, y], reach), [19, -28], clamp((age - 0.26) / 0.10, 0, 1));
+    const support = poseMix(poseMix([12, -34], [x + 5, y], reach), [6, -32], clamp((age - 0.28) / 0.08, 0, 1));
+    const hip = [3 * tuck - 5 * turn, -27 + 6 * tuck + 7 * turn - 8 * rise];
+    const shoulder = [hip[0] + 6 + 5 * turn - 6 * rise, hip[1] - 10 + 5 * turn - 3 * rise];
+    return { hip, shoulder, fist, support,
+      back: [-9 - 11 * turn + 6 * rise, -4 - 10 * tuck + 11 * rise],
+      front: poseMix(poseMix([6, -6], [14, -14], tuck), [x + 16 + 10 * rise, y - 3], turn),
+      climbing: true };
+  }
+
+  // Les deux os pivotent autour du coude ou du genou. Le membre se
+  // replie du bon côté du segment même quand le poignet passe au-dessus.
+  function akioJoint([x, y], [u, v], length, bend) {
+    const dx = u - x, dy = v - y;
+    const d = Math.max(1, Math.hypot(dx, dy));
+    const h = Math.sqrt(Math.max(0, length * length - d * d / 4)) / d * bend;
+    return [(x + u) / 2 - dy * h, (y + v) / 2 + dx * h];
+  }
+
+  function akioStripe(ctx, color, x, y, w, h) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  function akioSleeve(ctx, a, b, width, greave = false, dark = false) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    ctx.save();
+    ctx.translate(...a);
+    ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2);
+    ctx.scale(width / 10, length / 15);
+    akioStripe(ctx, "#100d16", -5, -2, 10, 19);
+    akioStripe(ctx, dark ? "#10111a" : "#1a2030", -4, -1, 8, 17);
+    akioStripe(ctx, dark ? "#1c2030" : "#30394c", -3, 0, 2, 14);
+    akioStripe(ctx, "#0e0e16", 2, 3, 1, 11);
+    if (greave) {
+      akioStripe(ctx, "#3f171d", -4, 1, 8, 11);
+      for (let i = -3; i <= 3; i += 3) {
+        akioStripe(ctx, dark ? "#602129" : "#a63527", i, 1, 1.4, 11);
+        akioStripe(ctx, "#210f18", i + 1.4, 2, 0.6, 10);
+      }
+      for (const i of [1, 6, 11]) {
+        akioStripe(ctx, "#150f15", -4, i, 8, 1.6);
+        akioStripe(ctx, dark ? "#824021" : "#d18436", -3, i, 6, 0.66);
+      }
+    } else {
+      for (const i of [3, 8, 13]) akioStripe(ctx, "#101321", -2, i, 4, 0.8);
+    }
+    akioStripe(ctx, dark ? "#744325" : "#ffbc61", -4, 14, 8, 0.85);
+    ctx.restore();
+  }
+
+  function akioPlate(ctx, x, y, angle, width, rows) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    const w = width / 2;
+    akioStripe(ctx, "#110e14", -w - 1, -1, width + 2, rows * 3 + 2);
+    for (let i = 0; i < rows * 3; i += 3) {
+      akioStripe(ctx, "#4f2924", -w, i, width, 2);
+      akioStripe(ctx, "#856140", -w, i, width, 0.6);
+      for (let j = -w + 1; j < w; j += 2.5) {
+        akioStripe(ctx, "#a62d20", j, i, 1.3, 2.4);
+        akioStripe(ctx, "#f49d47", j, i, 0.8, 0.8);
+      }
+    }
+    ctx.restore();
+  }
+
+  function akioFist(ctx, [x, y], angle, size, gripping = true) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(size, size);
+    akioStripe(ctx, "#140e17", -3.2, -2.3, 6.4, 4.5);
+    akioStripe(ctx, "#140e17", -2.4, -3, 4.8, 5.8);
+    akioStripe(ctx, "#773821", -2.8, -2, 5.6, 4.1);
+    for (let n = 0; n < 4; n++) {
+      const px = -2.4 + n * 1.25;
+      const top = n === 0 || n === 3 ? -1.95 : -2.55;
+      const len = gripping ? 3.5 : 4.1 + (n === 1 ? 1 : 0);
+      akioStripe(ctx, "#411718", px-0.1, top-0.16, 1.34, len+0.6);
+      akioStripe(ctx, "#d77b35", px, top, 1, len);
+      akioStripe(ctx, "#ffe099", px, top, 0.85, 1.35);
+      if (size > 2) {
+        akioStripe(ctx, "#ffbc6c", px, top+1.6, 0.75, 1.2);
+        akioStripe(ctx, "#fff3c2", px+0.22, top-0.09, 0.56, 0.43);
+      }
+    }
+    ctx.rotate(-0.31);
+    akioStripe(ctx, "#411718", -2.8, 0.1, 4, 1.75);
+    akioStripe(ctx, "#ffba62", -2.7, 0.2, 3.3, 1.2);
+    akioStripe(ctx, "#fff0b2", -0.6, 0.2, 1, 0.8);
+    ctx.restore();
+  }
+
+  function drawAkioProfile(r, target = ctx) {
+    const { hip, shoulder, fist, support, front, back, climbing } = r;
+    target.save();
+    if (!climbing) {
+      // Les pans des jambières s'arrêtent aux semelles même en grande fente.
+      target.beginPath();
+      target.rect(-64, -84, 128, 84);
+      target.clip();
+    }
+    for (const foot of [front, back]) {
+      const knee = akioJoint(hip, foot, 15, foot === front ? -1 : 1);
+      akioSleeve(target, knee, foot, 7, true, foot === front);
+      akioSleeve(target, hip, knee, 12, false, foot === front);
+      const [x, y] = foot;
+      akioStripe(target, "#0c0c14", x - 3, y - 1.6, 8, 4.5);
+      akioStripe(target, "#0c0c14", x + 3, y, 4, 3);
+      akioStripe(target, "#82462c", x - 2.5, y, 6, 1);
+      akioStripe(target, "#dd9751", x - 2.5, y + 1.6, 9, 0.65);
+      akioStripe(target, "#ffe4a3", x + 3, y + 1, 2, 0.65);
+    }
+    target.restore();
+    const arm = (hand, far) => {
+      const elbow = akioJoint(shoulder, hand, 12, clamp((hand[1] - shoulder[1] + 8) / 8, -1, 1));
+      akioSleeve(target, shoulder, elbow, 8, false, far);
+      akioSleeve(target, elbow, hand, 6, true, far);
+      if (!far) akioPlate(target, shoulder[0] - 2, shoulder[1] - 3, Math.atan2(shoulder[0] - elbow[0], elbow[1] - shoulder[1]), 8, 3);
+    };
+    arm(support, true);
+    const [x, y] = hip;
+    const tilt = Math.atan2(shoulder[0] - x, y - shoulder[1]);
+    target.save();
+    target.translate(x, y);
+    target.rotate(tilt);
+    akioStripe(target, "#110c12", -9, -14, 18, 16);
+    for (let i = -13; i < 0; i += 3) {
+      akioStripe(target, "#342828", -8, i, 16, 2);
+      akioStripe(target, "#ac7545", -7, i, 14, 0.6);
+      akioStripe(target, "#746651", -2, i, 6, 1.2);
+      akioStripe(target, "#fbd68b", 5, i, 1, 1);
+    }
+    target.restore();
+    akioPlate(target, x - 7, y, 0.58, 7, 4);
+    akioPlate(target, x + 6, y, -0.53, 7, 4);
+    akioPlate(target, x, y + 1, 0.08, 8, 4);
+    akioStripe(target, "#855233", x - 9, y - 2, 18, 3);
+    akioStripe(target, "#efbd6a", x - 9, y - 1.7, 18, 1);
+    akioStripe(target, "#f6d69d", x - 1, y - 2, 3, 4);
+    akioStripe(target, "#fcd18b", x - 2, y + 2, 1.4, 6);
+    // Le casque et le visage restent ceux de la tenue équipée.
+    target.save();
+    target.translate(...shoulder);
+    target.rotate(tilt * 0.46);
+    target.beginPath();
+    target.rect(-8, -20, 18, 18);
+    target.clip();
+    drawAnimationSprite(bitmapAssets.akioModular, "idle", 0, -48, -34, 96, 80, target);
+    target.restore();
+    arm(fist, false);
+    if (climbing) {
+      akioFist(target, support, 0, 0.85, false);
+      akioFist(target, fist, 0, 1, false);
+    }
+  }
+
+  function drawAkioGauntlet(hand, left) {
+    const [x, y] = hand;
+    const dx = (left ? 163 : 477) - x, dy = H + 89 - y;
+    const length = Math.hypot(dx, dy);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(-dx, dy));
+    // Manche évasée vers le coude, toujours prolongée hors du champ.
+    const cuff = Math.min(93, length * 0.65);
+    const w = Math.min(62, length * 0.19);
+    const silk = ctx.createLinearGradient(-w, 0, w, 0);
+    for (const [stop, color] of [[0, "#0a0a13"], [0.26, "#293347"], [0.38, "#383d51"],
+      [0.52, "#202536"], [0.79, "#0f131f"], [1, "#282037"]]) silk.addColorStop(stop, color);
+    ctx.beginPath();
+    ctx.moveTo(-10, 1);
+    ctx.quadraticCurveTo(-24, cuff * 1.12, -w, length);
+    ctx.lineTo(w, length);
+    ctx.quadraticCurveTo(23, cuff * 1.16, 10, 1);
+    ctx.closePath();
+    ctx.fillStyle = silk;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#0e0b13";
+    ctx.stroke();
+    ctx.save();
+    ctx.clip();
+    for (let i = cuff; i < length; i += 17) {
+      ctx.fillStyle = "#0c0f1c99";
+      ctx.beginPath();
+      ctx.moveTo(-w, i - 5);
+      ctx.quadraticCurveTo(0, i + 15, w, i - 2);
+      ctx.lineTo(0, i + 7);
+      ctx.fill();
+      for (let j = -4; j <= 4; j++) {
+        const x = j * 13 + (i % 34 < 17 ? 6.5 : 0);
+        akioStripe(ctx, "#53678a40", x, i + 6, 3, 2);
+        akioStripe(ctx, "#0d122088", x, i + 8, 4, 2);
+      }
+    }
+    ctx.restore();
+    ctx.scale(1, cuff/93);
+    for (let i = 0; i < 7; i++) {
+      const w = 13 + i * 1.65;
+      const h = 9 + i * 11;
+      akioStripe(ctx, "#0d0b14", -w - 1, h, w * 2 + 2, 12);
+      akioStripe(ctx, "#501f1d", -w, h + 1, w * 2, 9);
+      akioStripe(ctx, "#b3602e", -w, h + 1, w * 2, 1);
+      akioStripe(ctx, "#7f361b", -w, h + 7, w * 2, 2);
+      for (let j = -2; j <= 2; j++) {
+        const a = j * w * 0.35;
+        akioStripe(ctx, "#230f15", a-2, h, 5, 11);
+        akioStripe(ctx, "#ac3421", a-1, h, 3, 9);
+        akioStripe(ctx, "#fc9e4e", a-1, h + 1, 1.3, 4);
+        akioStripe(ctx, "#ffdc7f", a, h + 4, 1.7, 1.7);
+      }
+    }
+    for (const i of [9, 40, 82]) {
+      const w = 14 + i * 0.15;
+      akioStripe(ctx, "#160e18", -w, i, w * 2, 7);
+      akioStripe(ctx, "#94502a", -w + 1, i + 1, w * 2 - 2, 4);
+      akioStripe(ctx, "#fdd584", -w + 2, i + 1, w * 2 - 5, 1.5);
+      akioStripe(ctx, "#f0af58", -4, i, 8, 7);
+      akioStripe(ctx, "#421811", -2, i + 2, 4, 3);
+    }
+    ctx.restore();
+  }
+
+  function akioProfilePose(p, fps = false) {
+    if (game.health <= 0 || game.status === "dying" || game.status === "encounter") return null;
+    if (!fps && p.climb) return akioClimbPose(p);
+    const spec = game.attackSpec;
+    if (!game.attackTimer || !(spec?.finisher || spec?.charged || spec?.heldFor > 0.1)
+        || !AKIO_TECHNIQUES[spec.family]) return null;
+    return akioTechnique(fps, 1 - game.attackTimer / game.attackDuration);
+  }
+
+  function drawAkioTechnique(fps, weapon, image, rig) {
+    if (!rig || !bitmapReady(image)) return false;
+    const spec = game.attackSpec;
+    const { fist, support, angle, scale } = rig;
+    if (fps) {
+      drawAkioGauntlet(support, true);
+      drawAkioGauntlet(fist, false);
+    } else drawAkioProfile(rig);
+    const view = fps ? "fps" : "side";
+    const animation = spec.finisher ? "counter" : "heavy";
+    ctx.save();
+    drawHeldWeapon(weapon, image, view, animation, angle, scale, ...fist, playerCombatPose().frame, true, rig);
+    ctx.restore();
+    const two = AKIO_TWO_HANDED.has(spec.family);
+    akioFist(ctx, support, two ? angle : -0.5, fps ? 3.6 : 0.85, two);
+    akioFist(ctx, fist, angle, fps ? 4.1 : 1);
+    drawChargeSparks(rig, fps);
+    return true;
+  }
+
   function drawFpsSelectedWeapon() {
     const requested = fpsPlayerPose();
     const pose = displayFpsPose(requested);
@@ -15410,6 +16550,7 @@
     const fpsCandidate = playerWeaponBitmap(weapon, "fps");
     const sideCandidate = playerWeaponBitmap(weapon, "side");
     const selectedFpsWeapon = bitmapReady(fpsCandidate) ? fpsCandidate : sideCandidate;
+    if (drawAkioTechnique(true, weapon, selectedFpsWeapon, akioProfilePose(null, true))) return true;
     if (
       modularAnimationReady(bitmapAssets.akioFpsBody, pose.animation)
       && (bitmapReady(selectedFpsWeapon) || flexibleComponentParts(weapon, "fps"))
@@ -15490,14 +16631,14 @@
     return { animation: "attack", frame };
   }
 
-  function drawAnimationSprite(animationSet, animation, frame, x, y, width, height) {
+  function drawAnimationSprite(animationSet, animation, frame, x, y, width, height, target = ctx) {
     const image = animationSet && animationSet[animation];
     if (!bitmapReady(image)) return false;
     const normalizedFrame = Math.floor(frame % 6);
     const sourceX = Math.round(normalizedFrame * image.naturalWidth / 6);
     const sourceRight = Math.round((normalizedFrame + 1) * image.naturalWidth / 6);
     const frameWidth = sourceRight - sourceX;
-    ctx.drawImage(
+    target.drawImage(
       image,
       sourceX,
       0,
@@ -15529,6 +16670,97 @@
     return true;
   }
 
+  // Réutiliser un seul masque pour la projection au sol. Le point fixe est
+  // la ligne de pied du dessin, y compris pour un profil à marge transparente.
+  let castMask;
+  function projectSilhouette(sheet, frame, crop, x, y, w, h, flip, skew, depth, alpha, gloss = 0, pose = null) {
+    if (!sheet?.naturalWidth || !document.createElement || y >= H || (x + w < 0 && game.mode === "fps")) return;
+    if (!castMask) {
+      const surface = document.createElement("canvas");
+      surface.width = surface.height = 144;
+      castMask = surface.getContext?.("2d");
+      if (!castMask) return;
+      castMask.imageSmoothingEnabled = false;
+    }
+    const mask = castMask;
+    if (pose) {
+      mask.save();
+      mask.globalCompositeOperation = "source-over";
+      mask.clearRect(0, 0, 144, 144);
+      mask.translate(72, 144);
+      mask.scale(144 / w, 144 / h);
+      drawAkioProfile(pose, mask);
+      mask.restore();
+    } else {
+      const start = Math.round(frame * sheet.naturalWidth / 6);
+      const end = Math.round((frame + 1) * sheet.naturalWidth / 6);
+      mask.globalCompositeOperation = "copy";
+      mask.drawImage(sheet, crop?.x ?? start, crop?.y ?? 0, crop?.w ?? end - start,
+        crop?.h ?? sheet.naturalHeight, 0, 0, 144, 144);
+    }
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (gloss > 0) {
+      ctx.save();
+      ctx.scale(flip, -1);
+      ctx.globalAlpha *= gloss;
+      ctx.drawImage(mask.canvas, -w / 2, -h, w, h);
+      ctx.restore();
+    }
+    mask.globalCompositeOperation = "source-in";
+    mask.fillStyle = "#050718";
+    mask.fillRect(0, 0, 144, 144);
+    ctx.transform(flip, 0, -skew, -depth, 0, 0);
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(mask.canvas, -w / 2, -h, w, h);
+    ctx.restore();
+  }
+
+  function sideLightDirection(x) {
+    const climate = sideClimate();
+    let skew = -0.39, strength = 0.3;
+    let nearest = 213;
+    for (const prop of currentSideArea()?.props || []) {
+      if (!EMISSIVE_ART.test(prop.file) || game.brokenScenery.has(prop.id)) continue;
+      const source = sceneryX(prop);
+      const distance = Math.abs(x - source);
+      if (distance >= nearest || sideStrikeBlocked(source, x)) continue;
+      nearest = distance;
+      const power = 1 - distance / 213;
+      skew = -0.39 * (1 - power) + clamp((x - source) / 78, -1, 1) * power;
+      strength = 0.3 + power * 0.31;
+    }
+    if (climate?.flash) {
+      const dx = x - game.side.cameraX * 0.965 - climate.strike;
+      skew += (clamp(dx / 184, -1, 1) - skew) * climate.flash;
+      strength += 0.28 * climate.flash;
+    }
+    return { skew, strength };
+  }
+
+  function drawCastShadow(actor, sheet, frame, crop, w, h, flip, margin = 0) {
+    const x = Math.round(actor.x) + actor.w / 2;
+    const foot = Math.round(actor.y + actor.h);
+    if (previewEnvironmentIndex != null || !nearSideViewport(x, 0)) return;
+    let y = SIDE_GROUND_Y, deck;
+    for (const s of currentSidePlatforms()) {
+      if (x >= s.x && x <= s.x + s.w && s.y >= foot - 2 && s.y < y) { deck = s; y = s.y; }
+    }
+    const { skew, strength } = sideLightDirection(x);
+    const rise = Math.max(0, y - foot);
+    const depth = deck ? Math.min(0.13, deck.h / h) : Math.min(0.24, 28 / h);
+    ctx.save();
+    if (deck) {
+      ctx.beginPath();
+      ctx.rect(deck.x, y, deck.w, deck.h);
+      ctx.clip();
+    }
+    projectSilhouette(sheet, frame, crop, x + (rise - margin) * skew, y + (rise - margin) * depth,
+      w, h, flip, skew, depth, strength / (1 + rise * 0.045), 0,
+      actor === game.side.player ? akioProfilePose(actor) : null);
+    ctx.restore();
+  }
+
   function drawSamurai2d(p) {
     const x = Math.round(p.x);
     const y = Math.round(p.y);
@@ -15539,6 +16771,7 @@
     const dying = game.status === "dying" || game.health <= 0;
     const { animation, frame } = displayPlayerPose(bitmapAssets.akioModular, sidePlayerPose(p));
     if (modularAnimationReady(bitmapAssets.akioModular, animation)) {
+      drawCastShadow(p, bitmapAssets.akioModular[animation], frame, null, 96, 80, flip);
       ctx.save();
       ctx.translate(x + p.w / 2, y + p.h);
       ctx.scale(flip, 1);
@@ -15551,8 +16784,15 @@
       if (game.interactionTimer > 0 && (animation === "interact" || game.interaction.carry)) {
         drawSideContact(p, frame);
       }
-      if (p.climb || game.status === "encounter") {
+      const articulated = akioProfilePose(p);
+      if (articulated?.climbing) {
+        drawAkioProfile(articulated);
+      } else if (game.status === "encounter") {
         drawBody();
+      } else if (articulated && drawAkioTechnique(false, heldMeleeWeapon(),
+          playerWeaponBitmap(heldMeleeWeapon(), "side"), articulated)) {
+        ctx.restore();
+        return;
       } else if (!dying && layer === "behind-body") {
         drawPlayerWeapon(animation, frame);
         drawBody();
@@ -15816,6 +17056,8 @@
       const bottomMargin = massive || !frameBounds ? 0 : Math.round(
         renderHeight * (1 - (frameBounds.y + frameBounds.h) / sheet.naturalHeight),
       );
+      drawCastShadow(e, sheet, frame, massive ? frameBounds : null, renderWidth, renderHeight,
+        (e.facing < 0) !== reversedEnemyProfile(e.modularEntry?.id, animation) ? 1 : -1, bottomMargin);
       ctx.save();
       ctx.translate(x + e.w / 2, y + e.h + bottomMargin);
       // Retourner la main et le corps ensemble autour du pivot des pieds.
@@ -16746,7 +17988,8 @@
     const light = FPS_LIGHTING[mission.id];
     const lamp = court?.lamp || light?.lamp || [255, 192, 100];
     const air = fpsAirType(mission);
-    const interior = { mission, scheme, lamp, court, atlas, source, air, walls: [] };
+    const gloss = air === "drip" ? 0.34 : air === "data" ? 0.29 : air === "petal" ? 0.19 : 0;
+    const interior = { mission, scheme, lamp, court, atlas, source, air, gloss, walls: [] };
     const gate = mission.detour?.shortcut;
     if (gate && isFpsWalkableCell(mission.map[gate.y][gate.x])) interior.shortcut = gate;
     else if (gate) interior.locked = gate;
@@ -16988,6 +18231,14 @@
     // s'effacer plus vite que le corps du décor.
     const emission = opacity * opacity;
     const pulse = 0.84 + Math.sin(time * (fire ? 6 : 2)) * 0.12;
+    if (fpsInterior?.gloss && ground < H) {
+      ctx.save();
+      ctx.translate(left, ground);
+      ctx.scale(1, -1);
+      ctx.globalAlpha *= fpsInterior.gloss;
+      ctx.drawImage(prop.image, bounds.x, bounds.y, bounds.w, bounds.h, 0, 0, w, h);
+      ctx.restore();
+    }
     drawFpsPropFloor(lamp, center, ground, w, depth, focal, pulse * opacity);
 
     // La flamme passe derrière les barreaux du panier. Seule la lumière
@@ -17065,6 +18316,12 @@
       }
     }
     for (const e of objects) {
+      if (e.banner && isEnemyAlive(e)) {
+        const dx = e.banner.x - player.x, dy = e.banner.y - player.y;
+        const depth = dx * cos + dy * sin;
+        if (depth > 0.42 && depth < 9) visible.push({ banner: e.banner, depth,
+          center: W / 2 + (dy * cos - dx * sin) * focal / depth });
+      }
       const dx = e.x - player.x, dy = e.y - player.y;
       const depth = dx * cos + dy * sin;
       if (depth < 0.12) continue;
@@ -17083,6 +18340,20 @@
     }
     visible.sort((a, b) => b.depth - a.depth);
     for (let i = 0; i < visible.length; i++) {
+      if (visible[i].banner) {
+        const { banner, center, depth } = visible[i];
+        const scale = H / depth;
+        ctx.save();
+        if (clipBillboardToDepth(center - scale * 0.6, scale * 1.2, depth)) {
+          ctx.globalAlpha *= Math.min(1, (depth - 0.42) * 2.2, (9 - depth) / 3);
+          if (visible.some(item => item.e && item.depth > depth && Math.abs(center - item.center) < scale * 0.2)) {
+            ctx.globalAlpha *= banner.attack ? 0.82 : 0.52;
+          }
+          drawWarBanner(banner, center, H / 2 + scale / 2, scale / 82, true);
+        }
+        ctx.restore();
+        continue;
+      }
       if (visible[i].piece) {
         const { piece, depth, center } = visible[i];
         const scale = H / depth;
@@ -17353,6 +18624,30 @@
     return source.mips[level];
   }
 
+  // Les deux rayons (direct et réfléchi) rencontrent la même colonne.
+  // Une copie réduite par matière évite une lecture du canevas à chaque pas.
+  const floorReflections = new WeakMap();
+  function reflectionColumns(interior) {
+    const columns = interior.columns ||= Array.from(wallRays, () => ({}));
+    for (let i = 0; i < columns.length; i++) {
+      const { hit } = wallRays[i];
+      const tile = interior.wallTiles[hit.mapY][hit.mapX];
+      const panel = fpsWallPanel(interior, hit, tile);
+      let pixels = floorReflections.get(panel);
+      if (!pixels) {
+        const sample = document.createElement("canvas");
+        sample.width = sample.height = 64;
+        const c = sample.getContext("2d");
+        c.drawImage(panel, 0, 0, 64, 64);
+        pixels = c.getImageData(0, 0, 64, 64).data;
+        floorReflections.set(panel, pixels);
+      }
+      columns[i].pixels = pixels;
+      columns[i].x = clamp(Math.floor(hit.texture * 64), 0, 63);
+    }
+    return columns;
+  }
+
   function drawFpsFloor(player, scheme, interior, target) {
     const source = interior?.source;
     const render = ensureFpsFloorRenderSurface();
@@ -17389,6 +18684,7 @@
     const court = interior?.court;
     const shortcut = interior?.shortcut;
     const passage = interior?.passage;
+    const reflections = interior?.gloss && reflectionColumns(interior);
     const centerX = court ? court.start[0] : 0;
     const centerY = court ? (court.start[1] + court.boss[1]) / 2 : 0;
     const [fogR, fogG, fogB] = scheme.fog;
@@ -17471,6 +18767,27 @@
         output[floor++] = (texels ? texels.pixels[offset + 1] : pixel >> 8 & 255) * green + fogG * fog + g * glow;
         output[floor++] = (texels ? texels.pixels[offset + 2] : pixel >> 16 & 255) * blue + fogB * fog + b * glow;
         output[floor++] = 255;
+        // À mi-hauteur, le rayon réfléchi parcourt deux fois le trajet
+        // œil-sol avant d'atteindre le plafond. Couper au premier mur.
+        if (reflections) {
+          let tile, at;
+          const wall = game.fps.zBuffer[column];
+          if (3 * distance < wall) {
+            const cx = 3 * worldX - 2 * player.x, cy = 3 * worldY - 2 * player.y;
+            tile = interior.ceiling[fpsCellLit(Math.floor(cx), Math.floor(cy)) ? 1 : 0];
+            at = ((Math.floor(cy * size) & wrap) * size + (Math.floor(cx * size) & wrap)) * 4;
+          } else {
+            const reflected = reflections[column];
+            tile = reflected.pixels;
+            const row = clamp(Math.floor((3 - wall / distance) * 32), 0, 63);
+            at = (row * 64 + reflected.x) * 4;
+          }
+          const sheen = interior.gloss * contact * exposure;
+          for (let k = 0; k < 3; k++) {
+            const pos = floor - 4 + k;
+            output[pos] += sheen * (tile[at + k] - output[pos]);
+          }
+        }
         if (threshold && passage?.x === x && passage.y === y) {
           // Éclats anguleux au pied des montants. Laisser voir le matériau
           // d'origine entre les fragments, avec une tranche plus claire.
@@ -17546,6 +18863,18 @@
     return `rgba(${cr}, ${cg}, ${cb}, ${clamp((level - 0.6) * 0.14, 0, 0.13).toFixed(3)})`;
   }
 
+  function fpsWallPanel(interior, hit, tile) {
+    const { locked, weakWall, scheme } = interior;
+    if (weakWall && weakWall.x === hit.mapX && weakWall.y === hit.mapY) {
+      return interior.fracture ||= crackedWallPanel(interior, tile);
+    }
+    if (locked && locked.x === hit.mapX && locked.y === hit.mapY) {
+      return interior.shutter ||= fpsPanel(interior, scheme.doorWall, false, false, true);
+    }
+    const lit = fpsCellLit(hit.mapX, hit.mapY) && tile !== scheme.altarWall && tile !== scheme.doorWall;
+    return interior.walls[tile * 2 + Number(lit)] ||= fpsPanel(interior, tile, lit, false);
+  }
+
   function drawFpsWallColumn(hit, columnX, top, wallHeight, corrected, scheme, interior, ctx) {
     const atlas = fpsAtlasBitmap(scheme.atlasId);
     if (interior || bitmapReady(atlas)) {
@@ -17553,18 +18882,7 @@
       let image = atlas;
       let [tileX, tileY, tileWidth, tileHeight] = fpsAtlasTileRect(scheme.atlasId, tile);
       if (interior) {
-        const gate = interior.locked;
-        const weak = interior.weakWall;
-        if (weak && weak.x === hit.mapX && weak.y === hit.mapY) {
-          image = interior.fracture ||= crackedWallPanel(interior, tile);
-        } else if (gate && gate.x === hit.mapX && gate.y === hit.mapY) {
-          image = interior.shutter ||= fpsPanel(interior, scheme.doorWall, false, false, true);
-        } else {
-          const lit = fpsCellLit(hit.mapX, hit.mapY)
-            && tile !== scheme.altarWall && tile !== scheme.doorWall;
-          const index = tile * 2 + (lit ? 1 : 0);
-          image = interior.walls[index] ||= fpsPanel(interior, tile, lit, false);
-        }
+        image = fpsWallPanel(interior, hit, tile);
         image = mipFor(image, { x: 0, y: 0, w: image.width, h: image.height }, wallHeight) || image;
         tileX = tileY = 0;
         tileWidth = tileHeight = image.width;
@@ -17914,6 +19232,8 @@
     }
     drawHitConfirm();
     drawCrosshair();
+    const banner = liveBanner(mission.enemies.find(e => e.banner));
+    if (banner?.attack > 0) drawVolleyWarning(banner, mission);
     if (!game.transition && aimedAtBreach(mission, 1.12) && !nearestFpsTarget(mission, 1.12, 0.5)) {
       ctx.save();
       ctx.textAlign = "center";
@@ -17958,6 +19278,22 @@
       }
     }
     ctx.restore();
+  }
+
+  function fpsShadowDirection(room, enemy) {
+    const player = room.mission.player;
+    let best = 2.5, skew = 0;
+    // Une source derrière une cloison ne peut pas projeter l'ombre du sujet.
+    for (const prop of room.props) {
+      if (!FPS_PROP_LIGHTS[prop.file] || game.brokenScenery.has(prop.id)) continue;
+      const dx = enemy.x - prop.x, dy = enemy.y - prop.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= best || !lineOfSight(room.mission, prop.x, prop.y, enemy.x, enemy.y)) continue;
+      best = d;
+      const lateral = dy * Math.cos(player.angle) - dx * Math.sin(player.angle);
+      skew = 0.62 * (1 - d / 2.5) * lateral / Math.max(0.35, d);
+    }
+    return skew;
   }
 
   function drawFpsEnemy(enemy, distance, angle) {
@@ -18044,6 +19380,12 @@
     const shadowCenter = projection.screenX
       + ((crop?.footCenter ?? 0.5) - 0.5) * renderWidth * (renderMirror ? -1 : 1);
     const shadowDepth = Math.max(2, Math.round(actorHeight * 0.05));
+    if (fpsInterior && projection.groundY < H && modularAnimationReady(modularEnemy, animation)) {
+      const skew = fpsShadowDirection(fpsInterior, enemy);
+      projectSilhouette(modularEnemy[animation], frame, crop || null, projection.screenX, projection.groundY,
+        renderWidth, renderHeight, renderMirror ? -1 : 1, skew, Math.min(0.22, 0.48 / projection.corrected),
+        0.33 + Math.abs(skew) * 0.38, fpsInterior.gloss);
+    }
     // Trois bandes centrées sur les pieds dessinent un ovale sans flou.
     ctx.fillStyle = "rgba(0, 0, 0, .2)";
     for (let i = 0; i < 3; i++) {
@@ -18752,6 +20094,11 @@
       return `${victoryMs ? "Victoire" : "Duel"} · ${seconds} s · E pour rentrer`;
     }
     if (game.mode === "side") {
+      const run = game.side.escort;
+      if (run) {
+        if (run.phase === "warning" || run.phase === "fight") return "Embuscade · Élimine les assaillants marqués";
+        return "Escorte " + run.route.name + " · Fanion à l’" + (run.dir < 0 ? "ouest" : "est");
+      }
       const activeMassiveBoss = game.side.enemies.find((enemy) =>
         isMassiveEnemy(enemy) && isEnemyAlive(enemy));
       if (activeMassiveBoss?.rosterId === "giant-02-aka-ushi") {
@@ -18762,7 +20109,7 @@
       if (activeObjective) {
         const state = campaignObjectiveProgress(activeObjective);
         if (state.completed) {
-          const remaining = game.side.enemies.filter(isEnemyAlive).length;
+          const remaining = game.side.enemies.filter(areaThreat).length;
           if (remaining) return `Sécuriser la zone — ${remaining} menace${remaining > 1 ? "s" : ""}`;
           const mission = fpsMissionById(activeArea.requiredFpsMissionId);
           if (mission && !mission.purified) return `Purifier le foyer — ${mission.label}`;
@@ -18777,7 +20124,7 @@
           return `${activeObjective.label} - atteindre le foyer marque`;
         }
         if (activeObjective.completionMethod === "area-clear") {
-          const remaining = game.side.enemies.filter(isEnemyAlive).length;
+          const remaining = game.side.enemies.filter(areaThreat).length;
           return `${activeObjective.label} (${remaining} menace${remaining > 1 ? "s" : ""})`;
         }
         return activeObjective.label;
@@ -19644,6 +20991,7 @@
           platformId: enemy.platformId || enemy.ai?.platformId || null,
           presentationClass: isMassiveEnemy(enemy) ? "massive" : "standard",
           boss: Boolean(enemy.boss),
+          volleyDanger: liveBanner(enemy)?.attack > 0 && volleyConnects(enemy.banner),
           x: enemy.x,
           y: enemy.y,
           w: enemy.w,
@@ -19857,6 +21205,7 @@
         })),
         fpsEnemies: currentMission().enemies.map((enemy) => ({
           rosterId: enemy.modularEntry?.id || enemy.rosterId || null,
+          volleyDanger: liveBanner(enemy)?.attack > 0 && volleyConnects(enemy.banner, currentMission()),
           x: enemy.x,
           y: enemy.y,
           hp: enemy.hp,

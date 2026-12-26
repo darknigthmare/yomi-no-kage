@@ -122,7 +122,7 @@ function fightFps(mission, { difficulty, contact = false, step = debug.step }) {
     debug.lookFps(Math.sign(turn) * Math.min(Math.abs(turn), 6 * dt) / 0.0045);
     walk(Math.abs(turn) < 0.4 && (!enemy || range > (exposed ? 0.65 : 1.05)) ? "w" : null);
     if (enemy && elapsed >= nextAction && !exposed) {
-      const danger = visible.some(e => e.ai.state === "attack");
+      const danger = enemies.some(e => e.volleyDanger) || visible.some(e => e.ai.state === "attack");
       if (danger && state.parryTimer < cadence && !state.attackTimer) tap("u");
       else if (!danger && Math.abs(turn) < 0.12 && !state.attackTimer) {
         if (range < fpsReach && state.stamina >= 20) tap("l");

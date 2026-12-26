@@ -131,8 +131,8 @@ Dans chaque acte, deux chemins en hauteur mènent chacun à un fragment et
 rejoignent la rue. [Voir les sept nouveaux parcours](docs/parcours-hauts.jpg).
 Les sauts se font sans sprint. Le plan en bas de l’écran montre les appuis
 et la prochaine cible. Les chevrons des portes distinguent l’aller du retour.
-La caméra anticipe les changements de direction. Vingt zones combinent six
-plans de parallaxe et les huit zones panoramiques en ont cinq. Branches,
+La caméra anticipe les changements de direction. Vingt zones combinent huit
+plans de parallaxe et les huit zones panoramiques en ont sept. Branches,
 cordes et câbles défilent au-dessus du chemin. Les herbes et les garde-corps
 restent sous les pieds d’Akio. Les orages des rizières, de Tokyo et du marché
 aux néons s’accompagnent de rafales et de tonnerre retardé. Les gouttes
@@ -154,6 +154,20 @@ l’expéditeur après la remise pour prendre des nouvelles. Chaque marchand
 vend un seul lot au choix, une provision pour 80 mon ou un tamahagane pour
 160 mon. Le **Courrier des voyageurs** du refuge indique les destinations
 et les stocks restants.
+
+**[Escorter un voyageur](docs/escortes.jpg).** Dans chaque acte, repère le
+fanion vert. Parle au voyageur avec **E** ou **RB**, choisis l’escorte puis
+marche devant lui. Les marques au sol annoncent l’embuscade. Après le combat,
+reviens près du voyageur pour récupérer jusqu’à 15 PV, une seule fois.
+Rejoins ensuite le fanion d’arrivée à pied. Si tu prends trop d’avance ou
+entres en FPS, retrouve ton compagnon au départ. Une embuscade vaincue
+reste vaincue.
+
+Le journal **Escortes** du refuge indique à qui parler ensuite. Cherche le
+losange doré. Par exemple, après avoir accompagné Nao dans la forêt de Kai,
+retrouve Jun sur le quai du métro pour recevoir les herbes de sa famille.
+Les sept escortes et les sept héritages sont facultatifs et gardent leurs
+propres compteurs.
 
 Allume un foyer pour éveiller une grue de papier. Suis-la vers le fragment
 encore sur place, puis vers la réserve. Dans quatorze zones, une
@@ -214,6 +228,14 @@ Pour interrompre un tir, place un autre ennemi entre le tireur et toi.
 En 2D, le tireur attend une ouverture. En FPS, il peut te contourner.
 Surveille le deuxième adversaire dès l’impact du premier.
 
+**[Couper les renforts d’un boss](docs/arenes-vivantes.jpg).** Au son du
+cor, regarde l’étendard. Le scribe réagit à tes dernières attaques. Deux
+tirs appellent un **Trait** à franchir en sautant ou à éviter de côté en
+FPS. Deux coups lourds provoquent une **Rupture** qui menace ta garde sur
+une large zone. Varie tes coups pour limiter son attaque à un petit **Sceau**.
+Brise la hampe, attire la frappe du boss sur elle ou réussis une parade
+parfaite contre le scribe. Le renfort disparaît pour le reste du combat.
+
 Dans **Paramètres → Campagne**, change de difficulté à tout moment.
 Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 
@@ -226,6 +248,13 @@ Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 ## Ciel, lumière et chargement
 
 [Comparer quatre zones avant et après](docs/ciel-et-lumiere.jpg).
+
+[Suivre une averse et comparer les sols en FPS](docs/immersion.jpg).
+Dans treize zones, les averses alternent avec les éclaircies. Le sol sèche
+progressivement. La lumière des lanternes et des éclairs oriente l’ombre
+d’Akio sur son appui. En FPS, sept intérieurs reflètent les luminaires,
+les accessoires et les ennemis. Les murs masquent les reflets et atténuent
+les sons proches.
 
 - **Nuages volumétriques.** Ils dérivent devant les ciels peints dans les
   zones ouvertes. La lune visible les éclaire et ils peuvent la voiler.
@@ -245,7 +274,8 @@ Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 Le réglage **Paramètres → Qualité graphique** propose Automatique, Élevée,
 Moyenne et Économe. En automatique, le jeu descend d’un palier sous
 45 images par seconde. Sans WebGL2 ni GPU, il garde le rendu Canvas. Le mode
-Économe désactive les nuages, l’éclairage 2D et les reflets.
+Économe désactive les nuages volumétriques et l’éclairage indirect 2D.
+Les flaques et les ombres au sol restent visibles en mode Canvas.
 
 Dans **Paramètres → Affichage**, active **Mesurer la fluidité** puis joue
 en 2D et en FPS. Rouvre les paramètres depuis la pause pour lire la cadence
@@ -437,7 +467,7 @@ L’artbook interactif est disponible sur
 
 ## Commandes
 
-**Escalader en 2D.** Saute face au bord d’une plateforme. Appuie à nouveau
+**[Escalader en 2D](docs/poses-akio.jpg).** Saute face au bord d’une plateforme. Appuie à nouveau
 sur **Espace** quand « Rebord » apparaît pour t’y hisser. Pour freiner,
 relâche la direction ou fais demi-tour en plein sprint.
 
@@ -448,7 +478,8 @@ base et de posture contre 8 Ki supplémentaires. La frappe part d’elle-même
 
 **Terminer un combat.** Si un ennemi ordinaire a la garde brisée et
 40 % de ses PV ou moins, presse **L** et garde la cible à portée jusqu’à
-l’impact. La finition fonctionne en 2D et en FPS.
+l’impact. La charge et la finition adaptent la prise et la trajectoire de
+l’arme à chacune des huit familles de mêlée, en 2D comme en FPS.
 
 **Enchaîner trois coups.** Appuyer trois fois sur `J` pour attaquer, remonter
 la lame puis porter l’estoc. Le jeu accepte la pression suivante pendant
@@ -522,6 +553,10 @@ node tools/test-enemy-tactics.cjs
 node tools/test-campaign-economy.cjs
 node tools/test-campaign-economy.cjs --60hz
 node tools/test-akio-gestures-browser.cjs
+node tools/test-akio-techniques-browser.cjs
+node tools/test-escorts-browser.cjs
+node tools/test-living-arenas-browser.cjs
+node tools/test-immersion-browser.cjs
 node tools/test-roadside-life-browser.cjs
 node tools/test-reactive-scenery-browser.cjs
 node tools/test-side-walkthrough.cjs --damage --difficulty=veteran --60hz

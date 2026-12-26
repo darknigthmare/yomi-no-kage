@@ -171,4 +171,43 @@ for (const [file, width, height, anchors] of [
   scene.advance(0.45, () => {});
   assert.notDeepEqual(at(300), marks, file);
 }
-console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, vent, 5 émissions locales, théière, 8 lumières, reflets, dépôts et ruissellements.");
+// Observer une averse ou une éclaircie complète avant le deuxième passage.
+for (const dt of [0.033, 1 / 60]) {
+  let clearings = 0, showers = 0;
+  for (const area of route) {
+    const scene = KageAtmosphere.create(area, 300, 640);
+    const wet = scene.wet;
+    let changes = 0, water = wet, rain = 0;
+    for (let t = 0; t < 83; t += dt) {
+      scene.advance(dt, (cue, force) => {
+        if (cue === "rain") {
+          assert.ok(force > 0 && force <= 1 && scene.climate.rainfall > 0);
+          rain++;
+        }
+      });
+      if (water !== scene.wet) { water = scene.wet; changes++; }
+    }
+    if (changes) {
+      assert.equal(changes, 2, area.id);
+      assert.equal(scene.wet, wet, area.id);
+      assert.ok(rain >= 5);
+      if (wet) clearings++;
+      else showers++;
+    }
+  }
+  assert.deepEqual([clearings, showers], [6, 7]);
+}
+const bridge = weatherAt("rain");
+bridge.setPlatforms([...terrace.platforms, { x: 290, w: 200, y: 244 }]);
+let splash = false;
+for (let t = 0; t < 1; t += 0.02) {
+  bridge.advance(0.02, () => {});
+  for (const [x, y, w, h] of sample(bridge, "front")) {
+    if (x >= 290 && x + w < 490) {
+      assert.ok(y + h - 1 <= 244, "pluie sous la passerelle");
+      splash ||= w > 2 && y === 244;
+    }
+  }
+}
+assert.ok(splash);
+console.log("Météo vérifiée dans 28 zones, 12 ambiances, 3 orages, 7 averses, 6 éclaircies, reflets et ruissellements.");

@@ -672,7 +672,7 @@
     }
 
     /** Bruits ponctuels sur le bus d'ambiance, sans horloge supplémentaire. */
-    playWeather(cue, strength = 1) {
+    playWeather(cue, strength = 1, position = {}) {
       const level = clamp(strength, 0, 1) * (1 - 0.32 * this.musicIntensity);
       if (!this._canPlay(this.ambienceVolume) || !level
           || typeof cue !== "string" || !Object.hasOwn(WEATHER_INTERVAL, cue)) return false;
@@ -681,7 +681,9 @@
       this._weatherReadyAt.set(cue, now + WEATHER_INTERVAL[cue]);
 
       const destination = this.ambienceGain;
-      const pan = Math.random() * 1.2 - 0.6;
+      const localized = Number.isFinite(position.pan);
+      const pan = localized ? clamp(position.pan, -1, 1) : Math.random() * 1.2 - 0.6;
+      const echoPan = localized ? pan * 0.58 : -pan;
       const pitch = 0.91 + Math.random() * 0.18;
       const noise = (delay, frequency, duration, gain, options = {}) =>
         this._noiseBurst({ start: now + delay, destination, pan, frequency: frequency * pitch,
@@ -692,7 +694,7 @@
       switch (cue) {
         case "gust": {
           // La frondaison répond au passage du front de vent.
-          const side = pan < 0 ? -0.62 : 0.62;
+          const side = localized ? pan : pan < 0 ? -0.62 : 0.62;
           noise(0, 240, 2.1, 0.24, { pan: side, endFrequency: 470, attack: 0.47, hold: 0.29 });
           noise(0.35, 930, 1.66, 0.088, { pan: -side, endFrequency: 490, attack: 0.4, hold: 0.2 });
           break;
@@ -709,7 +711,7 @@
           // L'éclair et le retard du tonnerre sont pilotés par la scène.
           noise(0, 410, 0.69, 0.38, { type: "lowpass", endFrequency: 160, attack: 0.045 });
           noise(0.06, 135, 2.42, 0.69, { endFrequency: 55, attack: 0.14, hold: 0.35, pan: 0 });
-          noise(0.54, 185, 2.4, 0.45, { type: "lowpass", attack: 0.32, hold: 0.26, pan: -pan });
+          noise(0.54, 185, 2.4, 0.45, { type: "lowpass", attack: 0.32, hold: 0.26, pan: echoPan });
           break;
         case "fire":
           noise(0, 290, 1.38, 0.2, { attack: 0.19, hold: 0.54 });
@@ -720,20 +722,20 @@
           break;
         case "spirit":
           noise(0, 530, 1.42, 0.14, { endFrequency: 1250, attack: 0.37, q: 3, hold: 0.12 });
-          ring(0.14, 287, 294, 1.27, 0.033, { pan: -pan, attack: 0.39 });
+          ring(0.14, 287, 294, 1.27, 0.033, { pan: echoPan, attack: 0.39 });
           ring(0.31, 447, 435, 1.11, 0.016, { attack: 0.32 });
           break;
         case "data": {
           const base = Math.random() < 0.5 ? 554 : 740;
           ring(0, base, base, 0.115, 0.053, { type: "triangle" });
-          ring(0.089, base * 1.5, base * 1.5, 0.14, 0.04, { pan: -pan });
+          ring(0.089, base * 1.5, base * 1.5, 0.14, 0.04, { pan: echoPan });
           ring(0.24, base, base, 0.16, 0.015);
           break;
         }
         case "drip":
           noise(0, 1480, 0.065, 0.061);
           ring(0.01, 470 * pitch, 1130 * pitch, 0.105, 0.053, { attack: 0.003 });
-          ring(0.124, 480 * pitch, 1080 * pitch, 0.18, 0.012, { pan: -pan });
+          ring(0.124, 480 * pitch, 1080 * pitch, 0.18, 0.012, { pan: echoPan });
           break;
         case "spark":
           noise(0, 3650, 0.065, 0.13, { attack: 0.001 });
@@ -1179,6 +1181,11 @@
       return true;
     }
 
+    playEscort(phase, options) {
+      if (!["warning", "aid", "safe"].includes(phase)) return false;
+      return this.playObjectiveCue("escort-" + phase, options);
+    }
+
     /** Son de l'objet activé ou du rappel des échos à l'autel. */
     playObjectiveCue(cue, options = {}) {
       if (!this._canPlay()) return false;
@@ -1191,6 +1198,30 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "war-horn":
+          // Conque. Le souffle précède la mise en vibration du pavillon.
+          noise(0, 360, 0.42, 0.087, { endFrequency: 760, attack: 0.06, pan });
+          tone(0.03, 103, 148, 0.74, 0.12, "triangle", pan);
+          tone(0.08, 235, 294, 0.58, 0.043, "sawtooth", pan * 0.8);
+          tone(0.24, 431, 437, 0.57, 0.023, "sine", -pan * 0.48);
+          break;
+        case "escort-warning":
+          // Deux coups secs sur les claquoirs de guet.
+          for (const delay of [0, 0.14]) {
+            noise(delay, 1790, 0.069, 0.18, { attack: 0.001, pan });
+            tone(delay, 752, 496, 0.099, 0.072, "triangle", pan * 0.94);
+          }
+          break;
+        case "escort-aid":
+          noise(0, 1300, 0.39, 0.08, { endFrequency: 3910, attack: 0.06, pan });
+          tone(0.065, 410, 1130, 0.22, 0.057, "sine", pan);
+          tone(0.14, 547, 1340, 0.24, 0.032, "sine", pan * 0.45);
+          break;
+        case "escort-safe":
+          noise(0, 2720, 0.064, 0.076, { attack: 0.001, pan });
+          tone(0, 946, 934, 0.69, 0.071, "sine", pan);
+          tone(0.01, 2325, 2310, 0.47, 0.039, "sine", -pan * 0.38);
+          break;
         case "charge-ready":
           noise(0, 780, 0.165, 0.072, { endFrequency: 3560, attack: 0.045, pan: -0.22 });
           tone(0.074, 1240, 1590, 0.155, 0.047, "sine", 0.24);

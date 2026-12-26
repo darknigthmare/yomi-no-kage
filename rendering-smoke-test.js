@@ -77,9 +77,11 @@ for (let i = 0; i < 60 * 100; i++) {
   low = Math.min(low, c.intensity);
   high = Math.max(high, c.intensity);
   covers.push(c.cover);
-  assert.ok(c.cover > 0.8 && c.cover <= 1 && c.puddle >= 0 && c.puddle <= 1);
+  assert.ok(c.cover > 0.44 && c.cover <= 1 && c.puddle >= 0 && c.puddle <= 1);
+  if (c.rainfall === 1) assert.ok(c.cover > 0.8);
 }
 assert.ok(flash > 0.95 && high - low > 0.4);
+assert.ok(Math.min(...covers) < 0.62 && Math.max(...covers) > 0.9, "éclaircie puis retour des nuages");
 assert.ok(Math.max(...covers.slice(1).map((v, i) => Math.abs(v - covers[i]))) < 0.001, "couverture sans à-coup");
 assert.equal(dry.climate.puddle, 0);
 assert.equal(dry.climate.flash, 0);

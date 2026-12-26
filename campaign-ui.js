@@ -65,6 +65,8 @@
     chronicle: document.getElementById("campaign-chronicle"),
     errandCount: document.getElementById("errand-count"),
     errandList: document.getElementById("errand-list"),
+    escortCount: document.getElementById("escort-count"),
+    escortList: document.getElementById("escort-list"),
     passageCount: document.getElementById("passage-count"),
     passageList: document.getElementById("passage-list"),
     fragmentCount: document.getElementById("fragment-count"),
@@ -422,6 +424,22 @@
   }
 
   function renderQuests(snapshot) {
+    const escorts = snapshot.escorts || [];
+    if (dom.escortCount && dom.escortList) {
+      const safe = escorts.filter(r => r.state === "safe").length;
+      const gifts = escorts.filter(r => r.received).length;
+      dom.escortCount.textContent = `Escortes · ${safe}/${escorts.length} à l’abri · Héritages ${gifts}/${escorts.length}`;
+      const hint = safe === escorts.length ? "" : "<p>Guide chaque voyageur au fanion. En cas de séparation, retourne au départ. Les embuscades déjà repoussées ne se répètent pas.</p>";
+      dom.escortList.innerHTML = hint + escorts.map((r, i) => {
+        const clue = r.state === "safe" ? "À l’abri" : r.state === "clear" ? "Passage sécurisé"
+          : r.state === "started" ? "En route" : "Parler à";
+        const echo = r.state === "safe"
+          ? (r.received ? "Héritage reçu" : "Retrouver " + r.heir + " · " + r.next) + " · " + r.gift
+          : r.state === "clear" ? "Reprendre la route jusqu’au fanion." : "";
+        return `<h4>${roman(i + 1)} · ${escapeHtml(r.title)}</h4><p>${clue} · ${escapeHtml(r.name)} · ${escapeHtml(r.area)}</p>
+          <small>${escapeHtml(echo)}</small>`;
+      }).join("");
+    }
     if (dom.passageCount && dom.passageList && snapshot.passages) {
       const { bridges, walls } = snapshot.passages;
       const count = items => items.filter(item => item.open).length;

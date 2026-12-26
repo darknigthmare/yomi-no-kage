@@ -51,7 +51,8 @@ async function test() {
           // Les bandes décoratives sont tracées à l'échelle 1 et mises en cache.
           const [x, y] = args;
           const { width: w, height: h } = image;
-          const key = y > 300 ? "verge" : h <= 70 ? "canopy" : h <= 124 && !y ? "fittings" : "structure";
+          const key = y > 300 ? "verge" : h <= 70 ? "canopy" : h <= 124 && !y ? "fittings"
+            : y === 203 ? "bank" : h === 300 && !layers.shafts ? "shafts" : "structure";
           check(!layers[key], key + " répété");
           check(Number.isInteger(x) && x <= 0 && x + w >= 640, key + " cadrage");
           if (key === "verge") check(y >= 315 && y + h === 360, "premier plan sur le joueur");
@@ -84,9 +85,9 @@ async function test() {
         debug.setSideArea(area.id, spawn);
         delete area.spawns[spawn];
         const { panorama } = area.scenery;
-        const expected = panorama ? [panorama, panorama === "clinic" ? "near" : "fittings", "structure"]
-          : ["sky", "far", "mid", "near"];
-        expected.push("canopy", "verge");
+        const expected = panorama ? [panorama, "shafts", panorama === "clinic" ? "near" : "fittings", "structure"]
+          : ["sky", "far", "mid", "shafts", "near"];
+        expected.push("bank", "canopy", "verge");
         const end = performance.now() + 10000;
         do {
           layers = {};

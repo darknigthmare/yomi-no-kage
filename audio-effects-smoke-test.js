@@ -12,12 +12,13 @@ const swaps = melee.flatMap(w => ["stow", "draw"].map(phase => ({
 const surfaces = ["earth", "wood", "water", "stone", "metal", "tech", "asphalt", "tatami"];
 const effects = {
   playWeather: ["gust", "rain", "thunder", "fire", "spirit", "data", "drip", "spark"],
+  playEscort: ["warning", "aid", "safe"],
   playLanding: surfaces, playFootstep: surfaces, playDuel: ["start", "won", "lost"],
   playCombatCue: ["guard", "block", "guard-break", "dodge", "perfect-parry", "riposte"],
   playObjectiveCue: ["bell", "sluice", "generator", "overload", "snap", "embers", "memory", "sample",
     "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech",
     "brazier", "arc", "steam", "spores", "cones", "charge-ready", "finisher", "armor-break", "breach",
-    "link-fire", "link-arc", "link-mist", "link-spores", "link-impact"],
+    "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 
@@ -98,6 +99,15 @@ for (const cue of effects.playWeather) {
   const soft = capture("playWeather", cue, 0.5);
   assert.equal(soft[0].gain * 2, full[0].gain, cue);
 }
+for (const cue of ["fire", "spark", "drip", "spirit", "data", "thunder"]) {
+  for (const pan of [-0.77, 0.77]) {
+    audio.context.currentTime += 4;
+    const voices = capture("playWeather", cue, 0.6, { pan });
+    assert.equal(voices[0].pan, pan);
+    assert.ok(voices.every(v => v.pan * pan >= 0));
+  }
+}
+for (const cue of effects.playEscort) assert.equal(capture("playEscort", cue, { pan: -0.6 })[0].pan, -0.6);
 const contacts = new Set();
 for (const surface of surfaces) {
   const step = capture("playFootstep", surface);
@@ -247,7 +257,7 @@ async function renderEffects() {
       if (method === "swap") {
         assert.ok(stereo > 0 && mono > 0.01 && mono > peak * 0.7 && end < 0.25, JSON.stringify(cue));
       }
-      if (method === "combo" || method === "shortcut" || /^(supply|link)-/.test(cue)
+      if (method === "combo" || method === "shortcut" || method === "playEscort" || cue === "war-horn" || /^(supply|link)-/.test(cue)
           || ["lantern", "echo", "shortcut", "brazier", "arc", "steam", "spores", "cones",
             "charge-ready", "finisher", "armor-break", "breach"].includes(cue)) {
         assert.ok(stereo > 0 && mono > 0.01 && end < 1, JSON.stringify(cue));

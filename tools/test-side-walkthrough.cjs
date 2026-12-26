@@ -53,8 +53,10 @@ function fightSide(state, { damage, exposeAfterCheckpoint = false, ranged = fals
     if (p.grounded && (climb || (dy > 41 && Math.abs(dx) < 54))) tap(" ");
     if (p.grounded && !target.platformId && dy < -43) walk(p.x >= 1480 ? "d" : "a");
     else walk(approach ? (dx > 0 ? "d" : "a") : null);
-    const threat = damage && living.some(e => e.ai?.state === "attack"
-      && distance(e) < 120 && Math.abs(p.y + p.h - e.feetY) < 55);
+    // Le scribe peut viser Akio pendant la récupération du boss. Le même
+    // test que pour la couleur de l'alerte indique si Akio est dans la zone.
+    const threat = damage && living.some(e => e.volleyDanger || (e.ai?.state === "attack"
+      && distance(e) < 120 && Math.abs(p.y + p.h - e.feetY) < 55));
     // Comme dans le parcours FPS, renouveler la garde avant que le pas
     // suivant dépasse la fin de la fenêtre. Un test séparé mesure un appui isolé.
     if (!exposed) {

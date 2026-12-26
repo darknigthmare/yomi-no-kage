@@ -22,6 +22,10 @@
   const fract = x => x - Math.floor(x);
   const wrap = (x, span) => fract(x / span) * span;
   const pulse = x => Math.max(0, 1 - x * x) ** 2;
+  // Les averses traversent aussi quelques lieux normalement secs. Les
+  // intérieurs et les incendies de scénario gardent leur propre ambiance.
+  const showers = new Set(["kai-forest-pass", "shigure-bamboo-grove", "bamboo-moon-clearing",
+    "tsuru-rice-fields", "fields-mill-road", "castle-lower-court", "cyber-maglev-ruins"]);
   const sources = {
     embers: /foyer-incendie|burning-crop-pile|brasero-fer/,
     spores: /infected-root|racines|shrine-tech-altar/,
@@ -95,10 +99,20 @@
     const storm = kind === "storm";
     const exterior = (!area?.scenery?.panorama || area.scenery.panorama === "clinic") && !roomCue;
     const settling = kind === "leaves" || kind === "snow" || kind === "ash" || kind === "dust";
-    const top = wet || leak || settling ? skyline(area, ground) : null;
+    const changeable = showers.has(area?.id);
+    const rainZone = changeable || wet;
+    let top = rainZone || leak || settling ? skyline(area, ground) : null;
     const spacing = leak ? 183 : wet ? 12 : kind === "snow" ? 9 : 23;
-    const sites = top ? contactSites(area, top, spacing, wet) : [];
-    const pools = wet || leak
+    let sites = top ? contactSites(area, top, spacing, wet) : [];
+    let drops = changeable ? contactSites(area, top, 12, true) : sites;
+    function setPlatforms(platforms) {
+      if (!top) return;
+      const scene = { ...area, platforms };
+      top = skyline(scene, ground);
+      sites = contactSites(scene, top, spacing, wet);
+      drops = changeable ? contactSites(scene, top, 12, true) : sites;
+    }
+    const pools = rainZone || leak
       ? area.props.filter(p => lamps[p.file] || /lantern|lanterne|vending|torii|generator|neon|foyer-incendie/.test(p.file))
       : [];
     const period = 16 + (seed % 5) * 2.3;
@@ -112,7 +126,10 @@
     const baseCover = { storm: 0.92, rain: 0.8, snow: 0.72, ash: 0.62, embers: 0.55, leaves: 0.46, spores: 0.5 }[kind] ?? 0.4;
     let pressure = 0.5, puddle = wet ? 0.6 : leak ? 0.5 : 0;
     let nextCue = wet ? 0.3 : 1.4 + (seed % 5) * 0.27;
-    let beat = 0;
+    let beat = 0, rainfall = wet ? 1 : 0, nextRain = 0;
+    const frontDuration = 74 + seed % 4 * 5;
+    const frontPeak = 27 + seed % 6 * 3;
+    const flash = () => storm && rainfall > 0.35 ? pulse((cycle - strike) / 0.62) : 0;
 
     function advance(dt, play) {
       const previous = cycle;
@@ -120,11 +137,16 @@
       cycle = time % period;
       gust = exterior ? pulse((cycle - strike) / 3.8) : 0;
       pressure = 0.5 + 0.5 * Math.sin(time * 0.068 + seed);
+      if (rainZone) {
+        const t = (time % frontDuration - frontPeak) / 21;
+        const front = Math.min(1, pulse(t) * 1.5);
+        rainfall = wet ? 1 - front : front;
+      }
       intensity = (0.46 + 0.22 * Math.sin(time * 0.87 + seed)) * (0.7 + 0.5 * pressure) + 0.32 * gust;
       // Le sol se gorge d'eau vite et sèche lentement.
-      if (wet) {
-        const goal = Math.min(1, 0.35 + intensity * 0.75);
-        puddle += (goal - puddle) * dt * (goal > puddle ? 0.12 : 0.025);
+      if (rainZone) {
+        const goal = rainfall * Math.min(1, 0.44 + intensity * 0.8);
+        puddle += (goal - puddle) * (1 - Math.exp(-dt * (goal > puddle ? 0.17 : 0.06)));
       }
       // Intégrale de la rafale. Les feuilles ne rebroussent pas chemin
       // lorsque le vent retombe, même au changement de période.
@@ -132,15 +154,19 @@
       const travel = (time - cycle) / period * 16 / 15 + u - 2 * u ** 3 / 3 + u ** 5 / 5 + 8 / 15;
       wind = exterior ? direction * (7 * time + 5 * Math.sin(time) + 110 * travel) : 0;
       sway = exterior ? direction * (0.16 + 0.1 * Math.cos(time) + 0.72 * gust) : 0;
-      if (storm && previous < echo && cycle >= echo) play("thunder", 0.78);
+      if (storm && previous < echo && cycle >= echo && rainfall > 0.35) play("thunder", 0.78);
       if (exterior && previous < strike - 2 && cycle >= strike - 2) {
         play("gust", wet ? 0.45 : 0.65);
       }
       if (time >= nextCue && sound) {
-        if (sound !== "gust" || !exterior) {
-          play(sound, wet ? 0.36 + intensity * 0.55 : roomCue ? 0.35 : 0.48);
+        if (!wet && (sound !== "gust" || !exterior)) {
+          play(sound, roomCue ? 0.35 : 0.48);
         }
-        nextCue = time + (wet ? 1.8 : 4.8 + 4.6 * fract(++beat * 0.618 + seed * 0.31));
+        nextCue = time + 4.8 + 4.6 * fract(++beat * 0.618 + seed * 0.31);
+      }
+      if (rainfall > 0.05 && time >= nextRain) {
+        play("rain", rainfall * (0.36 + intensity * 0.55));
+        nextRain = time + 1.8;
       }
       while (signals.length && time - signals[0].start > 0.9) signals.shift();
     }
@@ -154,8 +180,7 @@
 
     // Décalage de caméra propre à chaque profondeur. Les rafales couchent
     // les feuilles et allongent les traînées, sans accélérer le temps de jeu.
-    function drift(ctx, cam, near) {
-      const rain = wet;
+    function drift(ctx, cam, near, rain) {
       const lift = kind === "embers" || kind === "spores" || kind === "sparks";
       const luminous = lift || kind === "motes";
       // L'averse épaissit avec le front. Les premières gouttes restent les
@@ -177,9 +202,9 @@
         const fade = Math.min(1, f * 13, (1 - f) * 13);
         const size = near ? 2 : 1;
         ctx.globalAlpha = fade * (near ? 0.72 : 0.5) * (0.73 + wave * 0.24);
-        ctx.fillStyle = i % 3 ? light : tint;
+        ctx.fillStyle = rain ? palettes.rain[i % 3 ? 0 : 1] : i % 3 ? light : tint;
         if (rain) {
-          ctx.globalAlpha *= (0.48 + intensity * 0.45);
+          ctx.globalAlpha *= rainfall * (0.48 + intensity * 0.45);
           const len = near ? 5 : 3;
           ctx.fillRect(x, y, 1, len);
           ctx.fillRect(x - 1, y + len, 1, len);
@@ -211,7 +236,7 @@
     // ne change pas tant que le même éclair reste visible.
     function lightning(ctx, cam) {
       const alpha = pulse((cycle - strike) / 0.39);
-      if (!storm || !alpha) return;
+      if (!flash() || !alpha) return;
       const ordinal = seed + Math.floor(time / period);
       let x = Math.round(100 + fract(ordinal * 0.618) * (width - 100) - cam * 0.035);
       ctx.save();
@@ -238,7 +263,7 @@
       ctx.save();
       if (storm) {
         // Une seule lueur dans le ciel, sans flash blanc sur les personnages.
-        const glow = pulse((cycle - strike) / 0.62);
+        const glow = flash();
         if (glow > 0) {
           ctx.fillStyle = "#b5d6ff";
           for (let row = 0; row < 18; row++) {
@@ -247,7 +272,8 @@
           }
         }
       }
-      if (!leak) drift(ctx, cam, false);
+      if (!wet && !leak) drift(ctx, cam, false, false);
+      if (rainfall) drift(ctx, cam, false, true);
       ctx.restore();
     }
 
@@ -352,16 +378,17 @@
       }
     }
 
-    function splashes(ctx, cam) {
+    function splashes(ctx, cam, broken) {
       // Le tablier se dessine après les décors lointains. Son reflet doit
       // rester visible même si la source est au fond de la rue.
-      for (const { file, x, width: w, bottomY = ground, perspectiveScale = 1 } of pools) {
+      for (const { id, file, x, width: w, bottomY = ground, perspectiveScale = 1 } of pools) {
+        if (broken?.has(id)) continue;
         const center = Math.round(x + w * 0.5) - cam;
         if (center < -45 || center > width + 45) continue;
         if (lamps[file]) {
           const size = Math.round(w * perspectiveScale);
           const cx = x + w / 2;
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = Math.min(1, puddle * 2);
           illuminate(ctx, lamps[file], Math.round(cx - size / 2) - cam, bottomY, size, 0, cx, true);
           continue;
         }
@@ -370,19 +397,20 @@
         for (let n = 0; n < 11; n++) {
           const wave = Math.sin(n * 2 + time * 4 + x);
           const radius = Math.round(Math.min(w, 84) * (0.32 - n * 0.018));
-          ctx.globalAlpha = (0.29 + 0.13 * wave) * (1 - n / 12);
+          ctx.globalAlpha = (0.29 + 0.13 * wave) * (1 - n / 12) * Math.min(1, puddle * 2);
           ctx.fillRect(center - radius + Math.round(4 * wave), bottomY + n, radius * 2, 1);
         }
       }
       // Le point d'impact devient le centre du cercle à la surface de l'eau.
-      for (const drop of sites) {
+      if (!leak && !rainfall) return;
+      for (const drop of drops) {
         const x = drop.x - cam;
         if (x < -ground * drop.maxSlope - 8 || x > width + 8) continue;
         const { y, speed, phase } = drop;
         const drip = leak || drop.origin != null;
         const t = fract(time * speed * (drip ? 0.48 : 1.25) + phase);
-        ctx.fillStyle = light;
-        ctx.globalAlpha = leak ? 0.62 : 0.18 + intensity * 0.42;
+        ctx.fillStyle = changeable ? palettes.rain[0] : light;
+        ctx.globalAlpha = leak ? 0.62 : rainfall * (0.18 + intensity * 0.42);
         if (t < 0.67) {
           const progress = t / 0.67;
           const origin = drop.origin ?? (leak ? 26 : 72);
@@ -465,8 +493,8 @@
         if (t >= 1) continue;
         if (contact) {
           const exposed = !leak && top?.[event.x] === y;
-          const splash = wet && exposed;
-          const color = exposed ? light : "#d5bba0";
+          const splash = puddle > 0.23 && exposed;
+          const color = splash ? palettes.rain[0] : exposed ? light : "#d5bba0";
           if (splash || kind === "landing") ripple(ctx, x, y, t, 5 + power * 19, color);
           ctx.fillStyle = color;
           ctx.globalAlpha = (exposed ? 0.78 : 0.47) * (1 - t);
@@ -490,25 +518,26 @@
       }
     }
 
-    function front(ctx, cam) {
+    function front(ctx, cam, broken) {
       ctx.save();
       if (settling) deposits(ctx, cam);
-      if (wet || leak) splashes(ctx, cam);
-      if (!leak) drift(ctx, cam, true);
+      if (rainfall || puddle > 0.05) splashes(ctx, cam, broken);
+      if (!leak && !wet) drift(ctx, cam, true, false);
+      if (rainfall) drift(ctx, cam, true, true);
       effects(ctx, cam);
       ctx.restore();
     }
 
     return {
-      advance, lightning, rear, front, signal, propEffect, reflect, wet,
+      advance, lightning, rear, front, signal, propEffect, reflect, setPlatforms,
+      get wet() { return rainZone && puddle > 0.23; },
       // État commun du ciel, des nuages et de l'éclairage.
       get climate() {
-        const lit = storm ? pulse((cycle - strike) / 0.62) : 0;
         const ordinal = seed + Math.floor(time / period);
         return {
-          time, wind, puddle, intensity,
-          cover: Math.min(1, baseCover + (pressure - 0.5) * (wet ? 0.12 : 0.2)),
-          flash: lit,
+          time, wind, puddle, intensity, rainfall,
+          cover: Math.min(1, baseCover + (pressure - 0.5) * 0.16 + (rainfall - Number(wet)) * 0.39),
+          flash: flash(),
           strike: 100 + fract(ordinal * 0.618) * (width - 100),
         };
       },
