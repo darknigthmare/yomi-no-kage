@@ -1198,6 +1198,22 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "foliage":
+          noise(0, 3700, 0.12, 0.035, { endFrequency: 1800, attack: 0.016, pan });
+          noise(0.06, 1700, 0.17, 0.032, { endFrequency: 4750, attack: 0.03, pan });
+          if (options.sliced) noise(0, 6450, 0.08, 0.056, { endFrequency: 2100, attack: 0.002, pan });
+          break;
+        case "phase-shift": {
+          // La coque se fend puis le souffle du masque se déploie.
+          const direction = options.pan ?? 0;
+          noise(0, 2570, 0.14, 0.14, { endFrequency: 590, attack: 0.002, pan: direction });
+          tone(0, 161, 41, 0.53, 0.17, "triangle", direction);
+          for (const side of [-1, 1]) {
+            noise(0.08, 230, 0.63, 0.085, { endFrequency: 1160, attack: 0.14, pan: side * 0.76 });
+          }
+          tone(0.16, 758, 694, 0.61, 0.046, "sine", direction);
+          break;
+        }
         case "war-horn":
           // Conque. Le souffle précède la mise en vibration du pavillon.
           noise(0, 360, 0.42, 0.087, { endFrequency: 760, attack: 0.06, pan });

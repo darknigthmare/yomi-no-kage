@@ -53,6 +53,10 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Objets réactifs](docs/decors-reactifs.jpg) | 178 en 2D et 244 en FPS, hors réserves |
 | [Éclats et incendies](docs/incendies.jpg) | 277 objets se fragmentent et 108 peuvent déclencher un incendie |
 | [Réactions en chaîne](docs/chaines.jpg) | 28 zones et 17 intérieurs, jusqu’à trois relais après l’impact |
+| [Gestes de combat](docs/gestes-combat.jpg) | 44 armes de mêlée et 10 armes de tir, dont le kunai commun aux deux groupes |
+| [Retour des habitants](docs/villages.jpg) | 28 relais, 28 rondes, 5 scènes après sauvetage |
+| [Métamorphoses des boss](docs/phases-boss.jpg) | 12 combats de campagne, 3 formes chacun et 12 attaques de rupture |
+| [Herbes et lumière](docs/sillage.jpg) | 124 touffes dans 10 zones, projections au sol dans les 17 intérieurs FPS |
 | [Armes à deux mains d’Akio](docs/akio-prises.jpg) | 30 armes, 5 070 projections de la main d’appui |
 | [Réserves facultatives](docs/reserves.jpg) | 14 soins et 14 recharges |
 | [Accessoires FPS](docs/lumieres-fps.jpg) | 525, dont 217 éclairés et 25 bassins animés |
@@ -169,6 +173,15 @@ retrouve Jun sur le quai du métro pour recevoir les herbes de sa famille.
 Les sept escortes et les sept héritages sont facultatifs et gardent leurs
 propres compteurs.
 
+**Rouvrir les relais.** Repère un toit sur la minicarte. Allume le foyer de la
+zone pour voir le volet s’éclairer et un veilleur entamer sa ronde. Il lève
+sa lanterne vers les ennemis proches. Termine la zone ou ramène les rescapés
+du lieu pour ouvrir le relais. Dans les cinq zones de sauvetage, deux habitants
+reviennent et reprennent une activité. Au moulin, la roue se remet à tourner.
+Chaque héritage reçu fait apparaître un fanion aux deux extrémités du trajet.
+Consulte **Relais ouverts** dans le journal du refuge pour retrouver les
+habitants. Les sept marchands assurent toujours les échanges.
+
 Allume un foyer pour éveiller une grue de papier. Suis-la vers le fragment
 encore sur place, puis vers la réserve. Dans quatorze zones, une
 [passerelle lumineuse](docs/passages.jpg) relie deux appuis au-dessus de
@@ -236,6 +249,14 @@ une large zone. Varie tes coups pour limiter son attaque à un petit **Sceau**.
 Brise la hampe, attire la frappe du boss sur elle ou réussis une parade
 parfaite contre le scribe. Le renfort disparaît pour le reste du combat.
 
+**[Retourner le terrain contre le boss](docs/phases-boss.jpg).** À chaque
+changement de forme, observe les marques au sol. Le premier impact arrive
+après 1,04 s. Saute si le signal le propose ou quitte la zone visée. Une
+salve peut atteindre Akio une seule fois. Attire ensuite le boss sur la dalle
+fissurée. Un second impact au même endroit casse les objets fragiles plus
+loin et peut l’étourdir. Les fissures restent visibles après la sauvegarde
+et tu peux marcher dessus. Les épreuves du refuge gardent leurs propres règles.
+
 Dans **Paramètres → Campagne**, change de difficulté à tout moment.
 Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 
@@ -255,6 +276,12 @@ progressivement. La lumière des lanternes et des éclairs oriente l’ombre
 d’Akio sur son appui. En FPS, sept intérieurs reflètent les luminaires,
 les accessoires et les ennemis. Les murs masquent les reflets et atténuent
 les sons proches.
+
+Dans la forêt, la bambouseraie et les rizières, cours dans les herbes ou
+tranche les tiges. Elles repoussent en cinq secondes. En FPS, les caissons
+de papier et les tubes de lumière projettent leur motif sur le sol. Les
+éclats d’armure et de cloison rebondissent contre les murs et restent à
+l’endroit du choc quand tu tournes le regard.
 
 - **Nuages volumétriques.** Ils dérivent devant les ciels peints dans les
   zones ouvertes. La lune visible les éclaire et ils peuvent la voiler.
@@ -481,11 +508,15 @@ base et de posture contre 8 Ki supplémentaires. La frappe part d’elle-même
 l’impact. La charge et la finition adaptent la prise et la trajectoire de
 l’arme à chacune des huit familles de mêlée, en 2D comme en FPS.
 
-**Enchaîner trois coups.** Appuyer trois fois sur `J` pour attaquer, remonter
+**[Enchaîner trois coups](docs/gestes-combat.jpg).** Appuyer trois fois sur `J` pour attaquer, remonter
 la lame puis porter l’estoc. Le jeu accepte la pression suivante pendant
 les 130 dernières millisecondes de récupération. Un « + » à côté du combo
 confirme qu’elle est enregistrée. La garde, l’esquive ou un coup reçu
 interrompent l’enchaînement. Le Ki est dépensé au départ de la frappe.
+
+**Viser et tirer.** Avec **K**, Akio adapte le geste à l’arc, à l’arme à feu
+ou au projectile lancé. En 2D, le tir part de la main ou de la bouche du
+canon. Le réglage **Réduction des mouvements** atténue le recul.
 
 **Changer d’arme.** Appuyer sur `Q` ou toucher **ARME** pour permuter les
 deux armes du dōjō. Les touches `1` et `2` permettent de choisir directement
@@ -557,6 +588,9 @@ node tools/test-akio-techniques-browser.cjs
 node tools/test-escorts-browser.cjs
 node tools/test-living-arenas-browser.cjs
 node tools/test-immersion-browser.cjs
+node tools/test-field-effects-browser.cjs
+node tools/test-villages-browser.cjs
+node tools/test-boss-phases-browser.cjs
 node tools/test-roadside-life-browser.cjs
 node tools/test-reactive-scenery-browser.cjs
 node tools/test-side-walkthrough.cjs --damage --difficulty=veteran --60hz

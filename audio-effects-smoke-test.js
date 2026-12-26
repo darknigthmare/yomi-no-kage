@@ -18,7 +18,7 @@ const effects = {
   playObjectiveCue: ["bell", "sluice", "generator", "overload", "snap", "embers", "memory", "sample",
     "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech",
     "brazier", "arc", "steam", "spores", "cones", "charge-ready", "finisher", "armor-break", "breach",
-    "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn"],
+    "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn", "phase-shift", "foliage"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 

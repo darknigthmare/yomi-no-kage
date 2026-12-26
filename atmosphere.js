@@ -89,13 +89,154 @@
     return drops;
   }
 
-  function create(area, ground, width, roomCue) {
+  // Les plantes de la rue ont leur propre contact au sol, distinct du
+  // premier plan en parallaxe. Garder libres les portes et les objets.
+  const meadowColors = [
+    ["#192a29", "#365447", "#81a269", "#dedb99", "#f0ac76"],
+    ["#152727", "#275046", "#769d63", "#beda84", "#e7f2ab"],
+    ["#33292a", "#72502d", "#bea34c", "#e8c369", "#fff0a5"],
+  ];
+  function plantRoadside(area, ground, street) {
+    const patches = [];
+    if (!area || !/^(kai-|forest-|shigure-|bamboo-|tsuru-|fields-)/.test(area.id)) return patches;
+    for (let i = 1; i * 57 < area.width - 60; i++) {
+      const code = i * 271 + area.campaignRouteIndex * 131;
+      const x = i * 57 + (code % 33);
+      // La marche haute mesure parfois 20 px, mais le pied dessiné
+      // de l'escalier occupe toute la volée.
+      const onSteps = area.platforms.some(p => p.tile === "step" && p.accessTo
+        && x > p.x + p.visualOffsetX - 18 && x < p.x + p.visualOffsetX + p.visualWidth + 18);
+      if (onSteps || (street && Math.abs(street.x - x) < 58)
+          || area.pickups?.some(p => p.y > ground - 50 && Math.abs(p.x - x) < 34)
+          || area.portals.some(g => Math.abs(g.x - x) < 55)
+          || area.checkpoints.some(g => Math.abs(g.x - x) < 42)
+          || area.props.some(p => p.layer === "world" && p.bottomY >= ground - 10
+            && p.x - 12 < x && p.x + p.width + 12 > x)) continue;
+      patches.push({ x, variant: code % 4, bend: 0, speed: 0, cut: 0, contact: false });
+    }
+    return patches;
+  }
+
+  // Quatre profils par espèce. L'axe du cisaillement passe par les racines.
+  const tuftSheets = new Map();
+  function tuftSheet(species, variant) {
+    const key = species * 4 + variant;
+    if (tuftSheets.has(key)) return tuftSheets.get(key);
+    const sheet = document.createElement("canvas");
+    // Même pas de pixel que les sprites HD, y compris sur les épis.
+    sheet.width = 96;
+    sheet.height = 56;
+    const ink = sheet.getContext("2d");
+    const colors = meadowColors[species];
+    const dot = (x, y, w, h, color) => {
+      ink.fillStyle = color;
+      ink.fillRect(x, y, w, h);
+    };
+    dot(18, 54, 60, 2, "#160e21a0");
+    for (let i = 0; i < 39; i++) {
+      const seed = i * 139 + key * 457 + i * i * 11;
+      const root = 48 + (seed % 47) - 23;
+      const dir = (seed % 3 ? 1 : -1) * (root > 48 ? 1 : -1);
+      const tall = i < 5;
+      const height = tall ? 29 + seed % 19 : 6 + seed % 17;
+      const tilt = dir * (tall ? 3 + variant : 5 + seed % 14);
+      const length = height + (tall && species === 2 ? 8 : 0);
+      // Le dernier segment se recourbe sous le poids du grain.
+      for (let n = 0; n < length; n++) {
+        const t = Math.min(1, n / height);
+        const tip = Math.max(0, n - height);
+        const x = root + Math.round(tilt * t * t) + dir * tip;
+        const y = 55 - Math.min(n, height) + Math.round(tip * tip / 10);
+        const lit = t < 0.26 ? 0 : t < 0.65 ? 1 : 2;
+        dot(x - 1, y, 4, 1, "#100d19ba");
+        dot(x, y, tall || t < 0.6 ? 2 : 1, 1, colors[lit]);
+        if (n % 5 !== 1 && t > 0.16) dot(x, y, 1, 1, colors[lit + (i % 3 ? 1 : 0)]);
+        if (!tall) continue;
+        if (n === 12 || n === 22) {
+          const side = n === 12 ? dir : -dir;
+          for (let k = 1; k < (species === 1 ? 14 : 8); k++) {
+            const v = y - Math.round(k * (0.32 + k / 51));
+            dot(x + side * k, v, 1, 3, colors[1]);
+            dot(x + side * k, v, 1, 1, colors[k % 4 === 1 ? 3 : 2]);
+          }
+        }
+        if (species === 0 && n === height - 1) {
+          dot(x - 2, y - 2, 6, 4, "#883328");
+          dot(x - 1, y - 4, 2, 4, "#ef7957");
+          dot(x + 2, y - 3, 2, 3, colors[4]);
+          dot(x, y - 1, 2, 2, "#fff6a9");
+        } else if (species === 2 && n >= height - 4) {
+          dot(x - 2, y, 5, 2, colors[1]);
+          dot(x - (n % 2), y, 3, 1, colors[3 + n % 2]);
+        }
+      }
+    }
+    tuftSheets.set(key, sheet);
+    return sheet;
+  }
+
+  function create(area, ground, width, roomCue, street) {
     const kind = area?.scenery?.weather;
     const wet = kind === "rain" || kind === "storm";
     const leak = kind === "leak";
     const [light, tint, cue] = palettes[kind] || [];
     const sound = roomCue || cue;
     const seed = area?.campaignRouteIndex || 0;
+    const plants = plantRoadside(area, ground, street);
+    const species = seed < 3 ? 0 : seed < 6 ? 1 : 2;
+    let rustleAt = 0;
+
+    function disturb(side, dt, strike, rustle) {
+      const p = side.player;
+      const center = p.x + p.w / 2;
+      for (const patch of plants) {
+        const dx = patch.x - center;
+        if (strike && (patch.cut > 0 || !strike(patch.x))) continue;
+        if (!strike) {
+          patch.cut = Math.max(0, patch.cut - dt);
+          if (Math.abs(dx) > 160 && !patch.bend) continue;
+          const target = Math.abs(dx) < 25 && p.y + p.h > ground - 13
+            ? Math.sign(p.vx || dx) * (1 - Math.abs(dx) / 25) * 19 : 0;
+          // Ressort amorti, solution continue même en cas de retard d'une image.
+          const x = patch.bend - target;
+          const t = 16 * dt, decay = Math.exp(-10 * dt);
+          const c = decay * Math.cos(t), s = decay * Math.sin(t) / 16;
+          patch.bend = target + c * x + s * (patch.speed + 10 * x);
+          patch.speed = c * patch.speed - s * (356 * x + 10 * patch.speed);
+          if (!target && Math.abs(patch.bend) + Math.abs(patch.speed) < 0.08) patch.bend = patch.speed = 0;
+          const shake = target && !patch.contact && !patch.cut && Math.abs(p.vx) > 70;
+          patch.contact = !!target;
+          if (!shake) continue;
+        } else {
+          patch.cut = 5;
+        }
+        if (time >= rustleAt) {
+          rustle(dx, !!strike);
+          rustleAt = time + 0.32;
+        }
+        for (let i = 0; i < (strike ? 9 : 3); i++) {
+          const life = 0.61 + i * 0.045;
+          side.particles.push({ x: patch.x + (i * 13 % 25) - 12, y: ground - 10 - (i * 7 % 11),
+            vx: (strike ? p.facing * 95 : p.vx * 0.23) + sway * 20 + i * 13 % 47 - 23,
+            vy: -(strike ? 69 : 22) - i * 23 % 45, gravity: 176, drag: 0.982,
+            kind: "leaf", life, max: life, color: meadowColors[species][2 + i % 3], spin: i + 6, size: 3 + i % 4 });
+        }
+      }
+    }
+    function drawPlants(ctx, cam, still) {
+      if (typeof document.createElement !== "function" || !ctx.transform) return;
+      for (const patch of plants) {
+        if (patch.x < cam - 50 || patch.x > cam + width + 50) continue;
+        const lean = still ? 0 : patch.bend + sway * 7 + Math.sin(time * 2.8 + patch.x) * 1.4;
+        const h = still ? 28 : Math.round((28 - Math.min(7, Math.abs(lean) * 0.4))
+          * (1 - 0.78 * Math.min(1, patch.cut / 2)));
+        ctx.save();
+        ctx.translate(patch.x, ground);
+        ctx.transform(1, 0, -lean / 28, 1, 0, 0);
+        ctx.drawImage(tuftSheet(species, patch.variant), -24, -h, 48, h);
+        ctx.restore();
+      }
+    }
     const storm = kind === "storm";
     const exterior = (!area?.scenery?.panorama || area.scenery.panorama === "clinic") && !roomCue;
     const settling = kind === "leaves" || kind === "snow" || kind === "ash" || kind === "dust";
@@ -529,7 +670,7 @@
     }
 
     return {
-      advance, lightning, rear, front, signal, propEffect, reflect, setPlatforms,
+      advance, lightning, rear, front, signal, propEffect, reflect, setPlatforms, disturb, drawPlants,
       get wet() { return rainZone && puddle > 0.23; },
       // État commun du ciel, des nuages et de l'éclairage.
       get climate() {

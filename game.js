@@ -2425,6 +2425,57 @@
       echo: "Cargaison de Toki réceptionnée. Frein de secours actif. Une barre d’acier vous attend au relais." },
   ];
 
+  // Tronçons de rue à hauteur du sol, sans porte, plateforme basse ni
+  // accessoire au premier plan. La ronde ne dépasse jamais les deux bornes.
+  const VILLAGE_STREETS = {
+    "kai-forest-pass": [1479, 1623], "forest-abandoned-camp": [2524, 2778],
+    "forest-root-sanctuary": [1291, 1573], "shigure-bamboo-grove": [1642, 1810],
+    "bamboo-hollow-path": [2002, 2189], "bamboo-moon-clearing": [1717, 1891],
+    "tsuru-rice-fields": [2808, 3006], "fields-drowned-paddies": [2229, 2375],
+    "fields-mill-road": [2077, 2401], "fields-burning-granary": [1501, 1623],
+    "kurokawa-main-street": [1618, 1720], "kurokawa-back-street": [1404, 1515],
+    "kurokawa-market-east": [1938, 2039], "city-castle-approach": [2198, 2432],
+    "castle-lower-court": [1502, 1608], "castle-residence": [447, 620],
+    "castle-armory": [2208, 2386], "castle-donjon": [1858, 1970],
+    "castle-yomi-rift": [2371, 2568], "tokyo-contemporary-rift": [1058, 1274],
+    "modern-subway-station": [2337, 2770], "modern-quarantine-hospital": [2551, 2807],
+    "modern-metropolitan-lab": [2226, 2627], "neo-edo-cyber-rift": [700, 1214],
+    "cyber-neon-market": [1627, 1836], "cyber-maglev-ruins": [2656, 2960],
+    "cyber-yomi-datacenter": [2326, 2664], "cyber-shogun-core": [651, 901],
+  };
+
+  const VILLAGE_RESCUES = {
+    "rescue-watchfire": "Les guetteurs ont rallumé le brasier.",
+    "rescue-wind": "Les enfants ont installé deux carillons.",
+    "rescue-mill": "La roue du moulin tourne de nouveau.",
+    "rescue-platform": "Les voyageurs ont rétabli la signalisation.",
+    "rescue-relay": "Les voix des disparus passent sur les deux antennes.",
+  };
+
+  function villageProgress(area, profile) {
+    const saved = profile?.decisions || {};
+    const rescue = window.KageLevels?.rescueFpsMissions?.find(r => r.sourceAreaId === area.id);
+    const reunion = rescue && profile?.secrets?.[rescue.secretId] ? rescue.id : null;
+    const families = ESCORTS.filter(r => (r.next === area.id || r.area === area.id)
+      && saved["heir:" + r.area] === true);
+    const safe = profile?.campaign?.completedZoneIds?.includes(area.campaignZoneId);
+    const lit = area.checkpoints?.some(p => profile?.progress?.consumedCheckpointIds?.includes(p.id));
+    return { stage: safe || reunion ? 2 : lit || families.length ? 1 : 0, reunion, families };
+  }
+
+  function villageStreet(areaId) {
+    const bounds = VILLAGE_STREETS[areaId];
+    if (!bounds) return null;
+    const [left, right] = bounds;
+    const center = Math.round((left + right) / 2);
+    const x = center + Math.min(60, Math.floor((right - left - 100) / 2));
+    return {
+      x, left: left + 22, right: right - 22,
+      guard: { kind: "watch", x: left + 22, facing: 1, time: 0, stride: 0, lift: 0, wait: 0, alert: 0 },
+      ...villageProgress(sideAreaById(areaId), window.KageSave?.load?.()),
+    };
+  }
+
   function roadsideLife(areaId) {
     const actors = (ROADSIDE_ROUTES[areaId] || []).map(([kind, left, right, y = SIDE_GROUND_Y], i) => ({
       kind, left, right, y, x: (left + right) / 2, facing: i % 2 ? -1 : 1,
@@ -3281,10 +3332,14 @@
   function bossRuntimeSnapshot(enemy) {
     if (!enemy?.boss) return null;
     return {
-      areaId: game?.side?.areaId || "",
+      areaId: enemy.banner?.area || game?.side?.areaId || "",
       hp: Math.max(0, Number(enemy.hp) || 0),
       maxHp: Math.max(1, Number(enemy.maxHp) || 1),
-      phase: Math.max(1, Number(enemy.massivePhase) || 1),
+      // Les géants conservent leur progression d'équipement native dans
+      // phase. La troisième forme ne doit pas annuler un joug déjà tombé.
+      phase: Math.max(1, Number(enemy.massivePhase || enemy.form) || 1),
+      form: enemy.form || 1,
+      scars: enemy.scars || [],
       dead: Boolean(enemy.dead || enemy.dying || enemy.hp <= 0),
       detachablePartAttached: enemy.detachablePartAttached !== false,
       brokenPropIds: enemy.brokenPropIds || [],
@@ -3307,7 +3362,10 @@
   function persistBossRuntime(enemy, aliases = []) {
     const snapshot = bossRuntimeSnapshot(enemy);
     if (!snapshot) return false;
-    const ids = [...new Set([
+    // Dans le donjon, le daimyō partage son dessin avec le chef du château.
+    // Leurs blessures et les dégâts au sol appartiennent à deux combats.
+    const fps = enemy.placementId?.startsWith("fps:");
+    const ids = fps ? [enemy.placementId] : [...new Set([
       enemy.sourceId,
       enemy.rosterId,
       enemy.profileId,
@@ -3481,6 +3539,8 @@
           enemy.brokenPropIds = runtime.brokenPropIds || [];
           enemy.armGuard = runtime.armGuard;
           enemy.legGuard = runtime.legGuard;
+          enemy.form = Math.max(runtime.form || 1, enemy.massivePhase || 1);
+          enemy.scars = runtime.scars;
           enemy.detachedEquipment = runtime.detachedEquipment
             ? {
                 ...runtime.detachedEquipment,
@@ -3497,6 +3557,7 @@
       if (enemy.boss) {
         const offset = BANNER_OFFSETS[areaId];
         if (offset) enemy.banner = warBanner(areaId, enemy.x + width / 2 + offset, SIDE_GROUND_Y);
+        if (enemy.dead) enemy.scars = persistedBossRuntime(enemy.sourceId)?.scars;
       }
       enemy.ai = createSideEnemyAi(definition, area, width, height, i, massive);
       return enemy;
@@ -3562,6 +3623,7 @@
     return {
       areaId,
       roadside: roadsideLife(areaId),
+      village: villageStreet(areaId),
       width: area?.width || 2500,
       cameraX: 0,
       player: {
@@ -3684,6 +3746,19 @@
       // Les ennemis FPS sont des emplacements d'une formation, pas des
       // identités du bestiaire (le même dessin peut revenir dans une salle).
       enemy.placementId = `fps:${missionId}:${slot}`;
+      if (enemy.banner) {
+        const state = persistedBossRuntime(enemy.placementId);
+        if (state) {
+          enemy.scars = state.scars;
+          enemy.form = state.form;
+          enemy.armGuard = state.armGuard;
+          enemy.legGuard = state.legGuard;
+          if (!enemy.dead && !state.dead) {
+            enemy.maxHp = Math.max(1, state.maxHp);
+            enemy.hp = clamp(state.hp, 1, enemy.maxHp);
+          }
+        }
+      }
       if (defeated.has(enemy.placementId)) {
         enemy.dead = true;
         enemy.hp = 0;
@@ -4226,7 +4301,10 @@
     if (!targetArea) return false;
     suspendEscort();
     if (game.side.areaId !== areaId || resetProjectiles) {
-      for (const e of game.side.enemies) if (e.banner) e.banner.attack = 0;
+      for (const e of game.side.enemies) if (e.banner) {
+        e.banner.attack = 0;
+        e.rupture = null;
+      }
       game.sceneryFlights.length = game.looseArmor.length = 0;
     }
     const side = game.side;
@@ -4249,6 +4327,7 @@
     if (side.areaId !== areaId && !game.restoringProgress) game.activeCheckpointId = null;
     side.areaId = areaId;
     side.roadside = roadsideLife(areaId);
+    side.village = villageStreet(areaId);
     side.guide = side.litPlatforms = null;
     const hearth = targetArea.checkpoints?.[0];
     if (hearth && game.consumedCheckpointIds.has(hearth.id)) wakeHearth(targetArea, hearth);
@@ -4609,6 +4688,13 @@
         }));
       const detail = {
         id: act.id,
+        villages: areas.filter(a => VILLAGE_STREETS[a.id]).map(a => {
+          const { stage, reunion, families } = villageProgress(a, profile);
+          return {
+            area: a.label, stage, reunion: VILLAGE_RESCUES[reunion],
+            banners: families.map(r => r.name),
+          };
+        }),
         rescue: rescue ? {
           area: sideAreaById(rescue.sourceAreaId).label, label: rescue.label,
           found: fpsMissionPurified(rescue.id), memory: rescue.memory,
@@ -5204,7 +5290,7 @@
     if (game.atmospherePlace !== place) {
       game.atmospherePlace = place;
       game.atmosphere = window.KageAtmosphere.create(
-        side ? place : null, SIDE_GROUND_Y, W, side ? null : fpsAmbienceCue(place),
+        side ? place : null, SIDE_GROUND_Y, W, side ? null : fpsAmbienceCue(place), side ? game.side.village : null,
       );
       if (side && game.side.litPlatforms) game.atmosphere.setPlatforms(game.side.litPlatforms);
     }
@@ -5265,6 +5351,14 @@
 
   function signalAt(kind, x, y, power) {
     if (!game.settings?.reducedMotion) currentAtmosphere()?.signal(kind, x, y, power);
+  }
+
+  function moveStems(dt, reach = 0) {
+    if (game.settings?.reducedMotion) return;
+    const swipe = reach ? x => canStrikeSideProp(game.side.player, x, reach) : null;
+    currentAtmosphere()?.disturb(game.side, dt, swipe, (dx, sliced) => {
+      playAudio("playObjectiveCue", "foliage", { pan: clamp(dx / 100, -1, 1), sliced });
+    });
   }
 
   function update(dt, activeSeconds = dt) {
@@ -5352,6 +5446,44 @@
       return;
     }
     updateHud();
+  }
+
+  // Les veilleurs accompagnent la réouverture des relais. Leurs lanternes
+  // signalent les assaillants sans attirer de nouvelles cibles.
+  function updateVillageWatch(side, dt) {
+    const street = side.village;
+    if (!street?.stage || game.settings?.reducedMotion || side.activeEncounterId) return;
+    const g = street.guard;
+    g.time += dt;
+    let distance = 236, danger = null;
+    for (const enemy of side.enemies) {
+      const x = enemy.x + enemy.w / 2;
+      const gap = Math.abs(x - g.x);
+      if (gap >= distance || !isEnemyAlive(enemy) || sideStrikeBlocked(x, g.x)) continue;
+      distance = gap;
+      danger = x;
+    }
+    if (danger !== null) {
+      g.alert = 1.8;
+      g.facing = Math.sign(danger - g.x) || g.facing;
+      g.wait = 0;
+    } else g.alert = Math.max(0, g.alert - dt);
+    g.lift = approach(g.lift, g.alert ? 1 : 0, dt * 3);
+    const previous = g.x;
+    if (danger !== null) {
+      const stand = clamp(danger - g.facing * 65, street.left, street.right);
+      g.x = approach(g.x, stand, dt * 52);
+    } else if (g.wait > 0) g.wait = Math.max(0, g.wait - dt);
+    else if (!g.alert) {
+      const post = g.facing > 0 ? street.right : street.left;
+      g.x = approach(g.x, post, dt * (street.stage === 1 ? 32 : 21));
+      if (g.x === post) {
+        g.wait = 1.1 + (g.facing > 0 ? 0.6 : 0);
+        g.facing *= -1;
+      }
+    }
+    g.walking = g.x !== previous;
+    g.stride += Math.abs(g.x - previous);
   }
 
   // La foule réagit au monde mais n'entre ni dans les collisions, ni dans les cibles.
@@ -5584,7 +5716,9 @@
     updateSideCheckpoint();
     updateHearthGuide(side, dt);
     updateRoadsideLife(side, dt);
+    updateVillageWatch(side, dt);
     updateEscort(side, dt);
+    moveStems(dt);
     updateParticles(side.particles, dt);
     const cameraMin = activeEncounter?.bounds
       ? Math.max(chapterRules.cameraMinX, activeEncounter.bounds.x)
@@ -6181,8 +6315,142 @@
     };
   }
 
+  // Les coordonnées de chaque fracture restent figées pendant l'armé.
+  // Décalages en pixels dans le sens de l'attaque ou en cases dans le donjon.
+  const BOSS_FORMS = {
+    "kurokawa-market-east": { name: "SABOTS", color: "#ff7347", shape: "horn",
+      offsets: [62, 124, 0], radius: 25, delay: 0.18, low: true },
+    "castle-donjon": { name: "LAMES JUMELLES", color: "#ffbd57", shape: "blade",
+      offsets: [-36, 36, 0], radius: 20, delay: 0.25 },
+    "forest-root-sanctuary": { name: "BAMBOUS", color: "#84e79a", shape: "reed",
+      offsets: [0, -80, 80, 160], radius: 23, delay: 0.14 },
+    "bamboo-moon-clearing": { name: "TOILE", color: "#bfa3ff", shape: "web",
+      offsets: [-78, 78, -26, 26], radius: 27, delay: 0.16, low: true },
+    "fields-burning-granary": { name: "MOISSON", color: "#ffd85f", shape: "horn",
+      offsets: [50, 0, -50, -100], radius: 22, delay: 0.1, low: true },
+    "city-castle-approach": { name: "PILON ROUGE", color: "#ff694b", shape: "blade",
+      offsets: [0, -114, 114], radius: 43, delay: 0.28 },
+    "castle-yomi-rift": { name: "QUATRE MAINS", color: "#e075fa", shape: "web",
+      offsets: [0, 100, -100, 50], radius: 28, delay: 0.14 },
+    "modern-metropolitan-lab": { name: "DÉRAILLEMENT", color: "#ffc667", shape: "rail",
+      offsets: [-64, 0, 64, 128], radius: 32, delay: 0.12, low: true },
+    "cyber-yomi-datacenter": { name: "COURT-CIRCUIT", color: "#39fbe7", shape: "rail",
+      offsets: [-56, 56, -152, 152], radius: 34, delay: 0.08 },
+    "cyber-shogun-core": { name: "COUPE ZÉRO", color: "#ff53ca", shape: "blade",
+      offsets: [0, -48, 96, 48], radius: 19, delay: 0.13 },
+    "kurokawa-donjon": { name: "LAME DU VIDE", color: "#ff8546", shape: "blade",
+      offsets: [0, -0.86, 0.86], radius: 0.43, delay: 0.19 },
+    "daimyo-archive": { name: "NEUF QUEUES", color: "#88f5ff", shape: "tail",
+      offsets: [-0.74, 0.74, 0], radius: 0.55, delay: 0.24, across: true },
+  };
+
   function warBanner(area, x, y) {
-    return { id: "war-banner-" + area, x, y, w: 0, width: 0, attack: 0, cooldown: 0 };
+    return { id: "war-banner-" + area, area, x, y, w: 0, width: 0, attack: 0, cooldown: 0 };
+  }
+
+  function beginRupture(enemy, mission, form) {
+    const banner = enemy.banner;
+    const spec = BOSS_FORMS[banner.area];
+    const p = (mission || game.side).player;
+    const x = mission ? p.x : p.x + p.w / 2;
+    const y = mission ? p.y : SIDE_GROUND_Y;
+    const dx = x - (mission ? enemy.x : enemy.x + enemy.w / 2);
+    const dy = mission ? y - enemy.y : 0;
+    const distance = Math.hypot(dx, dy);
+    const heading = Math.atan2(dy, dx) + (spec.across ? Math.PI / 2 : 0);
+    const marks = [];
+    if (distance <= (mission ? 6 : 330)) {
+      for (const offset of spec.offsets.slice(0, form === 3 ? 4 : 2)) {
+        const tx = x + Math.cos(heading) * offset;
+        const ty = y + Math.sin(heading) * offset;
+        if (mission ? !isFpsWalkableCell(mission.map[Math.floor(ty)]?.[Math.floor(tx)])
+            || !lineOfSight(mission, enemy.x, enemy.y, tx, ty)
+          : tx < 12 || tx > game.side.width - 12 || sideStrikeBlocked(enemy.x + enemy.w / 2, tx)) continue;
+        marks.push({ x: tx, y: ty, impact: 1.04 + spec.delay * marks.length });
+      }
+    }
+    enemy.form = form;
+    enemy.attack = 0;
+    enemy.bossStrike = null;
+    enemy.signature = null;
+    banner.attack = 0;
+    if (enemy.ai?.state === "attack") {
+      if (mission) transitionFpsEnemyAi(enemy, "pursue", "phase-change");
+      else transitionEnemyAi(enemy, "pursue", "phase-change");
+    }
+    if (marks.length) {
+      enemy.rupture = { spec, marks, elapsed: 0, hit: false };
+      enemy.attackCooldown = marks.at(-1).impact + 0.56;
+      const pan = mission ? Math.sin(Math.atan2(-dy, -dx) - p.angle) : clamp(-dx / 260, -1, 1);
+      playAudio("playObjectiveCue", "phase-shift", { pan });
+      announce("PHASE " + form + " · " + spec.name);
+    }
+    persistBossRuntime(enemy);
+  }
+
+  function insideRupture(mark, radius, mission, actor) {
+    if (mission) return Math.hypot(actor.x - mark.x, actor.y - mark.y) <= radius
+      && lineOfSight(mission, mark.x, mark.y, actor.x, actor.y);
+    const x = actor.x + actor.w / 2;
+    return Math.abs(x - mark.x) <= radius && !sideStrikeBlocked(mark.x, x);
+  }
+
+  function crackArena(enemy, mark, mission) {
+    const wave = enemy.rupture;
+    const spec = wave.spec;
+    const p = (mission || game.side).player;
+    const old = enemy.scars ||= [];
+    // Deux chocs au même endroit disloquent la dalle et déstabilisent
+    // le chef. Les dégâts au joueur ne se cumulent pas dans une salve.
+    const fractured = old.some(s => insideRupture(s, spec.radius, mission, { ...mark, w: 0 }));
+    old.push({ x: mark.x, y: mark.y });
+    if (old.length > 8) old.shift();
+    const range = spec.radius * (fractured ? 2 : 1.45);
+    if (fractured && insideRupture(mark, range, mission, enemy)) {
+      enemy.attackCooldown = Math.max(enemy.attackCooldown, 1.55);
+      enemy.hurtTimer = Math.max(enemy.hurtTimer, 0.55);
+      announce("SOL EFFONDRÉ · GARDE OUVERTE");
+    }
+    const banner = liveBanner(enemy);
+    if (banner && insideRupture(mark, range, mission, banner)) fellBanner(enemy);
+    const area = mission ? null : currentSideArea();
+    const props = mission ? (fpsInterior?.mission === mission ? fpsInterior.props : []) : area.props;
+    for (const prop of props) {
+      if (!SCENERY_MATERIAL[prop.file] || game.brokenScenery.has(prop.id)
+          || (area && !isReactiveDetail(prop, area))) continue;
+      if (insideRupture(mark, range, mission, mission ? prop : { x: prop.x, w: prop.width })) {
+        breakScenery(prop, mission, true);
+      }
+    }
+    if (!wave.hit && insideRupture(mark, spec.radius, mission, p)
+        && (mission || Math.abs(SIDE_GROUND_Y - p.y - p.h) < (spec.low ? 21 : 47))) {
+      wave.hit = true;
+      damagePlayer(7, { attacker: enemy, mode: mission ? "fps" : "side", attackKind: "spirit",
+        sourceX: enemy.x, sourceY: enemy.y, direction: enemy.facing, postureDamage: 24,
+        material: "spirit", impactAge: wave.elapsed - mark.impact });
+    }
+    if (!game.settings.reducedMotion) game.shake = Math.max(game.shake, 3);
+    playAudio("playImpact", "spirit");
+    persistBossRuntime(enemy);
+  }
+
+  function updateBossForm(enemy, dt, mission = null) {
+    if (!isEnemyAlive(enemy) || game.duel || !enemy.banner) return false;
+    const ratio = enemy.hp / enemy.maxHp;
+    const base = isMassiveEnemy(enemy) ? enemy.massivePhase || 1 : ratio <= 0.58 ? 2 : 1;
+    const form = ratio <= 0.28 ? 3 : base;
+    if (form > (enemy.form || 1)) beginRupture(enemy, mission, form);
+    const wave = enemy.rupture;
+    if (!wave) return false;
+    wave.elapsed += dt;
+    for (const mark of wave.marks) {
+      if (wave.elapsed >= mark.impact && !mark.spent) {
+        mark.spent = true;
+        crackArena(enemy, mark, mission);
+      }
+    }
+    if (wave.elapsed >= wave.marks.at(-1).impact + 0.24) enemy.rupture = null;
+    return true;
   }
 
   function liveBanner(boss) {
@@ -6363,6 +6631,7 @@
       }
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
       updateMassiveEnemyPhase(enemy, game.side.particles, "side");
+      if (updateBossForm(enemy, dt)) continue;
       if (enemy.banner) updateBanner(enemy, dt);
       enemy.knockbackVx = approach(enemy.knockbackVx, 0, 420 * dt);
       if (enemy.weakPointTimer > 0) enemy.weakPointTimer = Math.max(0, enemy.weakPointTimer - dt);
@@ -6888,9 +7157,10 @@
         game.shake = Math.max(game.shake, 4);
         for (let i = 0; i < 24; i++) {
           const life = 0.34 + (i % 5) * 0.053;
-          mission.particles.push({ kind: "splinter", screen: true, x: W / 2, y: H / 2,
-            vx: (i % 2 ? -1 : 1) * (48 + i * 14), vy: (i * 43 % 290) - 205,
-            spin: 3 + i, gravity: 720, color: i % 3 ? "#bd9276" : "#ffdd82", size: i % 9 + 3, life, max: life });
+          const angle = mission.player.angle + Math.PI + (i % 2 ? -1 : 1) * (0.25 + i * 0.058);
+          mission.particles.push({ kind: "splinter", x: breach.x + 0.5, y: breach.y + 0.5, z: 0.18 + i % 7 * 0.097,
+            vx: Math.cos(angle) * 1.7, vy: Math.sin(angle) * 1.7, vz: (i * 43 % 290) / 113 - 0.62,
+            spin: 3 + i, gravity: 7, color: i % 3 ? "#bd9276" : "#ffdd82", size: i % 9 + 3, life, max: life });
         }
       }
     }
@@ -7078,6 +7348,7 @@
       if (game.takenPickupIds.has(item.id) || Math.hypot(p.x - item.x, p.y - item.y) >= 0.62
           || !lineOfSight(mission, p.x, p.y, item.x, item.y)) continue;
       game.takenPickupIds.add(item.id);
+      if (fpsInterior?.mission === mission) fpsInterior.light = bakeFpsLight(fpsInterior);
       // Conserver le dernier point de reprise en 2D, même en cas de défaite.
       const profile = window.KageSave?.load?.();
       if (profile) {
@@ -7682,6 +7953,7 @@
       enemy.knockbackX = approach(enemy.knockbackX, 0, 2.8 * dt);
       enemy.knockbackY = approach(enemy.knockbackY, 0, 2.8 * dt);
       updateMassiveEnemyPhase(enemy, mission.particles, "fps");
+      if (updateBossForm(enemy, dt, mission)) continue;
       if (enemy.banner) updateBanner(enemy, dt, mission);
       if (Math.hypot(enemy.knockbackX, enemy.knockbackY) > 0.01) {
         const nx = enemy.x + enemy.knockbackX * dt;
@@ -7995,7 +8267,10 @@
   function stopActionsForTravel() {
     game.recoil = null;
     for (const e of (game.mode === "fps" ? currentMission() : game.side).enemies) {
-      if (e.banner) e.banner.attack = 0;
+      if (e.banner) {
+        e.banner.attack = 0;
+        e.rupture = null;
+      }
     }
     // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
     game.sceneryFlights.length = game.looseArmor.length = 0;
@@ -8273,6 +8548,7 @@
     if (game.mode === "side") {
       const p = game.side.player;
       const supply = sealedSupply();
+      moveStems(0, spec.sideReach);
       const boss = game.side.enemies.find(e => e.banner);
       const banner = liveBanner(boss);
       if (banner && canStrikeSideProp(p, banner.x, spec.sideReach)) fellBanner(boss);
@@ -8322,18 +8598,15 @@
     if (!window.gameAudio?.playWeapon) playAudio("playShot");
     if (game.mode === "side") {
       const p = game.side.player;
-      const pose = playerShotPose(rangedWeapon, "side");
-      const [u, v] = playerFrameWeaponRig(pose.animation, pose.frame)?.primaryHand || [0.5, 0.75];
-      const barrel = weaponFamilyKey(rangedWeapon || {}) === "firearm"
-        ? (rangedWeapon.id === "bajozutsu" ? 18 : 51) : 0;
+      const [tipX, tipY] = rangedWeapon ? akioShot(rangedWeapon, false, 0).muzzle : [16, -32];
       const origin = p.x + p.w / 2;
-      const muzzle = Math.max(10, (u - 0.5) * 96 + barrel);
+      const muzzle = Math.max(10, tipX);
       const offset = sideStrikeBlocked(origin, origin + p.facing * muzzle) ? 0 : muzzle;
       const speed = 300 + rangedStats.speed * 0.8;
       game.side.projectiles.push({
         fromX: origin,
         x: origin + p.facing * offset,
-        y: p.y + p.h + (v - 1) * 80,
+        y: p.y + p.h + tipY,
         targetY: p.y + 9,
         vx: p.facing * speed,
         life: 1.8 - (offset - 10) / speed,
@@ -8401,16 +8674,27 @@
     const level = part === "legGuard" ? 0.7 : 0.42;
     const point = mode === "side"
       ? { x: enemy.x + enemy.w / 2, y: enemy.y + (part ? enemy.h * level : 8) }
-      : fpsImpactPoint(enemy, level);
+      : { x: enemy.x, y: enemy.y, z: Math.min(0.94, fpsEnemyWorldHeight(enemy) * (1 - level)) };
     const palette = material === "armor"
       ? ["#fff4b0", "#e9b84f", "#ffffff"]
       : material === "spirit"
         ? ["#b9e7b0", "#719c76", "#d9d7c5"]
         : ["#8f1d29", "#d73a40", "#5b101c"];
     const count = material === "armor" ? 11 : material === "spirit" ? 12 : 9;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; !game.settings?.reducedMotion && i < count; i++) {
       const angle = -Math.PI * (0.12 + Math.random() * 0.76);
       const speed = material === "armor" ? 75 + Math.random() * 115 : 35 + Math.random() * 80;
+      const kind = material === "armor" ? "spark" : material === "spirit" ? "ash" : "blood";
+      if (mode === "fps") {
+        const azimuth = i * 2.4 + currentMission().player.angle;
+        const velocity = speed / 130;
+        const life = 0.33 + Math.random() * 0.33;
+        particles.push({ ...point, kind, color: palette[i % palette.length], life, max: life,
+          vx: velocity * Math.cos(azimuth), vy: velocity * Math.sin(azimuth),
+          vz: -Math.sin(angle) * velocity - (i % 3 === 0 ? 1.6 : 0.25),
+          gravity: kind === "ash" ? -0.5 : 6.8, size: kind === "spark" ? 3 : 4 });
+        continue;
+      }
       particles.push({
         x: point.x,
         y: point.y,
@@ -8421,8 +8705,7 @@
         life: 0.28 + Math.random() * 0.34,
         max: 0.62,
         color: palette[i % palette.length],
-        screen: mode === "fps",
-        kind: material === "armor" ? "spark" : material === "spirit" ? "ash" : "blood",
+        kind,
       });
     }
     game.hitConfirm = 0.18;
@@ -8609,6 +8892,7 @@
           enemy.encounterId,
           enemy.modularEntry?.id,
         ].filter(Boolean);
+        if (mode === "fps" && enemy.banner) persistBossRuntime(enemy);
         if (mode === "side") {
           persistBossRuntime(enemy, defeatedIds);
           defeatedIds.forEach((id) => window.KageSave?.markBossDefeated?.(id, true));
@@ -8643,7 +8927,7 @@
       if (mode === "side" && game.side.enemies.every((entry) => !areaThreat(entry))) {
         evaluateCampaignObjectives("clear", { id: game.side.areaId });
       }
-    } else if (enemy.boss && mode === "side") {
+    } else if (enemy.boss && (mode === "side" || enemy.banner)) {
       persistBossRuntime(enemy);
     }
     return true;
@@ -9560,21 +9844,63 @@
     return game.fps.missions[game.fps.current];
   }
 
+  // X/Y suivent le plan de la salle. Z va du sol (0) au plafond (1).
+  // Garder les rebonds à l'intérieur de la case même après une image lente.
+  function moveRoomFragment(p, dt) {
+    const map = currentMission().map;
+    for (let left = dt; left > 0; left -= 1 / 60) {
+      const step = Math.min(left, 1 / 60);
+      const x = p.x + p.vx * step, y = p.y + p.vy * step;
+      if (isFpsWalkableCell(map[Math.floor(p.y)]?.[Math.floor(x)])) p.x = x;
+      else p.vx *= -0.36;
+      if (isFpsWalkableCell(map[Math.floor(y)]?.[Math.floor(p.x)])) p.y = y;
+      else p.vy *= -0.36;
+      p.z += (p.vz - p.gravity * step / 2) * step;
+      p.vz -= p.gravity * step;
+      if (p.z < 0 || p.z > 1) {
+        p.z = clamp(p.z, 0, 1);
+        const bounces = p.kind === "spark" || p.kind === "splinter";
+        if (!bounces || Math.abs(p.vz) < 0.36) { p.life = 0; break; }
+        p.vz *= -0.43;
+        p.vx *= 0.73;
+        p.vy *= 0.73;
+      }
+    }
+  }
+
   function updateParticles(particles, dt) {
+    let active = 0;
     for (const p of particles) {
+      p.life -= dt;
+      if (p.life <= 0) continue;
+      if (p.z != null) {
+        moveRoomFragment(p, dt);
+        if (p.life > 0) particles[active++] = p;
+        continue;
+      }
+      const from = p.y;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= p.drag ?? 1;
-      p.vy *= p.drag ?? 1;
-      p.vy += (p.gravity ?? (p.screen ? 0 : 150)) * dt;
-      if (p.kind === "splinter" && !p.screen && p.y >= SIDE_GROUND_Y - 2) {
-        p.y = SIDE_GROUND_Y - 2;
-        p.vy *= -0.25;
-        p.vx *= 0.58;
+      if (p.drag) {
+        const drag = p.drag ** (dt * 60);
+        p.vx *= drag;
+        p.vy *= drag;
       }
-      p.life -= dt;
+      p.vy += (p.gravity ?? (p.screen ? 0 : 150)) * dt;
+      if (!p.screen && p.vy > 0 && (p.kind === "splinter" || p.kind === "spark" || p.kind === "leaf")) {
+        let floor = SIDE_GROUND_Y;
+        for (const ledge of currentSidePlatforms()) {
+          if (p.x >= ledge.x && p.x < ledge.x + ledge.w && from <= ledge.y - 2) floor = Math.min(floor, ledge.y);
+        }
+        if (p.y >= floor - 2) {
+          p.y = floor - 2;
+          p.vy *= p.kind === "leaf" ? 0 : -0.32;
+          p.vx *= 0.58;
+        }
+      }
+      particles[active++] = p;
     }
-    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+    particles.length = active;
   }
 
   function draw() {
@@ -9615,9 +9941,12 @@
     const props = currentWorldProps();
     sideEmitters = scene && activeRenderer() ? [] : null;
     drawVillage(side, props);
+    if (previewEnvironmentIndex == null && side.village && nearSideViewport(side.village.left - 30,
+        side.village.right - side.village.left + 60)) drawVillageStreet(side.village);
     drawRoadsideLife(side);
     drawSideEntranceWorld();
     drawActiveSideEncounterBarriers(props);
+    if (scene) currentAtmosphere()?.drawPlants(ctx, cam, game.settings?.reducedMotion);
     drawSideDepthScene(side, props);
     for (const projectile of side.projectiles) drawPlayerProjectile(projectile);
     if (sideEmitters || (scene && !game.settings?.reducedMotion && currentAtmosphere()?.climate.puddle > 0.06)) {
@@ -9636,11 +9965,12 @@
     // Les indicateurs d'interaction de la cloche du marché recouvraient
     // la charge d'Aka-Ushi, en particulier sur les écrans compacts.
     const bossWarning = side.enemies.some(e => e.boss && isEnemyAlive(e)
-      && ((e.attack > 0 && !e.attackHitApplied && e.bossStrike) || e.weakPointTimer > 0)
+      && ((e.attack > 0 && !e.attackHitApplied && e.bossStrike) || e.weakPointTimer > 0 || e.rupture)
       && nearSideViewport(e.x, e.w));
     if (!bossWarning) drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
     for (const enemy of side.enemies) {
+      if (enemy.rupture && isEnemyAlive(enemy)) drawRuptureWarning(enemy);
       if (liveBanner(enemy)?.attack > 0) drawVolleyWarning(enemy.banner);
       if (enemy.boss && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
         drawSideBossWindup(enemy);
@@ -9770,6 +10100,14 @@
       ctx.fillRect(mapX(surface.x), mapY(surface.y), Math.max(2, mapX(surface.x + surface.w) - mapX(surface.x)), 2);
     }
     if (side.guide?.target) mapDiamond(mapX(side.guide.target.x), 18, "#75efdf");
+    if (side.village) {
+      const x = mapX(side.village.x);
+      ctx.fillStyle = ["#9a8181", "#f7ba5d", "#8ce7c3"][side.village.stage];
+      ctx.fillRect(x - 3, 16, 7, 2);
+      ctx.fillRect(x - 2, 18, 5, 3);
+      ctx.fillStyle = "#182532";
+      ctx.fillRect(x, 19, 1, 2);
+    }
     for (const portal of portals) {
       if (portal.rescue) {
         mapDiamond(mapX(portal.x), mapY(portal.floorY) - 2, fpsMissionById(portal.mission).purified ? "#78ebcd" : "#ffd071");
@@ -10894,6 +11232,12 @@
   let sideEmitters = null;
 
   function drawSideLightSources({ emission, occlusion }, emitters, cam, climate, flicker) {
+    const street = game.side.village;
+    if (street?.stage && previewEnvironmentIndex == null) {
+      emission.fillStyle = ["#ffa758", "#ffa758", "#ffa758", "#6ee7fc", "#fb62d6", "#ffa758", "#ffa758"][currentSideEnvironmentIndex()];
+      for (const dir of [-1, 1]) emission.fillRect(street.x + dir * 37 - cam - 3, SIDE_GROUND_Y - 45, 7, 12);
+      if (street.reunion === "rescue-watchfire") emission.fillRect(street.x - 104 - cam, SIDE_GROUND_Y - 28, 12, 17);
+    }
     for (const { image, x, y, w, h } of emitters) {
       const mask = emissiveMaskFor(image);
       if (!mask) continue;
@@ -12587,6 +12931,211 @@
     );
   }
 
+  // Les excroissances partent du dos, derrière la silhouette, l'armure
+  // et l'arme. La même unité suit le recadrage des géants et la perspective.
+  function drawBossMantle(enemy, x, feet, height) {
+    if (!enemy.banner || !(enemy.form >= 2)) return;
+    const { shape, color } = BOSS_FORMS[enemy.banner.area];
+    const last = enemy.form === 3;
+    const time = game.settings.reducedMotion ? 0 : game.elapsed;
+    const span = isMassiveEnemy(enemy) ? 1.24 : 1;
+    const count = shape === "tail" ? (last ? 9 : 5)
+      : shape === "horn" ? (last ? 4 : 2) : (last ? 8 : 4);
+    ctx.save();
+    ctx.translate(x, feet - height * (shape === "tail" ? 0.37 : 0.51));
+    ctx.scale(height / 100, height / 100);
+    ctx.globalAlpha *= last ? 1 : 0.85;
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = last ? 7 : 3;
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? 1 : -1;
+      const rank = Math.floor(i / 2);
+      const pulse = Math.sin(time * 3 + i * 0.9);
+      const reach = span * (last ? 56 : 45) * (rank % 2 ? 0.86 : 1);
+      const angle = shape === "tail" ? (i / (count - 1) - 0.5) * 2.76
+        : side * (0.55 + rank * (last ? 0.43 : 0.8) + 0.035 * pulse);
+      ctx.save();
+      if (shape === "rail") {
+        ctx.translate(side * rank * 10, (rank - 1) * 13);
+        ctx.rotate(side * Math.PI / 2);
+      } else if (shape === "reed") {
+        ctx.translate(side * (20 + rank * 10), 8);
+        ctx.rotate(side * (0.24 + rank * 0.09));
+      } else if (shape === "horn") {
+        ctx.translate(side * 28, 2);
+        ctx.rotate(side * rank * 0.6);
+      } else ctx.rotate(angle);
+      const end = reach * (shape === "tail" ? 1.16 : shape === "rail" ? 0.69 : 1) + pulse * 2;
+      const width = shape === "blade" ? 2.4 : shape === "reed" ? 2 : shape === "web" ? 1.5 : 4;
+      const bend = shape === "tail" ? pulse * 10 : shape === "horn" ? 12 * side : 0;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(-2, 0);
+      if (shape === "tail" || shape === "horn") {
+        ctx.bezierCurveTo(-3, -end * 0.54, bend - 19, -end * 0.71, 0, -end);
+        ctx.bezierCurveTo(bend + 17, -end * 0.68, 4, -end * 0.52, 2, 0);
+      } else {
+        ctx.lineTo(-width, -end * 0.52);
+        ctx.lineTo(-width, -end * 0.78);
+        ctx.lineTo(shape === "rail" ? -width : 0, -end);
+        if (shape === "rail") ctx.lineTo(width, -end);
+        ctx.lineTo(width, -end * 0.78);
+        ctx.lineTo(width, -end * 0.52);
+      }
+      ctx.lineTo(2, 0);
+      ctx.fillStyle = "#1f1532";
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      if (shape === "reed" || shape === "rail") {
+        for (let n = 1; n <= 3; n++) ctx.fillRect(-width, -end * (0.38 + n * 0.14), width * 2, 2);
+      } else if (shape === "web") {
+        ctx.rotate(side * 0.21);
+        ctx.fillRect(-12, -end * 0.76, 24, 1);
+        ctx.fillRect(-10, -end * 0.55, 20, 1);
+      } else ctx.fillRect(bend * 0.32 - 1, -end * 0.8, 2, 6);
+      ctx.fillStyle = "#fff7cd";
+      ctx.fillRect(-1, -end - 1, 2, 3);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawCrackedGround(enemy, mission = null) {
+    if (!enemy.banner || (!enemy.scars?.length && !enemy.rupture)) return;
+    const { radius, color } = BOSS_FORMS[enemy.banner.area];
+    const p = mission?.player;
+    const cos = p && Math.cos(p.angle), sin = p && Math.sin(p.angle);
+    const focal = W / (2 * Math.tan(FOV / 2));
+    const project = mark => {
+      if (!mission) {
+        if (!nearSideViewport(mark.x - radius, radius * 2)) return false;
+        ctx.save();
+        ctx.translate(mark.x, SIDE_GROUND_Y);
+        ctx.scale(radius / 32, 1);
+        return true;
+      }
+      const dx = mark.x - p.x, dy = mark.y - p.y;
+      const depth = dx * cos + dy * sin;
+      if (depth < 0.8 || depth > 9) return false;
+      const center = W / 2 + (dy * cos - dx * sin) * focal / depth;
+      const size = radius * focal / depth;
+      ctx.save();
+      if (!clipBillboardToDepth(center - size, size * 2, depth)) {
+        ctx.restore();
+        return false;
+      }
+      ctx.translate(center, H / 2 + H / (2 * depth));
+      ctx.transform(size / 32, 0, (center - W / 2) * radius / (depth * 32),
+        H * radius / (64 * depth * depth), 0, 0);
+      return true;
+    };
+    for (const mark of enemy.scars || []) {
+      if (!project(mark)) continue;
+      if (mission) {
+        ctx.fillStyle = "#150f1daa";
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, 2 * Math.PI);
+        ctx.fill();
+        for (let n = 0; n < 7; n++) {
+          ctx.rotate(0.9);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#140f17";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(3, 10);
+          ctx.lineTo(-1, 15);
+          ctx.lineTo(4, n % 2 ? 24 : 30);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fillRect(1, 9, 2, 4);
+        }
+        ctx.restore();
+        continue;
+      }
+      for (let n = -7; n <= 7; n++) {
+        const length = Math.round(30 - Math.abs(n) * 2 + 3 * Math.sin(n * 7 + mark.x));
+        ctx.fillStyle = "#140e1bcc";
+        ctx.fillRect(-length, n, length * 2, 1);
+        ctx.fillStyle = n % 3 ? "#483844" : color;
+        ctx.fillRect(Math.round(5 * Math.sin(n * 1.4) + n * 1.5), n, n % 2 ? 5 : 8, 1);
+      }
+      ctx.restore();
+    }
+    const wave = enemy.rupture;
+    if (!wave || !isEnemyAlive(enemy)) return;
+    for (const mark of wave.marks) {
+      const age = wave.elapsed - mark.impact;
+      if (age > 0.24 || !project(mark)) continue;
+      const bar = 30 * clamp(1 + age / mark.impact, 0, 1);
+      if (mission) {
+        ctx.strokeStyle = age > 0 ? "#fff2ce" : color;
+        ctx.lineWidth = 1.1;
+        for (const r of [bar, 31]) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, 2 * Math.PI);
+          ctx.stroke();
+        }
+        for (let n = 0; n < 8; n++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = color;
+          ctx.fillRect(-0.75, 21, 1.5, 6);
+        }
+        ctx.restore();
+        continue;
+      }
+      ctx.fillStyle = "#180f20";
+      ctx.fillRect(-32, -6, 64, 8);
+      ctx.fillStyle = color;
+      ctx.fillRect(-32, -7, 64, 1);
+      ctx.fillRect(-32, -15, 2, 16);
+      ctx.fillRect(30, -15, 2, 16);
+      ctx.fillRect(-30, -4, bar, 4);
+      ctx.fillRect(30 - bar, -4, bar, 4);
+      if (age >= 0) {
+        ctx.fillStyle = "#fff2ce";
+        ctx.fillRect(-30, -3, 60, 2);
+        if (!mission && !game.settings.reducedMotion) {
+          for (let n = -4; n <= 4; n++) {
+            const length = (1 - age / 0.24) * (46 - 5 * Math.abs(n));
+            ctx.fillStyle = color;
+            ctx.fillRect(n * 7, -length, 3, length);
+            ctx.fillStyle = "#fff2ce";
+            ctx.fillRect(n * 7, -length - 4, 2, 3);
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawRuptureWarning(enemy, mission = null) {
+    const { spec, marks, elapsed } = enemy.rupture;
+    const player = (mission || game.side).player;
+    const pending = marks.find(m => !m.spent);
+    if (!pending) return;
+    const atRisk = marks.some(m => !m.spent && insideRupture(m, spec.radius, mission, player))
+      && (mission || Math.abs(SIDE_GROUND_Y - player.y - player.h) < (spec.low ? 21 : 47));
+    const accent = atRisk ? "#ffd693" : "#88f1cf";
+    const cue = enemy.rupture.hit ? "IMPACT" : !atRisk ? "ABRI" : spec.low ? "SAUT" : "ESQUIVE";
+    const label = spec.name + " · " + cue;
+    const half = label.length * 3.2 + 6;
+    const x = mission ? W / 2 : clamp(player.x + player.w / 2,
+      game.side.cameraX + half, game.side.cameraX + W - half);
+    ctx.save();
+    ctx.translate(Math.round(x), mission ? 62 : SIDE_GROUND_Y - (isMassiveEnemy(enemy) ? 222 : 122));
+    ctx.fillStyle = "#160e21f5";
+    ctx.fillRect(-half, -9, half * 2, 21);
+    ctx.fillStyle = accent;
+    ctx.font = "bold 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, 0, 3);
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(3 - half, 7, (2 * half - 6) * elapsed / pending.impact, 2);
+    ctx.restore();
+  }
+
   function drawWarBanner(banner, x, ground, scale, fps = false) {
     const active = banner.attack > 0;
     const t = game.settings?.reducedMotion ? 0 : game.elapsed;
@@ -12717,6 +13266,7 @@
   function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
     if (previewEnvironmentIndex == null) {
+      for (const enemy of side.enemies) drawCrackedGround(enemy);
       for (const piece of game.looseArmor) {
         if (!piece.mission) sceneEntries.push({ kind: "armor", payload: piece,
           baseline: piece.y, depthBias: 0, tieOrder: 1.5, x: piece.x });
@@ -13187,6 +13737,266 @@
       }
       ctx.restore();
     }
+  }
+
+  const VILLAGE_CLOTH = [
+    ["#852c28", "#da6748"], ["#325749", "#86b575"], ["#51385e", "#c5a0bc"],
+    ["#26567c", "#87d1f6"], ["#733474", "#f577df"], ["#934322", "#ffa64b"], ["#986024", "#f5c666"],
+  ];
+
+  function drawVillageReunion(id, era, t) {
+    const box = roadPixel, ink = "#161421", wood = "#83523b", brass = "#f4c368";
+    const kids = id === "rescue-wind";
+    const station = id === "rescue-platform";
+    const relay = id === "rescue-relay";
+    const modern = station || relay;
+    const lamp = modern ? "#8cfaff" : brass;
+    if (id === "rescue-watchfire") {
+      box(-108, -12, 21, 12, ink);
+      box(-110, -13, 25, 4, wood);
+      for (let i = 0; i < 17; i++) {
+        const h = Math.round(8 + 14 * Math.sin(i * 0.19) + 6 * Math.sin(i * 0.84 + t * 9));
+        box(i - 106, -13 - h, 1, h, "#e34021");
+        box(i - 106, -13 - Math.floor(h * 0.6), 1, Math.floor(h * 0.6), "#fff187");
+      }
+      for (let j = 0; j < 5; j++) box(-108 + j * 4, -10, 2, 8, "#d46d36");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.43;
+      fpsPropGlow(-98, -22, 38, "#ff6d17");
+      ctx.restore();
+    } else if (kids) {
+      box(-118, -72, 4, 72, ink);
+      box(-117, -71, 2, 70, "#84a258");
+      box(-119, -69, 84, 3, ink);
+      box(-119, -69, 84, 1, "#aec874");
+      for (const x of [-96, -69]) {
+        const sway = Math.round(Math.sin(x + t * 3) * 2);
+        box(x, -66, 1, 8, brass);
+        box(x - 3, -58, 7, 7, ink);
+        box(x - 2, -58, 5, 6, "#68cad0");
+        box(x - 4, -53, 9, 1, "#f7e3a9");
+        box(x, -52, 1, 3, brass);
+        box(x + sway - 2, -49, 5, 10, "#e67b67");
+      }
+    } else if (id === "rescue-mill") {
+      const x = -163;
+      box(x - 9, -38, 18, 38, ink);
+      box(x - 7, -37, 14, 36, wood);
+      ctx.save();
+      ctx.translate(x, -32);
+      ctx.rotate(t * 0.74);
+      for (let n = 0; n < 12; n++) {
+        ctx.rotate(Math.PI / 6);
+        box(-2, -28, 5, 28, ink);
+        box(-1, -28, 2, 28, wood);
+        box(-8, -31, 16, 7, ink);
+        box(-7, -30, 14, 4, wood);
+        box(-7, -30, 13, 1, brass);
+      }
+      ctx.restore();
+      box(x - 4, -36, 9, 9, ink);
+      box(x - 2, -34, 5, 5, brass);
+      for (let k = 0; k < 18; k++) box(x - 38 + (k * 18 + t * 17) % 76, -3 - k % 5, 5, 1, "#8bd5f7");
+    } else if (modern) {
+      const start = station ? -196 : -152;
+      ctx.save();
+      // Garder les signaux sous les passerelles accessibles au joueur.
+      ctx.translate(0, 17);
+      for (const x of [start, -52]) {
+        box(x - 3, -87, 6, 70, ink);
+        box(x - 1, -87, 2, 70, "#68698d");
+        box(x - 7, -79, 14, 20, "#121626");
+        if (station) {
+          box(x - 3, -76, 6, 6, "#5e263d");
+          box(x - 3, -67, 6, 5, "#67ffc1");
+        } else {
+          for (let i = 0; i < 6; i++) {
+            const amp = 3 + Math.round(3 * Math.sin(t * 5 + i + x));
+            box(x - 5 + i * 2, -68 - amp, 1, 2 * amp + 1, i < 3 ? lamp : "#ff72dc");
+          }
+        }
+      }
+      box(start + 1, -74, -53 - start, 3, "#22365a");
+      for (let x = start + 3 + t * 12 % 18; x < -55; x += 18) box(x, -74, 4, 2, lamp);
+      ctx.restore();
+    }
+    for (const direction of [-1, 1]) {
+      const x = kids ? -83 - direction * 13 : station && direction === 1 ? -172 : -98 - direction * 27;
+      ctx.save();
+      ctx.translate(x, 0);
+      const s = kids ? 0.69 : direction === 1 ? 1 : 0.94;
+      ctx.scale(direction * s, s);
+      drawPasserby({ kind: modern ? "commuter" : direction === 1 ? "farmer" : "pilgrim",
+        time: t + direction, stride: 0, lift: 0 }, era);
+      ctx.restore();
+    }
+  }
+
+  function drawVillageStreet(street) {
+    const { x, stage, reunion, families, guard } = street;
+    const era = currentSideEnvironmentIndex();
+    const neon = era === 4, steel = neon || era === 3;
+    const ink = "#110e19", shade = steel ? "#242535" : "#311e22";
+    const frame = steel ? "#49506b" : "#79412d", edge = steel ? "#79849e" : "#c1844d";
+    const lit = neon ? "#fb62d6" : steel ? "#6ee7fc" : "#ffbb5c";
+    const [cloth, thread] = VILLAGE_CLOTH[era];
+    const t = guard.time;
+    const box = roadPixel;
+    ctx.save();
+    ctx.translate(x, SIDE_GROUND_Y);
+    roadsideShadow(0, 46, 0.48);
+    box(-39, -58, 78, 57, ink);
+    box(-36, -52, 72, 49, stage ? shade : "#26202b");
+    for (let i = -35; i < 35; i += 9) {
+      box(i, -50, 8, 47, stage === 2 ? frame : "#39303a");
+      box(i + 1, -49, 1, 45, stage === 2 ? edge : "#4b4247");
+      box(i + 6, -33, 1, 25, shade);
+      box(i + 2, -40, 4, 1, shade);
+    }
+    // Deux travées en retrait et des dalles de fondation sous les poteaux.
+    for (const sign of [-1, 1]) {
+      const post = sign * 36;
+      box(post - 3, -56, 7, 54, ink);
+      box(post - 2, -55, 4, 52, frame);
+      box(post - 2, -52, 1, 46, edge);
+      box(post - 5, -6, 11, 6, ink);
+      box(post - 4, -5, 9, 4, "#5d5354");
+      box(post - 4, -5, 7, 1, "#a89879");
+      for (const yy of [-46, -15]) {
+        box(post - 3, yy, 7, 3, shade);
+        box(post - 2, yy, 5, 1, steel ? thread : "#98724b");
+      }
+    }
+    if (stage < 2) {
+      // Planches de fortune retirées au passage de la première ronde.
+      for (const yy of [-44, -33, -22, -11]) {
+        box(-32, yy, 65, 9, ink);
+        box(-31, yy, 63, 7, stage ? frame : "#55424a");
+        box(-31, yy, 63, 1, stage ? edge : "#736052");
+        box(yy + 16, yy + 3, 10, 1, shade);
+        box(-yy - 21, yy + 5, 6, 1, shade);
+      }
+      if (!stage) {
+        for (const slope of [-1, 1]) {
+          for (let i = -24; i <= 24; i++) {
+            const y = Math.round(slope * i * 0.64) - 25;
+            box(i, y, 2, 8, ink);
+            box(i, y + 1, 2, 5, "#765039");
+            box(i, y + 1, 2, 1, "#aa835b");
+          }
+          for (const dx of [-20, 20]) box(dx, -23 + dx * slope * 0.64, 2, 2, ink);
+        }
+      }
+    } else {
+      // Verrières éclairées derrière le tenancier. Le comptoir masque les jambes.
+      box(-32, -48, 65, 37, ink);
+      for (let i = -30; i < 30; i += 6) {
+        for (let j = -45; j < -20; j += 9) {
+          box(i, j, 5, 8, steel ? "#285378" : "#9f4b24");
+          box(i, j, 5, 3, lit);
+          box(i, j + 3, 5, 2, steel ? "#448fbe" : "#df833a");
+        }
+      }
+      ctx.save();
+      ctx.translate(4, -1);
+      ctx.scale(-0.88, 0.88);
+      drawPasserby({ kind: steel ? "commuter" : "farmer", time: t, lift: 0, stride: 0 }, era);
+      ctx.restore();
+      box(-33, -17, 66, 17, ink);
+      for (let i = -31; i < 31; i += 8) {
+        box(i, -15, 7, 13, frame);
+        box(i, -15, 1, 11, edge);
+        box(i + 2, -9, 4, 1, shade);
+      }
+      box(-35, -18, 70, 5, shade);
+      box(-34, -18, 68, 2, thread);
+      box(-32, -5, 64, 2, shade);
+      // Pots de simples, fruits ou batteries suivant l'époque.
+      for (const center of [-22, 21]) {
+        for (let i = 0; i < 3; i++) {
+          const xx = center - 7 + i * 5, height = (steel ? 8 : 5) + (i % 2) * 2;
+          box(xx, -18 - height, 5, height, ink);
+          box(xx + 1, -17 - height, 3, height - 2, steel ? frame : i % 2 ? "#db8a34" : "#b64329");
+          box(xx + 1, -17 - height, 2, 2, lit);
+          if (!steel) box(xx + 2, -19 - height, 2, 2, "#7ca761");
+        }
+      }
+    }
+    // Charpente courbe en tuiles dans les villages, auvent métallique en ville.
+    for (let i = 0; i < 12; i++) {
+      const w = steel ? 41 + Math.floor(i / 4) : 26 + Math.round(19 * (i / 11) ** 1.65);
+      const y = -70 + i;
+      box(-w - 1, y, 2 * w + 2, 2, ink);
+      box(-w, y, 2 * w, 1, i % 4 === 1 ? "#68617a" : steel ? "#384262" : "#443c53");
+      for (let j = -5; j <= 5; j++) {
+        const rx = Math.round(j * w / 5.5);
+        box(rx, y, 2, 1, i % 3 ? "#7a7382" : "#a09aa0");
+        box(rx + 2, y, 1, 1, shade);
+      }
+    }
+    box(-46, -59, 92, 6, ink);
+    box(-45, -58, 90, 2, steel && stage ? lit : edge);
+    for (let i = -41; i <= 41; i += 6) {
+      box(i - 1, -56, 5, 2, frame);
+      box(i, -56, 2, 1, edge);
+    }
+    if (!steel) for (const side of [-1, 1]) {
+      for (let i = 0; i < 7; i++) {
+        box(side * (40 + i), -59 - Math.floor(i * i / 8), 2, 3, ink);
+        box(side * (40 + i), -59 - Math.floor(i * i / 8), 2, 1, edge);
+      }
+    }
+    if (stage) {
+      for (let i = -2; i <= 2; i++) {
+        const bottom = -45 + Math.round(Math.sin(t * 3 + i * 0.8));
+        box(i * 10 - 4, -53, 9, bottom + 54, ink);
+        box(i * 10 - 4, -53, 9, bottom + 53, cloth);
+        box(i * 10 - 4, bottom - 2, 9, 1, thread);
+        box(i * 10 - 3, -52, 1, 4, thread);
+      }
+      for (const sign of [-1, 1]) {
+        const xx = sign * 37;
+        box(xx - 1, -55, 2, 10, ink);
+        box(xx - 5, -47, 11, 16, ink);
+        box(xx - 3, -49, 7, 20, ink);
+        box(xx - 4, -46, 9, 14, steel ? frame : "#c33817");
+        box(xx - 3, -45, 7, 12, lit);
+        for (let j = -44; j <= -34; j += 4) box(xx - 4, j, 9, 1, steel ? frame : "#933620");
+        box(xx - 1, -44, 2, 10, "#fff5d5");
+        ctx.save();
+        ctx.globalAlpha = 0.38 + Math.sin(t * 3.2 + sign) * 0.035;
+        ctx.globalCompositeOperation = "lighter";
+        fpsPropGlow(xx, -39, 29, lit);
+        ctx.restore();
+      }
+    }
+    for (let i = 0; i < families.length; i++) {
+      const id = ESCORTS.indexOf(families[i]);
+      const xx = (i ? -1 : 1) * 19;
+      box(xx - 1, -102, 3, 32, ink);
+      box(xx, -103, 1, 32, edge);
+      for (let j = 0; j < 19; j++) {
+        const y = -100 + Math.round(j * Math.sin(t * 3 - j * 0.22) / 8);
+        box(xx + j, y, 1, 15, ink);
+        box(xx + j, y + 1, 1, 13, VILLAGE_CLOTH[id][0]);
+        box(xx + j, y + 12, 1, 1, VILLAGE_CLOTH[id][1]);
+        if (j >= 5 && j < 15 && ((id + 1) & (1 << Math.floor((j - 5) / 4)))) box(xx + j, y + 4, 1, 6, "#fff3bd");
+      }
+    }
+    if (reunion) drawVillageReunion(reunion, era, t);
+    if (stage && !game.side.activeEncounterId) {
+      ctx.translate(Math.round(guard.x - x), 0);
+      ctx.scale(guard.facing * 1.05, 1.05);
+      ctx.save();
+      drawPasserby(guard, era);
+      ctx.restore();
+      if (guard.alert) {
+        box(-1, -61, 3, 8, "#ff9944");
+        box(-1, -51, 3, 3, "#ffdd87");
+      }
+    }
+    ctx.restore();
   }
 
   function drawVillage(side, props) {
@@ -15804,6 +16614,7 @@
     }
     // Une lame diagonale est plus longue que son rectangle englobant.
     const axis = weaponVisualMetrics(image).sourceRotation;
+    if (motion?.shot) orientation = angle;
     if (motion && AKIO_TWO_HANDED.has(family)) orientation = angle - axis - (AKIO_SHAFT_TILT[weapon.id] || 0);
     const shaft = orientation + axis + (AKIO_SHAFT_TILT[weapon.id] || 0);
     const correction = !motion && AKIO_TWO_HANDED.has(family)
@@ -15819,6 +16630,9 @@
       drawBladeTrail(view, animation, frame, orientation + axis, length, shaft, correction, motion);
     }
     ctx.rotate(orientation);
+    // En vue subjective, le canon pointe à gauche mais le mécanisme de
+    // mise à feu reste au-dessus du bois, comme en profil.
+    if (fps && motion?.shot === "firearm") ctx.scale(1, -1);
     drawWeaponImage(image, {
       anchor: meta.anchor,
       maxDimension: length * Math.max(Math.abs(Math.cos(axis)), Math.abs(Math.sin(axis))),
@@ -16233,11 +17047,16 @@
   }
 
   function akioTechnique(fps, progress) {
-    const { family, finisher } = game.attackSpec;
+    const { family, finisher, counter, attackKind, comboStep, charged, heldFor } = game.attackSpec;
     const style = AKIO_TECHNIQUES[family];
-    const start = fps ? [316, 239, -0.95] : [5, -33, -0.91];
-    const wind = style[fps ? 2 : 0].slice();
-    const strike = style[fps ? 3 : 1].slice();
+    let start = fps ? [316, 239, -0.95] : [5, -33, -0.91];
+    let wind = style[fps ? 2 : 0].slice();
+    let strike = style[fps ? 3 : 1].slice();
+    const light = attackKind === "light";
+    const action = light ? COMBO_POSES[family][(comboStep || 1) - 1] : "heavy";
+    const rising = light && action === "combo2" && !counter;
+    const thrust = light && (action === "combo3" || counter);
+    let pull = 0.28;
     if (finisher) {
       // Ramener la poignée près du flanc, puis traverser en remontant.
       wind[0] = fps ? 425 - (wind[0] - 320) * 0.33 : wind[0] / 2 - 7;
@@ -16246,19 +17065,48 @@
       strike[0] += fps ? -40 : 3;
       strike[1] += fps ? -24 : -4;
       strike[2] = fps ? -0.82 + strike[2] * 0.3 : -0.36 + strike[2] * 0.38;
+      pull = 0.22;
+    } else if (light) {
+      // Taille, remontée, estoc ou coup de pommeau à partir des prises
+      // de la famille. La riposte quitte directement la position de garde.
+      pull = counter ? 0.09 : 0.19;
+      if (counter) {
+        wind = AKIO_READY[family][fps ? 2 : 0].slice();
+        start = wind;
+      } else if (rising) {
+        wind = poseMix(wind, fps ? [247, 287, -0.36] : [5, -21, 0.12], 0.84);
+        strike = poseMix(strike, fps ? [367, 192, -2.62] : [28, -43, -0.48], 0.7);
+      } else if (action === "combo3") {
+        wind = poseMix(wind, fps ? [413, 270, -2.49] : [-5, -34, -0.1], 0.72);
+      } else if (action === "attack") {
+        wind = poseMix(wind, fps ? [405, 216, -2.35] : [2, -45, -1.62], 0.47);
+        strike = poseMix(strike, fps ? [248, 221, -0.39] : [26, -33, -0.06], 0.55);
+      }
+      if (thrust) strike = poseMix(strike, fps ? [336, 202, -2.08] : [33, -36, 0], counter ? 0.83 : 0.73);
+    } else if (!charged && heldFor == null) {
+      // Armement plus court pour une frappe lourde sans maintien.
+      wind = poseMix(start, wind, 0.79);
+      pull = 0.235;
     }
-    const pull = finisher ? 0.22 : 0.28;
     const contact = PLAYER_ATTACK_ACTIVE_AT;
     const t = clamp((progress - pull) / (contact - pull), 0, 1);
     const follow = clamp((progress - contact) / 0.24, 0, 1);
     const recover = clamp((progress - contact - 0.24) / 0.38, 0, 1);
     const windup = Math.min(1, progress / pull) * (1 - t);
     const drive = t * (1 - recover);
-    const end = fps
+    let end = fps
       ? [strike[0] + (strike[0] < 320 ? -45 : 40), finisher ? 179 : 272, strike[2] + (finisher ? -0.44 : 0.38)]
       : [strike[0] - 6, finisher ? -48 : -22, finisher ? -1.19 : 0.31];
+    if (rising) end = fps ? [412, 189, -2.17] : [22, -52, -1.07];
+    if (thrust) end = poseMix(strike, start, 0.42);
     const pivot = progress < contact ? poseMix(poseMix(start, wind, Math.min(1, progress / pull)), strike, t)
       : poseMix(poseMix(strike, end, follow), start, recover);
+    const rig = akioStance(fps, family, pivot, windup, drive * (finisher ? 1.24 : light && !thrust ? 0.8 : 1));
+    if (fps && thrust) rig.scale *= 1 - 0.12 * drive;
+    return rig;
+  }
+
+  function akioStance(fps, family, pivot, windup, drive) {
     const [x, y, angle] = pivot;
     // Sur une hampe, la main d'appui glisse en avant du poing directeur.
     // Sur une lame, elle retient le pommeau. Les deux centres restent sur l'axe.
@@ -16270,12 +17118,110 @@
     const rect = FPS_VIEWMODEL_RECT;
     const primaryHand = fps ? [(x - rect.x) / rect.width, (y - rect.y) / rect.height]
       : [0.5 + x / 96, 1 + y / 80];
-    const push = drive * (finisher ? 1.24 : 1);
-    const hip = [6 * push - 4 * windup, -30 + (family === "heavy" ? 7 : 4) * windup + 6 * push];
-    const shoulder = [hip[0] + 1 + 9 * push - 2 * windup, hip[1] - 12 + 3 * push];
-    const spread = 9 * push + 6 * windup;
+    const hip = [6 * drive - 4 * windup, -30 + (family === "heavy" ? 7 : 4) * windup + 6 * drive];
+    const shoulder = [hip[0] + 1 + 9 * drive - 2 * windup, hip[1] - 12 + 3 * drive];
+    const spread = 9 * drive + 6 * windup;
     return { hip, shoulder, back: [-14 - spread * 0.72, -3], front: [13 + spread, -3],
       fist: [x, y], support, angle, primaryHand, scale: fps ? 1 - 0.19 * drive : 1 };
+  }
+
+  // Garde, puis point de rangement. Les hampes remontent sur l’épaule,
+  // les armes courtes pivotent au poignet et les lames longent la ceinture.
+  const AKIO_READY = {
+    katana:     [[13, -39, -1.23], [-7, -29, -3.04], [282, 215, -0.43], [222, 323, -2.61]],
+    heavy:      [[ 9, -34, -1.57], [-3, -39, -2.32], [365, 241, -2.13], [450, 286, -0.58]],
+    polearm:    [[ 5, -34, -0.58], [ 1, -36, -1.95], [392, 261, -2.84], [435, 274, -1.36]],
+    staff:      [[10, -39, -1.03], [-2, -37, -2.07], [263, 237, -0.35], [245, 281, -1.90]],
+    shortBlade: [[18, -42, -1.06], [-3, -27, -2.52], [367, 211, -2.43], [400, 331, -0.15]],
+    flexible:   [[16, -41, -0.78], [ 1, -29, -1.89], [384, 224, -2.54], [448, 315, -0.05]],
+    fan:        [[16, -43, -1.42], [ 4, -30, -0.17], [349, 218, -1.42], [374, 336, -0.27]],
+    throwing:   [[11, -45, -0.38], [-5, -29, -2.68], [358, 205, -2.97], [412, 324, -0.45]],
+  };
+
+  function akioReadyPose(fps, family, pose) {
+    const { animation, frame } = pose;
+    const style = AKIO_READY[family];
+    const rest = fps ? [316, 239, -0.95] : [5, -33, -0.91];
+    const guard = style[fps ? 2 : 0];
+    const home = style[fps ? 3 : 1];
+    const swap = animation === "stow" || animation === "draw";
+    if (swap) {
+      // Même chemin en sens inverse, y compris si la permutation est annulée.
+      const time = clamp(game.weaponSwap.remaining / WEAPON_PHASE_DURATION, 0, 1);
+      const t = animation === "stow" ? 1 - time : time;
+      const arc = Math.sin(Math.PI * t);
+      const pivot = poseMix(rest, home, t * t * (3 - 2 * t));
+      pivot[0] += (fps ? 28 : 10) * arc;
+      pivot[1] -= (fps ? 22 : 11) * arc;
+      const rig = akioStance(fps, family, pivot, arc * 0.6, 0);
+      rig.hidden = animation === "stow" ? frame === 5 : frame === 0;
+      // Relâcher la main d'appui entre les deux prises.
+      const release = clamp((t - 0.45) * 3, 0, 1);
+      if (release > 0) {
+        rig.free = true;
+        rig.support = poseMix(rig.support, fps ? [233, 293] : [12, -28], release);
+      }
+      return rig;
+    }
+    const parry = animation === "parry";
+    const t = parry ? 1 - (game.counterTimer - PLAYER_COUNTER_WINDOW + PLAYER_PARRY_REACTION) / PLAYER_PARRY_REACTION
+      : 1 - game.parryTimer / combatRules().parry;
+    const block = Math.sin(Math.PI * clamp(t, 0, 1));
+    const pivot = parry ? guard.slice() : poseMix(rest, guard, 1 - (1 - t) ** 2);
+    pivot[0] += (fps ? (guard[0] < 320 ? -1 : 1) * 42 : 7) * block;
+    pivot[1] -= (fps ? 18 : 6) * block;
+    pivot[2] += (parry ? -0.62 : 0.18) * block;
+    return akioStance(fps, family, pivot, parry ? 0.15 : 0.62 * t, parry ? block * 0.56 : 0);
+  }
+
+  function akioShot(weapon, fps, t) {
+    const family = weaponFamilyKey(weapon);
+    const short = weapon.id === "bajozutsu";
+    const smallBow = weapon.id === "yumi-hankyu";
+    const kick = Math.sin(Math.PI * Math.sqrt(t)) * (1 - t) * (game.settings?.reducedMotion ? 0.3 : 1);
+    const settle = Math.max(0, t * 2 - 1);
+    let pivot, support, muzzle;
+    if (family === "firearm") {
+      // Décalage de la bouche depuis le point de prise, mesuré dans le
+      // rectangle opaque des trois armes. Le canon vise le centre au départ.
+      const length = short ? (fps ? 115 : 21) : (fps ? 166 : 49 * weaponRenderProfile(weapon).sideScale);
+      const cavalry = weapon.id === "tanegashima-cavalerie";
+      const image = playerWeaponBitmap(weapon, fps ? "fps" : "side");
+      const crop = opaqueBoundsForImage(image);
+      const ratio = crop ? length * Math.abs(Math.cos(weaponVisualMetrics(image).sourceRotation)) / crop.w : 0;
+      const end = short ? [210.5, 29] : cavalry ? [273.5, 28.5] : [445.5, 27];
+      // Le tir peut précéder le premier décodage. Conserver alors les
+      // mêmes proportions et la même origine sans bloquer la simulation.
+      const dx = crop ? (end[0] - image.naturalWidth * weapon.anchor[0]) * ratio
+        : length * (short ? 0.88 : cavalry ? 0.81 : 0.84);
+      const dy = (crop ? (end[1] - image.naturalHeight * weapon.anchor[1]) * ratio
+        : length * (short ? -0.12 : cavalry ? -0.05 : -0.04)) * (fps ? -1 : 1);
+      const aim = -2.44;
+      const angle = fps ? aim - Math.atan2(dy, dx) + kick * 0.1 : -0.11 * kick;
+      const x = fps ? W / 2 - Math.hypot(dx, dy) * Math.cos(aim) + 22 * kick : (short ? 20 : 6) - 3 * kick;
+      const y = fps ? H / 2 - Math.hypot(dx, dy) * Math.sin(aim) + 26 * settle : -36 + 4 * settle;
+      const point = (a, b) => [x + a * Math.cos(angle) - b * Math.sin(angle), y + a * Math.sin(angle) + b * Math.cos(angle)];
+      pivot = [x, y, angle];
+      muzzle = point(dx, dy);
+      support = point(length * (short ? 0.19 : 0.34), dy * (short ? 0.48 : 0.75));
+    } else if (family === "bow") {
+      const travel = (smallBow ? 0.75 : 1) * kick;
+      pivot = fps ? [278 - 20 * travel, 211 + 26 * settle, 0.13 + travel * 0.14]
+        : [24 - travel * 2, -37 + 5 * settle, -0.08 * travel];
+      support = fps ? [355 + 64 * travel, 219 + 33 * settle] : [5 - 10 * travel, -40 + 7 * settle];
+    } else {
+      const lift = weapon.id === "uchine" ? 1 : weapon.id === "makibishi" ? -1 : 0;
+      pivot = fps ? [353 - 77 * kick, 210 - lift * 19 + 79 * t, -1.42 + t]
+        : [32 - 15 * t, -36 - lift * 5 + t * 12, 0.54 * t];
+      support = fps ? [214, 297] : [-7, -28];
+    }
+    const rig = akioStance(fps, family, pivot, kick * 0.25, (family === "throwing" ? 1 : 0.52) * (1 - settle));
+    rig.support = support;
+    rig.muzzle = muzzle || rig.fist;
+    rig.shot = family;
+    rig.hidden = family === "throwing";
+    rig.scale = 1;
+    return rig;
   }
 
   function akioClimbPose(p) {
@@ -16517,29 +17463,71 @@
   function akioProfilePose(p, fps = false) {
     if (game.health <= 0 || game.status === "dying" || game.status === "encounter") return null;
     if (!fps && p.climb) return akioClimbPose(p);
-    const spec = game.attackSpec;
-    if (!game.attackTimer || !(spec?.finisher || spec?.charged || spec?.heldFor > 0.1)
-        || !AKIO_TECHNIQUES[spec.family]) return null;
-    return akioTechnique(fps, 1 - game.attackTimer / game.attackDuration);
+    const pose = playerCombatPose();
+    if (!pose && !game.weaponSwap?.phase && !game.rangedViewTimer) return null;
+    if (pose && !ATTACK_POSES.includes(pose.animation) && !["guard", "parry", "draw", "stow"].includes(pose.animation)) return null;
+    let rig;
+    const firing = game.rangedViewTimer > 0;
+    const weapon = firing ? arsenalWeaponById(game.lastRangedWeaponId) : heldMeleeWeapon();
+    if (!weapon) return null;
+    if (firing) {
+      rig = akioShot(weapon, fps, clamp(1 - game.rangedViewTimer / 0.2, 0, 1));
+    } else if (game.attackTimer > 0 && AKIO_TECHNIQUES[game.attackSpec?.family]) {
+      rig = akioTechnique(fps, 1 - game.attackTimer / game.attackDuration);
+    } else if (game.weaponSwap?.phase || pose?.animation === "guard" || pose?.animation === "parry") {
+      const swap = game.weaponSwap;
+      const family = weaponFamilyKey(weapon);
+      if (!AKIO_READY[family]) return null;
+      rig = akioReadyPose(fps, family, swap?.phase
+        ? timedPlayerPose(swap.phase, swap.remaining, WEAPON_PHASE_DURATION) : pose);
+    } else return null;
+    if (!fps && !p.grounded) {
+      rig.back = [-15, -10];
+      rig.front = [13, -6 - clamp(-p.vy / 24, 0, 9)];
+    } else if (!fps && Math.abs(p.vx) > 8 && !game.attackTimer) {
+      const cycle = Math.PI * p.walkDistance / (3 * SIDE_WALK_DISTANCE_PER_FRAME);
+      rig.back = [-14 * Math.cos(cycle), -3 - 10 * Math.max(0, Math.sin(cycle))];
+      rig.front = [14 * Math.cos(cycle), -3 + 10 * Math.min(0, Math.sin(cycle))];
+    }
+    rig.weapon = weapon;
+    rig.pose = pose || (fps ? playerShotPose(weapon, "fps") : sidePlayerPose(p));
+    return rig;
   }
 
   function drawAkioTechnique(fps, weapon, image, rig) {
     if (!rig || !bitmapReady(image)) return false;
-    const spec = game.attackSpec;
     const { fist, support, angle, scale } = rig;
     if (fps) {
-      drawAkioGauntlet(support, true);
-      drawAkioGauntlet(fist, false);
+      drawAkioGauntlet(support, rig.shot !== "bow");
+      drawAkioGauntlet(fist, rig.shot === "bow");
     } else drawAkioProfile(rig);
     const view = fps ? "fps" : "side";
-    const animation = spec.finisher ? "counter" : "heavy";
-    ctx.save();
-    drawHeldWeapon(weapon, image, view, animation, angle, scale, ...fist, playerCombatPose().frame, true, rig);
-    ctx.restore();
-    const two = AKIO_TWO_HANDED.has(spec.family);
+    const { animation, frame } = rig.pose;
+    if (!rig.hidden) {
+      ctx.save();
+      drawHeldWeapon(weapon, image, view, animation, angle, scale, ...fist, frame, true, rig);
+      ctx.restore();
+    }
+    const two = !rig.free && (AKIO_TWO_HANDED.has(weaponFamilyKey(weapon)) || rig.shot === "firearm");
     akioFist(ctx, support, two ? angle : -0.5, fps ? 3.6 : 0.85, two);
-    akioFist(ctx, fist, angle, fps ? 4.1 : 1);
-    drawChargeSparks(rig, fps);
+    akioFist(ctx, fist, rig.shot === "bow" ? angle - Math.PI / 2 : angle, fps ? 4.1 : 1, !rig.hidden);
+    if (animation === "parry") drawParrySparks(rig, fps);
+    if (animation === "heavy") drawChargeSparks(rig, fps);
+    if (rig.shot === "firearm" && game.rangedViewTimer > 0.13 && !game.settings?.reducedMotion) {
+      ctx.save();
+      ctx.translate(...rig.muzzle);
+      ctx.rotate(angle);
+      const flash = (game.rangedViewTimer - 0.13) / 0.07;
+      const scale = flash * (fps ? 2 : 1);
+      ctx.scale(scale, scale);
+      ctx.globalCompositeOperation = "screen";
+      fpsPropGlow(4, 0, 17, "#ff8420");
+      akioStripe(ctx, "#ff9233", 0, -2, 8, 4);
+      akioStripe(ctx, "#fff4b1", 0, -1, 13, 2);
+      akioStripe(ctx, "#ffbe6e", 9, -4, 3, 1);
+      akioStripe(ctx, "#ffbe6e", 6, 3, 4, 1);
+      ctx.restore();
+    }
     return true;
   }
 
@@ -16789,8 +17777,8 @@
         drawAkioProfile(articulated);
       } else if (game.status === "encounter") {
         drawBody();
-      } else if (articulated && drawAkioTechnique(false, heldMeleeWeapon(),
-          playerWeaponBitmap(heldMeleeWeapon(), "side"), articulated)) {
+      } else if (articulated && drawAkioTechnique(false, articulated.weapon,
+          playerWeaponBitmap(articulated.weapon, "side"), articulated)) {
         ctx.restore();
         return;
       } else if (!dying && layer === "behind-body") {
@@ -17077,6 +18065,7 @@
         ctx.fillRect(Math.round(center - span * 0.54), -2, Math.round(span * 1.08), 5);
         ctx.fillRect(Math.round(center - span * 0.48), -1, Math.round(span * 0.96), 3);
       }
+      if (!dying) drawBossMantle(e, 0, -bottomMargin, renderHeight);
       if (e.flash > 0) ctx.filter = "brightness(2.2) saturate(.2)";
       const frameRig = enemyWeaponRig(e, animation, frame, false);
       const equipmentBehindBody = e.weaponAsset?.id !== AKA_USHI_YOKE
@@ -17323,6 +18312,17 @@
     ctx.globalAlpha = alpha;
     ctx.translate(Math.round(p.x), Math.round(p.y));
 
+    if (p.kind === "leaf") {
+      const spin = (p.max - p.life) * p.spin;
+      ctx.rotate(spin);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-size / 2, -1, size, Math.abs(Math.cos(spin)) > 0.5 ? 2 : 1);
+      ctx.fillStyle = "#fff4b0";
+      ctx.fillRect(0, -1, 2, 1);
+      ctx.restore();
+      return;
+    }
+
     if (p.kind === "splinter") {
       ctx.rotate((p.max - p.life) * p.spin);
       ctx.fillStyle = p.color;
@@ -17430,7 +18430,10 @@
     drawActionOpening(cameraX);
     if (game.hitConfirm <= 0) return;
     const material = game.hitConfirmMaterial || "flesh";
-    const point = game.hitConfirmPoint || { x: W / 2, y: H / 2 };
+    const hit = game.hitConfirmPoint;
+    const point = hit?.z != null ? projectRoomFragment(hit, currentMission().player)
+      : hit || { x: W / 2, y: H / 2 };
+    if (!point) return;
     const x = game.mode === "side" ? point.x - cameraX : point.x;
     const y = point.y;
     if (x < -24 || x > W + 24 || y < -24 || y > H + 24) return;
@@ -17997,6 +19000,7 @@
     interior.cells = fpsAirCells(mission);
     const ceilingTile = scheme.atlasId === "feudal" ? 0 : (scheme.atlasId === "cyber" ? 2 : 1);
     interior.ceiling = [false, true].map(lit => fpsPanel(interior, ceilingTile, lit, true));
+    interior.lightPattern = floorLightPattern(scheme.atlasId);
     // Un masque de quatre bits par case donne les contacts sol-mur. Il reste
     // propre au décor et n'intervient jamais dans les collisions.
     interior.edges = fpsEdges(mission.map);
@@ -18021,6 +19025,28 @@
 
   function fpsCellLit(x, y) {
     return (x + y) % 3 === 1;
+  }
+
+  // Les caissons japonais portent deux traverses par axe. Les tubes du
+  // métro et les rails bicolores de Neo-Edo suivent l'axe U du plafond.
+  // Évaluer la pénombre une seule fois dans les UV de la dalle.
+  const floorPatterns = new Map();
+  function floorLightPattern(era) {
+    if (floorPatterns.has(era)) return floorPatterns.get(era);
+    const size = FPS_PLANE_SIZE;
+    const cells = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = Math.abs((x + 0.5) / size - 0.5);
+      const v = Math.abs((y + 0.5) / size - 0.5);
+      const falloff = Math.max(0, 1 - 4 * (u * u + v * v));
+      const frame = era === "feudal"
+        ? clamp((0.344 - Math.max(u, v)) * 20, 0, 1)
+          * clamp((Math.min(Math.abs(u - 0.16), Math.abs(v - 0.16)) - 0.009) * 55, 0, 1)
+        : clamp((0.44 - u) * 16, 0, 1) * clamp((0.075 - Math.abs(v - 0.102)) * 28, 0, 1);
+      cells[y * size + x] = falloff * (frame * 0.255 + 0.032 * falloff);
+    }
+    floorPatterns.set(era, cells);
+    return cells;
   }
 
   // Largeurs projetées en unités de hauteur de mur. Même détourage et
@@ -18126,7 +19152,9 @@
       if (item) sources.push({ x: item.x, y: item.y, color: unit(color), power });
     };
     if (!game.duel) extra(mission.altar, [255, 196, 92], 0.5);
-    for (const lantern of mission.lanterns || []) extra(lantern, [255, 128, 190], 0.4);
+    for (const lantern of mission.lanterns || []) {
+      if (!game.takenPickupIds.has(lantern.id)) extra(lantern, [255, 128, 190], 0.4);
+    }
     for (const prop of interior.props) {
       // Même teinte sur le verre, le reflet et les parois voisines.
       if (game.sceneryFires.has(prop.id)) extra(prop, [255, 108, 38], 0.34);
@@ -18525,7 +19553,7 @@
     }
   }
 
-  function drawFpsAtmosphere(interior) {
+  function drawFpsAtmosphere(interior, visibleCells) {
     if (!interior) return;
     const { mission, air, cells, shaft } = interior;
     const p = mission.player;
@@ -18539,7 +19567,7 @@
     const color = ember ? "#ff9d53" : data ? "#6fefff" : `rgb(${interior.lamp})`;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    for (const cell of cells) {
+    for (const cell of visibleCells || cells) {
       const dx = cell.x - p.x, dy = cell.y - p.y;
       const depth = dx * cos + dy * sin;
       const side = dy * cos - dx * sin;
@@ -18648,7 +19676,7 @@
     return columns;
   }
 
-  function drawFpsFloor(player, scheme, interior, target) {
+  function drawFpsFloor(player, scheme, interior, target, hiddenRows = 0) {
     const source = interior?.source;
     const render = ensureFpsFloorRenderSurface();
     if (!render) {
@@ -18689,7 +19717,9 @@
     const centerY = court ? (court.start[1] + court.boss[1]) / 2 : 0;
     const [fogR, fogG, fogB] = scheme.fog;
 
-    for (let row = 0; row < horizon; row++) {
+    // Un mur remplit déjà toute la bande centrale dans les couloirs
+    // courts. Les rangées occultées n'ont besoin ni de mip ni de rayons.
+    for (let row = hiddenRows; row < horizon; row++) {
       // Même plan de caméra que les rayons des murs, échantillonné au
       // centre des pixels. Les plans horizontaux sont symétriques autour
       // de la hauteur de l'œil et se rejoignent sur l'horizon.
@@ -18750,7 +19780,10 @@
           green = base * Math.min(1.6, 0.26 + map[at + 1] * a + map[at + 4] * b2 + map[under + 1] * c2 + map[under + 4] * d2);
           blue = base * Math.min(1.6, 0.26 + map[at + 2] * a + map[at + 5] * b2 + map[under + 2] * c2 + map[under + 5] * d2);
         }
-        let glow = exposure * pool * pool * 0.105;
+        const uv = (Math.floor(v * size) * size + Math.floor(u * size)) * 4;
+        const beam = lit && interior ? interior.lightPattern[uv >> 2] * contact * exposure : 0;
+        const magenta = scheme.atlasId === "cyber" && v > 0.5 ? beam : 0;
+        let glow = beam - magenta;
         if (court) {
           // Cercles de pigment au sol, ancrés en coordonnées de la salle.
           const radius2 = (worldX - centerX) ** 2 + (worldY - centerY) ** 2;
@@ -18763,9 +19796,9 @@
         const offset = texels
           ? ((fy >> texels.shift) * texels.size + (fx >> texels.shift)) * 4 : 0;
         const pixel = source ? 0 : proceduralFpsFloorSample(worldX, worldY, scheme);
-        output[floor++] = (texels ? texels.pixels[offset] : pixel & 255) * red + fogR * fog + r * glow;
-        output[floor++] = (texels ? texels.pixels[offset + 1] : pixel >> 8 & 255) * green + fogG * fog + g * glow;
-        output[floor++] = (texels ? texels.pixels[offset + 2] : pixel >> 16 & 255) * blue + fogB * fog + b * glow;
+        output[floor++] = (texels ? texels.pixels[offset] : pixel & 255) * red + fogR * fog + r * glow + 252 * magenta;
+        output[floor++] = (texels ? texels.pixels[offset + 1] : pixel >> 8 & 255) * green + fogG * fog + g * glow + 66 * magenta;
+        output[floor++] = (texels ? texels.pixels[offset + 2] : pixel >> 16 & 255) * blue + fogB * fog + b * glow + 190 * magenta;
         output[floor++] = 255;
         // À mi-hauteur, le rayon réfléchi parcourt deux fois le trajet
         // œil-sol avant d'atteindre le plafond. Couper au premier mur.
@@ -18812,14 +19845,25 @@
             output[floor - 2] += exposure * 146;
           }
         }
-        const uv = (Math.floor(v * size) * size + Math.floor(u * size)) * 4;
-        output[roof++] = ceiling ? ceiling[uv] * exposure + fogR * fog : fogR;
-        output[roof++] = ceiling ? ceiling[uv + 1] * exposure + fogG * fog : fogG;
-        output[roof++] = ceiling ? ceiling[uv + 2] * exposure + fogB * fog : fogB;
+        // La lumière diffuse des objets atteint aussi les poutres. Les
+        // tubes conservent leur propre émission, même en fond de couloir.
+        const baseLight = exposure * (lit ? 0.84 : 0.66);
+        const bounce = lit ? 0.24 : 0.39;
+        output[roof++] = ceiling ? ceiling[uv] * (baseLight + red * bounce) + fogR * fog : fogR;
+        output[roof++] = ceiling ? ceiling[uv + 1] * (baseLight + green * bounce) + fogG * fog : fogG;
+        output[roof++] = ceiling ? ceiling[uv + 2] * (baseLight + blue * bounce) + fogB * fog : fogB;
         output[roof++] = 255;
       }
     }
-    render.context.putImageData(render.image, 0, 0);
+    // Dans un couloir court, deux petites copies évitent de transférer
+    // au GPU les lignes qui seront entièrement recouvertes par les murs.
+    const rows = horizon - hiddenRows;
+    if (touchDisplay?.matches && hiddenRows > horizon / 3) {
+      if (rows > 0) {
+        render.context.putImageData(render.image, 0, 0, 0, 0, renderWidth, rows);
+        render.context.putImageData(render.image, 0, 0, 0, horizon + hiddenRows, renderWidth, rows);
+      }
+    } else render.context.putImageData(render.image, 0, 0);
     target.drawImage(render.canvas, 0, 0, W, H);
   }
 
@@ -19172,14 +20216,32 @@
 
   function drawFpsGeometry(mission, scheme, interior, target) {
     const p = mission.player;
+    let minHalfHeight = H / 2;
+    let farthest = 0;
     for (let i = 0; i < wallRays.length; i++) {
       const ray = wallRays[i];
       ray.hit = castRay(mission, p.angle + ray.offset);
       const corrected = Math.max(0.08, ray.hit.dist * ray.correction);
       game.fps.zBuffer[i] = corrected;
       wallHalfHeights[i] = Math.round(H / (2 * corrected));
+      minHalfHeight = Math.min(minHalfHeight, wallHalfHeights[i]);
+      farthest = Math.max(farthest, corrected);
     }
-    drawFpsFloor(p, scheme, interior, target);
+    if (interior?.room) {
+      // Cache tactile du champ des particules. Les grains les plus éloignés
+      // du centre d'une case s'en écartent de moins de 0,7 unité.
+      const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+      const plane = Math.tan(FOV / 2);
+      const visible = interior.room.airCells ||= [];
+      visible.length = 0;
+      for (const cell of interior.cells) {
+        const dx = cell.x - p.x, dy = cell.y - p.y;
+        const depth = dx * cos + dy * sin;
+        if (depth >= -0.3 && depth <= Math.min(9, farthest + 0.7)
+            && Math.abs(dy * cos - dx * sin) <= depth * plane + 0.75) visible.push(cell);
+      }
+    }
+    drawFpsFloor(p, scheme, interior, target, minHalfHeight >> 1);
     for (let i = 0; i < wallRays.length; i++) {
       const half = wallHalfHeights[i];
       drawFpsWallColumn(wallRays[i].hit, i * 2, H / 2 - half, half * 2, game.fps.zBuffer[i], scheme, interior, target);
@@ -19210,7 +20272,8 @@
 
     // Les personnages et objets occultent le voile, les armes et le HUD
     // conservent leur contraste, même sous la source la plus proche.
-    drawFpsAtmosphere(interior);
+    drawFpsAtmosphere(interior, room?.airCells);
+    for (const enemy of mission.enemies) drawCrackedGround(enemy, mission);
     // Même profondeur perpendiculaire pour les objets, les acteurs et les
     // murs. La découpe par colonne conserve les bords encore visibles.
     const objects = mission.enemies.filter(isEnemyVisible);
@@ -19225,14 +20288,20 @@
     if (game.rangedViewTimer > 0) {
       const weapon = arsenalWeaponById(game.lastRangedWeaponId);
       const pose = displayFpsPose(playerShotPose(weapon, "fps"));
-      drawFpsPlayerBody(pose);
-      drawFpsRangedProjectile(weapon, pose);
+      const rig = akioProfilePose(null, true);
+      const image = playerWeaponBitmap(weapon, "fps");
+      if (!drawAkioTechnique(true, weapon, bitmapReady(image) ? image : playerWeaponBitmap(weapon, "side"), rig)) {
+        drawFpsPlayerBody(pose);
+        drawFpsRangedProjectile(weapon, pose);
+      } else if (rig.shot === "throwing") drawFpsRangedProjectile(weapon, pose, rig);
     } else {
       drawFpsWeapon();
     }
     drawHitConfirm();
     drawCrosshair();
-    const banner = liveBanner(mission.enemies.find(e => e.banner));
+    const owner = mission.enemies.find(e => e.banner);
+    if (owner?.rupture && isEnemyAlive(owner)) drawRuptureWarning(owner, mission);
+    const banner = liveBanner(owner);
     if (banner?.attack > 0) drawVolleyWarning(banner, mission);
     if (!game.transition && aimedAtBreach(mission, 1.12) && !nearestFpsTarget(mission, 1.12, 0.5)) {
       ctx.save();
@@ -19394,6 +20463,7 @@
       ctx.fillRect(Math.round(shadowCenter - w / 2), Math.round(projection.groundY - h / 2), w, h);
     }
 
+    if (requested !== "death") drawBossMantle(enemy, projection.screenX, projection.groundY, actorHeight);
     if (enemy.flash > 0) ctx.filter = "brightness(2.25) saturate(.28)";
     if (requested === "death" && animation !== "death") {
       ctx.globalAlpha *= clamp((enemy.deathTimer || 0) / ENEMY_DEATH_DURATION, 0, 1);
@@ -19793,7 +20863,7 @@
     ctx.restore();
   }
 
-  function drawFpsRangedProjectile(weapon, pose) {
+  function drawFpsRangedProjectile(weapon, pose, motion) {
     if (game.rangedViewTimer <= 0 || !weapon) return;
     const image = playerWeaponBitmap(weapon, "fps");
     const fallback = bitmapReady(image) ? image : playerWeaponBitmap(weapon, "side");
@@ -19807,8 +20877,9 @@
     // Une arme lancée quitte la main de la première pose, puis file au viseur.
     const hand = playerFrameWeaponRig("attack", 0, "fps")?.primaryHand
       || FPS_PLAYER_WEAPON_MOUNTS.attack[0];
-    const startX = FPS_VIEWMODEL_RECT.x + FPS_VIEWMODEL_RECT.width * hand[0];
-    const startY = FPS_VIEWMODEL_RECT.y + FPS_VIEWMODEL_RECT.height * hand[1];
+    const origin = motion ? akioShot(weapon, true, 0).fist : null;
+    const startX = origin?.[0] ?? FPS_VIEWMODEL_RECT.x + FPS_VIEWMODEL_RECT.width * hand[0];
+    const startY = origin?.[1] ?? FPS_VIEWMODEL_RECT.y + FPS_VIEWMODEL_RECT.height * hand[1];
     ctx.save();
     ctx.translate(
       startX + (W / 2 - startX) * progress,
@@ -19955,10 +21026,31 @@
     ctx.restore();
   }
 
+  function projectRoomFragment(p, camera) {
+    const cos = Math.cos(camera.angle), sin = Math.sin(camera.angle);
+    const dx = p.x - camera.x, dy = p.y - camera.y;
+    const depth = dx * cos + dy * sin;
+    if (depth < 0.25) return null;
+    const focal = W / (2 * Math.tan(FOV / 2));
+    const offset = (dy * cos - dx * sin) / depth;
+    const x = W / 2 + offset * focal;
+    if (x < 0 || x >= W || depth > game.fps.zBuffer[x >> 1]) return null;
+    const y = H / 2 + (0.5 - p.z) * H / depth;
+    if (y < 0 || y >= H) return null;
+    if (!p.kind) return { x, y };
+    const speed = p.vx * cos + p.vy * sin;
+    return { ...p, x, y, size: clamp(p.size * 1.9 / depth, 1, 13),
+      vx: (p.vy * cos - p.vx * sin - offset * speed) * focal / depth,
+      vy: (-p.vz * H - (y - H / 2) * speed) / depth };
+  }
+
   function drawFpsParticles(particles) {
     for (const p of particles) {
-      if (!p.screen) continue;
-      drawParticleMark(p, true);
+      if (p.screen) drawParticleMark(p, true);
+      else if (p.z != null && !game.settings?.reducedMotion) {
+        const point = projectRoomFragment(p, currentMission().player);
+        if (point) drawParticleMark(point, true);
+      }
     }
   }
 
@@ -20064,7 +21156,7 @@
       dom.bossHealth.style.width = Math.max(0, left.hp / left.maxHp) * 100 + "%";
       dom.partnerHealth.style.width = Math.max(0, right.hp / right.maxHp) * 100 + "%";
     } else if (boss) {
-      const phase = isMassiveEnemy(boss) ? ` · PHASE ${boss.massivePhase || 1}` : "";
+      const phase = boss.banner || isMassiveEnemy(boss) ? ` · PHASE ${boss.form || boss.massivePhase || 1}` : "";
       hudText(dom.bossName, `${String(boss.modularEntry?.name || "LE DAIMYŌ CORROMPU").toUpperCase()}${phase}`);
       dom.bossHealth.style.width = `${Math.max(0, boss.hp / boss.maxHp) * 100}%`;
     }
@@ -20589,7 +21681,10 @@
     }
     if (game.settings.reducedMotion) game.shake = 0;
   });
-  window.addEventListener("yomi:save-updated", () => {
+  window.addEventListener("yomi:save-updated", event => {
+    if (game.side.village && event.detail?.profile) {
+      Object.assign(game.side.village, villageProgress(currentSideArea(), event.detail.profile));
+    }
     window.setTimeout?.(refreshContinueState, 0);
   });
   window.setTimeout?.(refreshContinueState, 0);
@@ -20999,7 +22094,7 @@
           feetY: enemy.y + enemy.h,
           hp: enemy.hp,
           maxHp: enemy.maxHp,
-          phase: enemy.massivePhase || null,
+          phase: enemy.form || enemy.massivePhase || (enemy.banner ? 1 : null),
           detachablePartAttached: enemy.detachablePartAttached !== false,
           dead: Boolean(enemy.dead || enemy.dying || enemy.hp <= 0),
           ai: enemy.ai ? {
@@ -21039,7 +22134,7 @@
           presentationClass: isMassiveEnemy(boss) ? "massive" : "boss",
           hp: boss.hp,
           maxHp: boss.maxHp,
-          phase: boss.massivePhase || 1,
+          phase: boss.form || boss.massivePhase || 1,
           detachablePartAttached: boss.detachablePartAttached !== false,
           detachedHazard: boss.detachedEquipment
             ? { ...boss.detachedEquipment }
@@ -21209,7 +22304,7 @@
           x: enemy.x,
           y: enemy.y,
           hp: enemy.hp,
-          phase: enemy.massivePhase || null,
+          phase: enemy.form || enemy.massivePhase || (enemy.banner ? 1 : null),
           equipmentAttached: enemy.detachablePartAttached,
           dead: enemy.dead,
           radius: fpsEnemyRadius(enemy),

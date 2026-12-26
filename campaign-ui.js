@@ -67,6 +67,8 @@
     errandList: document.getElementById("errand-list"),
     escortCount: document.getElementById("escort-count"),
     escortList: document.getElementById("escort-list"),
+    villageCount: document.getElementById("village-count"),
+    villageList: document.getElementById("village-list"),
     passageCount: document.getElementById("passage-count"),
     passageList: document.getElementById("passage-list"),
     fragmentCount: document.getElementById("fragment-count"),
@@ -424,6 +426,18 @@
   }
 
   function renderQuests(snapshot) {
+    if (dom.villageCount && dom.villageList) {
+      const route = snapshot.completion.route;
+      const villages = route.flatMap(a => a.villages);
+      const open = villages.filter(v => v.stage === 2).length;
+      dom.villageCount.textContent = `Relais ouverts · ${open}/${villages.length}`;
+      dom.villageList.innerHTML = "<p>Sur la carte, repère les toits. Un foyer allumé attire une ronde. Sécurise la zone ou ramène les rescapés pour rouvrir le relais.</p>"
+        + route.map((act, i) => `<h4>Acte ${roman(i + 1)}</h4>` + act.villages.map(v => {
+          const label = ["Fermé", "En veille", "Ouvert"][v.stage];
+          const banners = v.banners.length ? "Fanions · " + v.banners.join(" et ") : "";
+          return `<p>${escapeHtml(v.area)} · <b>${label}</b></p><small>${escapeHtml([v.reunion, banners].filter(Boolean).join(" "))}</small>`;
+        }).join("")).join("");
+    }
     const escorts = snapshot.escorts || [];
     if (dom.escortCount && dom.escortList) {
       const safe = escorts.filter(r => r.state === "safe").length;

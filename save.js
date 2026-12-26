@@ -101,6 +101,10 @@
         hp: number(state.hp, 1, 0, 999999),
         maxHp: number(state.maxHp, state.hp || 1, 1, 999999),
         phase: number(state.phase, 1, 1, 12),
+        form: Math.floor(number(state.form, 1, 1, 3)),
+        scars: (Array.isArray(state.scars) ? state.scars : []).slice(-8)
+          .filter(p => Number.isFinite(p?.x) && Number.isFinite(p?.y))
+          .map(p => ({ x: number(p.x, 0, 0, 100000), y: number(p.y, 0, 0, 10000) })),
         dead: Boolean(state.dead),
         detachablePartAttached: state.detachablePartAttached !== false,
         brokenPropIds: uniqueStrings(state.brokenPropIds).slice(0, 16),

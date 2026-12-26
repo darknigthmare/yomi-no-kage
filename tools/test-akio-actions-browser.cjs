@@ -28,8 +28,7 @@ async function scenario(view) {
   check(state.status === "playing", "simulation en pause");
   let p = state.side.player;
   const draw = ctx.drawImage.bind(ctx);
-  // Les six cellules à haute résolution sont lues après la sélection du
-  // geste et de la pose par le moteur, avec l'arme équipée au départ.
+  // Observer les deux chemins de rendu, planche ou corps articulé.
   const scale = fps ? 1 : 2;
   const w = fps ? 640 : 156;
   const h = fps ? 360 : 126;
@@ -43,6 +42,7 @@ async function scenario(view) {
     const seen = new Set();
     for (let i = 0; i < length; i++) {
       let cell = -1;
+      actionProbe.articulated = null;
       const weapons = [];
       ctx.save();
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -62,6 +62,8 @@ async function scenario(view) {
       }
       ctx.drawImage = draw;
       ctx.restore();
+      const pose = actionProbe.articulated;
+      if (pose?.animation === action) cell = pose.frame;
       if (cell >= 0 && !seen.has(cell)) {
         if (expectedWeapon) {
           check(weapons.length === 1 && weapons[0] === expectedWeapon,
@@ -294,6 +296,12 @@ async function scenario(view) {
         window.actionProbe = { game: () => game, ctx, currentMission, drawSamurai2d, drawFpsWeapon,
           updateHud, bitmapAssets, ensureFpsPlayerAssets, playerWeaponBitmap, playerAttackSpec,
           currentPlayerWeapon, requestBitmap };
+        const paint = drawAkioTechnique;
+        drawAkioTechnique = (fps, weapon, image, rig) => {
+          if (!paint(fps, weapon, image, rig)) return false;
+          actionProbe.articulated = rig.pose;
+          return true;
+        };
         window.KageGame = {`);
       await route.fulfill({ response, body });
     });

@@ -50,6 +50,7 @@ async function audit() {
     const render = label => {
       const pose = fps ? playerCombatPose() : probe.sidePlayerPose(p);
       body = set[pose.animation];
+      probe.articulated = null;
       transform = null;
       palm = null;
       if (pose.animation === "interact" && pose.frame === 3) {
@@ -60,7 +61,8 @@ async function audit() {
       ctx.clearRect(0, 0, 640, 360);
       if (fps) drawFpsWeapon();
       else drawSamurai2d(p);
-      check(transform, label + " · planche absente");
+      check(transform || (probe.articulated?.animation === pose.animation && probe.articulated.frame === pose.frame),
+        label + " · geste absent");
       if (!fps) {
         const pixels = ctx.getImageData(198, 240, 244, 30).data;
         check(!pixels.some((v, i) => i % 4 !== 3 && v > 10), label + " · sous le sol");
@@ -208,6 +210,12 @@ async function audit() {
           playerCombatPose, sidePlayerPose, SIDE_WALK_DISTANCE_PER_FRAME,
           drawSamurai2d, drawFpsWeapon, currentMission, performInteraction, enterFps, collectFpsCache, collectLanterns,
           updateSidePickups, WEAPON_PHASE_DURATION, PLAYER_HURT_DURATION, PLAYER_ATTACK_ACTIVE_AT, PICKUP_COLORS, OBJECTIVE_CUES };
+        const paint = drawAkioTechnique;
+        drawAkioTechnique = (fps, weapon, image, rig) => {
+          if (!paint(fps, weapon, image, rig)) return false;
+          probe.articulated = rig.pose;
+          return true;
+        };
         window.KageGame = {`);
       await route.fulfill({ response, body });
     });

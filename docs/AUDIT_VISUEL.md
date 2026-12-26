@@ -6,6 +6,16 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Le retour des habitants](villages.jpg)
+
+Les 21 captures comparent un relais par acte, d’abord barricadé, puis éclairé et enfin ouvert. Les sauvegardes de contrôle isolent chaque étape. Un test parcourt les 84 états des 28 relais et allume les foyers en jeu. Il vérifie le passage des veilleurs entre les obstacles, leur alerte, le retour au calme et leur retrait des arènes verrouillées. Les cinq sauvetages ramènent dix habitants. Les sept héritages lèvent quatorze fanions, un au départ et un à destination. Le journal a été contrôlé en 360 × 740.
+
+### [Herbes, faisceaux et éclats](sillage.jpg)
+
+Dans les trois premières lignes, les racines restent sur le même appui au passage d’Akio. La lame projette les feuilles dans le sens du coup. Les premières captures ont révélé des tiges derrière les marches. Le placement tient désormais compte de la largeur dessinée de l’escalier, du relais, des objets à prendre et des portes. Les 124 touffes se répartissent dans les dix zones des trois premiers actes. La repousse dure cinq secondes. La réduction des mouvements fige les plantes et coupe les projections.
+
+Dans les trois intérieurs, les deux premières colonnes isolent le motif lumineux de la dalle, désactivé puis activé à caméra fixe. La dernière montre un impact d’armure après rotation. Un test effectue un demi-tour dans chacun des 17 intérieurs, masque un éclat derrière un mur puis contrôle ses rebonds sur le mur et le sol. La collecte des dix lanternes de sauvetage réduit aussi la lumière diffuse du lieu.
+
 ### [Pluie, lumière et reflets au sol](immersion.jpg)
 
 Les trois premières lignes suivent une averse dans la forêt de Kai, la clairière des bambous et les ruines du maglev. La caméra avance entre la deuxième et la troisième capture. Les rais de lumière et les silhouettes proches défilent à deux vitesses différentes. Les tests de pluie couvrent sept averses et six éclaircies, à deux cadences, ainsi que l’ajout d’une passerelle pendant la pluie.
@@ -173,6 +183,18 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Prises et visées en combat](gestes-combat.jpg)
+
+Les 32 captures montrent deux vues de la taille, de la remontée, de l’estoc, de la frappe lourde, de la garde, du changement d’arme et du tir. Le contrôle utilise les deux profils et la vue subjective. Sur six instants par geste, il compare les paumes aux pixels opaques de l’arme après rotation et recadrage. Le centre d’un profil de largeur impaire tombe à un demi-pixel du bord d’un pixel. Le test tient compte de cet ancrage et vérifie séparément le départ de l’éclair sur les trois armes à feu.
+
+Le relevé couvre 8 712 configurations de mêlée, 180 de tir et 13 992 points de prise, sans écart mesuré sur ces points. Il distingue 354 configurations où l’arme est masquée pendant la permutation ou le lancer. Les 54 contrôles de la bouche des canons respectent une tolérance de 0,01 pixel. L’alignement mesuré ne garantit pas la lisibilité de tous les gestes pendant un combat.
+
+### [Métamorphoses et ruptures du sol](phases-boss.jpg)
+
+Les recadrages isolent trois formes de chacun des dix boss latéraux et des deux boss des intérieurs. Six motifs d’auréole distinguent les silhouettes. Les douze attaques diffèrent par la disposition et la succession des impacts. Un premier coup vise une position signalée pendant 1,04 s. La Toile permet de sauter au-dessus de la zone. Face aux Neuf Queues, les marques se déploient perpendiculairement à la ligne du regard du boss.
+
+À 33 puis 16,67 ms, le test déclenche séparément les deux transitions, laisse Akio sur le premier impact puis le fait sortir de la salve suivante. Il vérifie les 24 transitions et la reprise de 65 marques au sol à chaque cadence. Une frappe puissante peut sauter la forme intermédiaire en partie normale. Les géants conservent leurs étapes de détachement d’équipement.
+
 ### [Prises articulées et escalade](poses-akio.jpg)
 
 Les 28 captures montrent sept séquences de quatre instants. Chaque famille de mêlée a sa trajectoire de charge et de finition. Pour chaque arme, le test échantillonne six instants de chaque geste, dans les deux sens en 2D et en vue subjective. Sur 1 584 configurations, les 2 664 points de prise coïncident avec les ancrages de l’arme. Le contrôle de l’escalade suit 70 positions sur les deux bords d’un même toit. Ces mesures portent sur les articulations calculées. Elles ne garantissent pas la lisibilité de chaque doigt sur un petit écran.
@@ -223,6 +245,8 @@ Deux mesures ciblées comparent la révision `6062668f` et les corrections. Pour
 
 ## Mesures de rendu tactile
 
+Sur trois orientations dans chacun des 17 intérieurs, les 51 images du décor et de l’air correspondent pixel par pixel au calcul sans sélection des cases ni copie partielle. Pour cette série, le jeu transfère 5 604 lignes de sol et de plafond au lieu de 9 180, soit 39 % de moins. À caméra fixe, il ne parcourt que les 477 cases candidates aux effets atmosphériques sur 10 341. Ce relevé mesure le volume de travail évité. Il ne prédit pas la cadence sur téléphone.
+
 Mesures locales en mode Économe sous Chromium avec écran tactile émulé de 812 × 375 et rapport de pixels de 2. Chaque valeur est la médiane de 11 séries alternées de 25 images. Elle mesure le temps de rendu dans ce banc d’essai. La fréquence réellement affichée sur téléphone dépend aussi du matériel et de la charge du navigateur.
 
 | Scène | Avant | Avec cache |
@@ -250,7 +274,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

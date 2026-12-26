@@ -40,6 +40,8 @@ route complète de la forêt de Kai au Shogun Zero :
 | Parallaxe et météo | 7 à 8 plans par zone, 12 ambiances 2D, alternance pluie et éclaircies dans 13 zones |
 | Rencontres facultatives | 7 escortes, 7 embuscades et 7 héritages |
 | Arènes avec renfort du scribe | 10 en 2D et 2 en FPS |
+| [Formes des boss](docs/phases-boss.jpg) | 36 formes, 12 attaques de rupture du sol |
+| [Relais de village](docs/villages.jpg) | 28 relais et 5 retours de rescapés |
 | Largeur 2D cumulée | 86 400 px |
 
 Le jeu possède également un refuge, quatre services, quatre contrats, une
@@ -363,13 +365,17 @@ Aux [gestes avancés](docs/mouvements-avances.jpg) s’ajoutent des
 [poses articulées](docs/poses-akio.jpg). Akio pose ses deux mains sur le
 rebord puis reprend appui avec le pied. La charge et la finition varient
 selon les huit familles de mêlée. Les 44 armes partagent ces mouvements.
+Les [gestes de combat](docs/gestes-combat.jpg) couvrent aussi les trois
+coups légers, le coup lourd bref, la garde, la parade, la riposte, le
+changement d’arme et les dix armes de tir. Les 204 poses en planches et les
+positions calculées des articulations sont comptées séparément.
 
 Prochaines animations à travailler
 
-1. Dessiner les variantes de garde et de visée par famille d’arme.
+1. Vérifier la lisibilité de la garde de profil quand une manche masque la prise.
 2. Vérifier la lisibilité du freinage et de la charge sur écran tactile.
-3. Étendre les prises articulées aux enchaînements légers et au coup lourd bref.
-4. Soigner les transitions d’entrée, de sortie et d’impact en FPS.
+3. Vérifier les interruptions entre tir, esquive et reprise de garde.
+4. Affiner les réceptions en pente et le contact avec les rebords courts.
 
 Critères de sortie :
 
@@ -396,7 +402,10 @@ la lisibilité des plaques sous une cape et dans les groupes serrés.
 Dans les [douze arènes de campagne](docs/arenes-vivantes.jpg), le scribe
 enchaîne après une attaque de boss et adapte sa réponse aux coups d’Akio.
 La hampe et les accessoires fragiles peuvent céder sous une frappe du boss.
-Ce renfort commun laisse encore à chaque boss ses techniques propres à développer.
+Chacun de ces combats dispose aussi de [trois formes](docs/phases-boss.jpg)
+et d’une rupture distincte. Un impact répété sur un sol fissuré augmente le
+rayon de destruction et peut étourdir le boss. Les tests isolés suivent
+24 transitions de forme et la reprise de 65 impacts à deux cadences.
 
 Travail restant :
 
@@ -405,8 +414,7 @@ Travail restant :
 - faire utiliser aux groupes l’encerclement, le retrait et les renforts ;
 - régler les patrouilles par plateforme et les lignes de vue ;
 - compléter les enchaînements exclusifs, les faiblesses et les arènes propres aux boss ;
-- lier les boss massifs au décor sans les transformer en simples sprites plus
-  grands ;
+- vérifier que le joueur identifie la possibilité d’attirer le boss sur une fissure ;
 - équilibrer la transition 2D/FPS des boss multi-vues.
 
 Critères de sortie :
@@ -421,8 +429,9 @@ Critères de sortie :
 
 Sur les douze essais sans répétition de zone, les quatre installations et
 le katana atteignent le niveau 5. Les vingt recharges facultatives du profil
-qui tire en 2D coûtent 2 175 à 2 220 mon. Il reste à comparer ce budget à
-celui de joueurs qui changent souvent d’arme ou manquent des contrats.
+qui tire en 2D coûtent 2 310 mon. Les 14 provisions sont consommées dans
+chaque essai. Il reste à comparer ce budget à celui de joueurs qui changent
+souvent d’arme ou manquent des contrats.
 
 Présent :
 
@@ -463,10 +472,13 @@ Les [sept escortes](docs/escortes.jpg) débloquent trois provisions et quatre
 tamahaganes. Six héritages relient deux époques. Le dernier relie les rails
 du maglev au cœur de Neo-Edo. Les essais économiques de la route principale
 laissent ces récompenses facultatives de côté.
+Les [28 relais](docs/villages.jpg) changent d’état avec les foyers,
+les zones sécurisées et les sauvetages. Dix habitants reviennent après
+les cinq sauvetages. Deux fanions matérialisent chaque héritage.
 
 - relire les introductions et bilans du journal et mettre les transitions en scène ;
 - ajouter dialogues de refuge, survivants et antagonistes ;
-- montrer dans les décors les conséquences déjà racontées par les héritiers ;
+- donner aux héritiers des répliques qui évoquent le retour des rescapés ;
 - intégrer journaux, indices et codex sans interrompre le rythme ;
 - relire le vocabulaire, les noms et la chronologie avec la bible de lore ;
 - produire une fin complète et ses variantes si les choix deviennent
