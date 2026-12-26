@@ -686,7 +686,7 @@
       if ((this._weatherReadyAt.get(cue) || 0) > now) return false;
       this._weatherReadyAt.set(cue, now + WEATHER_INTERVAL[cue]);
 
-      const destination = this.ambienceGain;
+      const destination = cue === "rain" && this.roomResponse ? this.roomResponse.rain : this.ambienceGain;
       const localized = Number.isFinite(position.pan);
       const pan = localized ? clamp(position.pan, -1, 1) : Math.random() * 1.2 - 0.6;
       const echoPan = localized ? pan * 0.58 : -pan;
@@ -1204,6 +1204,35 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "ascent":
+          // La roue porte la charge puis la chaîne accroche le cran suivant.
+          noise(0, 115, 0.82, 0.16, { endFrequency: 330, attack: 0.08, pan });
+          for (let n = 0; n < 5; n++) {
+            noise(n * 0.117, 1770, 0.09, 0.068, { endFrequency: 410, pan });
+          }
+          tone(0.61, 171, 53, 0.18, 0.12, "triangle", pan);
+          break;
+        case "mechanism":
+          noise(0, 680, 0.21, 0.104, { endFrequency: 135, pan });
+          noise(0.128, 2480, 0.077, 0.128, { endFrequency: 680, pan });
+          tone(0.135, 465, 304, 0.1, 0.059, "triangle", pan);
+          break;
+        case "height-vault":
+          noise(0, 225, 0.33, 0.145, { endFrequency: 91, pan });
+          for (const f of [744, 1735, 2837]) tone(0.19, f, f * 0.99, 0.87, 0.031, "sine", pan);
+          break;
+        case "convoy-arrival":
+        case "convoy-leave": {
+          const leaving = cue === "convoy-leave";
+          for (let i = 0; i < 3; i++) {
+            const delay = i * (leaving ? 0.129 : 0.175);
+            const gain = (leaving ? 3 - i : i + 1) * 0.011;
+            if (i !== 1) noise(delay, 870, 0.105, 2 * gain, { endFrequency: 180, pan });
+            for (const f of [1320, 3734]) tone(delay + 0.042, f, f * 0.98, 0.28, gain, "sine", pan);
+          }
+          if (leaving) noise(0.36, 740, 0.48, 0.097, { attack: 0.075, endFrequency: 82, pan });
+          break;
+        }
         case "hatch":
           noise(0, 580, 0.38, 0.11, { endFrequency: 130, attack: 0.041, pan });
           tone(0.06, 405, 163, 0.28, 0.031, "triangle", pan);
@@ -1558,6 +1587,7 @@
         });
       });
       this._spatialNodes.clear();
+      this.roomResponse = null;
       this._weatherReadyAt.clear();
       this._guardReadyAt = 0;
       this._echoReadyAt = 0;
@@ -1609,6 +1639,59 @@
 
     _outputVolume() {
       return this._background || this.muted ? 0 : this.masterVolume;
+    }
+
+    // Deux premières réflexions indépendantes sans boucle de rétroaction.
+    // Les sons directs restent sur leur bus. Seuls les effets atteignent les
+    // parois, puis le volume principal et le limiteur. Aucun envoi musical.
+    setRoomResponse({ left, right, reflectivity, shelter = 0, opening = 0 }) {
+      const ac = this.context;
+      if (!ac?.createDelay || !ac.createStereoPanner || !ac.createBiquadFilter) return;
+      if (!this.roomResponse) {
+        const walls = [-0.84, 0.84].map(side => {
+          const delay = ac.createDelay(0.16);
+          const tone = ac.createBiquadFilter();
+          const pan = ac.createStereoPanner();
+          const wet = ac.createGain();
+          wet.gain.value = 0;
+          pan.pan.value = side;
+          tone.type = "lowpass";
+          tone.Q.value = 0.45;
+          this.sfxGain.connect(delay);
+          delay.connect(tone);
+          tone.connect(pan);
+          pan.connect(wet);
+          wet.connect(this.masterGain);
+          return { delay, tone, wet };
+        });
+        const rain = ac.createBiquadFilter();
+        rain.type = "lowpass";
+        rain.Q.value = 0.45;
+        const port = ac.createStereoPanner(), roof = ac.createGain();
+        rain.connect(port);
+        port.connect(roof);
+        roof.connect(this.ambienceGain);
+        this.roomResponse = { walls, rain, roof, port };
+      }
+      const { walls, rain, roof, port } = this.roomResponse;
+      const now = ac.currentTime;
+      const adjust = (param, value) => {
+        if (param.value === value) return;
+        param.cancelScheduledValues(now);
+        param.setTargetAtTime(value, now, 0.032);
+      };
+      for (let i = 0; i < walls.length; i++) {
+        const { delay, wet, tone } = walls[i];
+        const d = clamp(i ? right : left, 0.45, 24);
+        // Aller-retour de l'onde à 343 m/s, avec absorption dans l'air.
+        adjust(delay.delayTime, 2 * d / 343);
+        adjust(tone.frequency, 750 + 5300 * reflectivity / (1 + d * 0.18));
+        adjust(wet.gain, 0.31 * reflectivity / (1 + d * 0.23));
+      }
+      // Filtrer aussi l'averse déjà en cours quand Akio s'abrite.
+      adjust(rain.frequency, 15500 * Math.pow(0.055, shelter));
+      adjust(roof.gain, 1 - 0.61 * shelter);
+      adjust(port.pan, opening * shelter * 0.68);
     }
 
     _canPlay(busVolume = this.sfxVolume) {

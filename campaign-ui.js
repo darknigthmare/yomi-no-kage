@@ -73,6 +73,8 @@
     interiorCount: document.getElementById("interior-count"),
     villageList: document.getElementById("village-list"),
     passageCount: document.getElementById("passage-count"),
+    heightCount: document.getElementById("height-count"),
+    heightList: document.getElementById("height-list"),
     passageList: document.getElementById("passage-list"),
     fragmentCount: document.getElementById("fragment-count"),
     fragmentList: document.getElementById("fragment-list"),
@@ -475,6 +477,13 @@
           <small>${escapeHtml(echo)}</small>`;
       }).join("");
     }
+    if (dom.heightCount && dom.heightList && snapshot.heights) {
+      const entries = snapshot.heights;
+      dom.heightCount.textContent = "Galeries FPS · " + entries.filter(x => x.state === "found").length + "/" + entries.length;
+      dom.heightList.innerHTML = "<p>Monte aux échelles cyan. Résous les mécanismes sur les balcons roses pour ouvrir la grille dorée.</p>"
+        + entries.map(e => "<p>" + escapeHtml(e.title) + " · " + escapeHtml(e.state === "found" ? e.token
+          : e.state === "open" ? "Grille ouverte" : e.state ? "En cours" : "À trouver") + "</p>").join("");
+    }
     if (dom.passageCount && dom.passageList && snapshot.passages) {
       const { bridges, walls } = snapshot.passages;
       const count = items => items.filter(item => item.open).length;
@@ -494,15 +503,20 @@
       const streets = snapshot.streets;
       const jobs = streets.reduce((n, s) => n + Number(s.day) + Number(s.night), 0);
       const safe = streets.filter(s => s.protected).length;
+      const departed = Object.values(snapshot.convoys || {}).filter(c => c.state === "safe").length;
       dom.streetCount.textContent = `Vie des rues · Services ${jobs}/${streets.length * 2} · Abris ${safe}/${streets.length}`;
       const explain = "<p>Aide les équipes de jour (5 h – 17 h) et de nuit (17 h – 5 h). Préviens ensuite le responsable. Lors des intempéries, rejoins le losange orange et fixe chaque attache depuis le sol.</p>";
-      dom.streetList.innerHTML = explain + streets.map(s => {
+      const guide = snapshot.convoys ? `<p>Convois repartis · ${departed}/${streets.length}. Au repère rose, aide le voyageur puis suis le marquage au sol. La prime est de 20 mon.</p>` : "";
+      dom.streetList.innerHTML = explain + guide + streets.map(s => {
         const status = s.protected ? "Abri consolidé" : s.ready ? "Prévenir " + s.host
           : s.step ? s.hazard + " · Attache " + s.step + "/" + s.anchors
           : s.day || s.night ? "Risque local · " + s.hazard : "Aider une équipe";
         const team = s.day && s.night ? "Jour et nuit" : s.day ? "Jour" : s.night ? "Nuit" : "Aucune relève";
+        const c = snapshot.convoys?.[s.id];
+        const convoy = c ? `<p>${escapeHtml(c.name)} · ${escapeHtml(c.goods)} · ${c.state === "safe"
+          ? "En route" : c.state === "waiting" ? "Halte" : "Aide en cours"}</p>` : "";
         return `<h4>${roman(s.act)} · ${escapeHtml(s.name)}</h4><p>${escapeHtml(s.title)} · ${escapeHtml(s.host)}</p>
-          <small>${team} · ${escapeHtml(status)}</small>`;
+          <small>${team} · ${escapeHtml(status)}</small>${convoy}`;
       }).join("");
     }
     const mail = snapshot.mail || [];

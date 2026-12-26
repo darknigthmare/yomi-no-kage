@@ -66,6 +66,10 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Contres et projections](docs/contre-attaques.jpg) | 12 chefs qui anticipent les coups, cinq ripostes et des collisions en 2D et FPS |
 | [Vie des rues](docs/rues-vivantes.jpg) | 28 abris à consolider, 89 attaches et 12 phénomènes locaux |
 | [Au-dessus des rues](docs/hauteurs.jpg) | Deux plans de parallaxe supplémentaires dans les 28 zones |
+| [Galeries FPS](docs/hauteurs-fps.jpg) | 17 étages facultatifs, 51 balcons et quatre familles d’énigmes |
+| [Appuis et prises](docs/mouvement-combat.jpg) | Sept séquences de combat vues de profil et à la première personne |
+| [Convois](docs/convois.jpg) | 28 voyageurs à dépanner, six types d’attelages et sept incidents |
+| [De la pluie aux braises](docs/brume-et-pluie.jpg) | Deux nappes de brume, gouttes aux rebords et foyers en 2D et FPS |
 | [Chroniques en scène](docs/chroniques.jpg) | 12 face-à-face, 12 victoires, 6 traversées, 38 dialogues |
 | [Métamorphoses des boss](docs/phases-boss.jpg) | 12 combats de campagne, 3 formes chacun et 12 attaques de rupture |
 | [Herbes et lumière](docs/sillage.jpg) | 124 touffes dans 10 zones, projections au sol dans les 17 intérieurs FPS |
@@ -142,6 +146,14 @@ mémoire avec un avertissement. Quitter la page avant la reprise des écritures
 peut alors faire perdre des progrès.
 
 ## Exploration
+
+**Convois.** Cherche le chariot rose sur la minicarte. Une fois le danger
+écarté, approche le conducteur et utilise `E`, `RB` ou l’action tactile.
+Suis ensuite les marques au sol et utilise la même commande à chaque
+étape. Devant une monture effrayée, reste immobile un instant. Si une
+charge s’est renversée, soulève le sac puis rapporte-le à la charrette.
+Tu peux reprendre plus tard. Chaque départ rapporte **20 mon** une seule
+fois. Le journal suit les 28 haltes dans **Convois repartis**.
 
 Dans chaque acte, deux chemins en hauteur mènent chacun à un fragment et
 rejoignent la rue. [Voir les sept nouveaux parcours](docs/parcours-hauts.jpg).
@@ -261,6 +273,12 @@ le ki, la posture et la souillure ne demandent aucun soin.
 
 ## Combat et difficulté
 
+Le [mouvement des armes](docs/mouvement-combat.jpg) suit les appuis d’Akio.
+Pendant la marche, le pied au sol reste en place jusqu’au prochain pas.
+À l’arrêt, le poids passe vers l’avant pendant la frappe. En vue FPS,
+observe la main d’appui pendant un revers et le recul des coudes au choc.
+Les commandes, les coûts et les dégâts restent identiques.
+
 **[Déjouer un contre](docs/contre-attaques.jpg).** Après une fracture, le
 chef retient pendant **2,2 secondes** le type de coup qui vient de le toucher.
 Si le message « Léger anticipé » apparaît, passe à une frappe lourde ou au
@@ -356,6 +374,11 @@ Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 | Vétéran | 125 % | 90 % | 130 ms |
 
 ## Ciel, lumière et chargement
+
+Sous un auvent, la pluie s’assourdit du côté abrité. Près d’une ouverture,
+les gouttes restent audibles de ce côté. En intérieur, le délai de l’écho
+des pas et des impacts dépend de la distance aux parois de gauche et de
+droite. La fumée des foyers et la brume se figent en mouvement réduit.
 
 La campagne commence à **7 h 30**. Une [journée complète](docs/lumiere.jpg)
 dure **12 minutes de jeu**. L’heure de la minicarte suit la sauvegarde.
@@ -477,6 +500,14 @@ chaque chasse et rend à Akio ses ressources de campagne.
 Les **17 intérieurs FPS** comprennent sept missions de campagne, cinq
 missions historiques et [cinq sauvetages](docs/sauvetages.jpg). Chaque acte
 propose maintenant au moins un intérieur facultatif.
+
+**Galeries FPS.** Dégage le pied de l’échelle cyan et monte avec `E`.
+Utilise les commandes de déplacement habituelles. Sur les trois balcons,
+`E` active les signes, pose les poids, oriente les lentilles ou inverse
+les voyants selon le lieu. Suis l’indice en bas de l’écran, puis rejoins
+le coffre doré pour un souvenir et **1 tamahagane**. Redescends avec `V`
+ou avec `E` près de l’échelle. Une grille ouverte le reste. Si tu quittes
+l’étage avant de l’ouvrir, il faudra recommencer l’énigme.
 
 Dans les actes I, II, III, VI et VII, monte sur les deux passerelles qui mènent
 au portique éclairé et presse `E`. Récupère les deux lanternes signalées en

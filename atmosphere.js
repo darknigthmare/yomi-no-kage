@@ -276,6 +276,31 @@
     return sheet;
   }
 
+  // Volutes partagées entre les bancs de brume et les foyers des deux vues.
+  // Une petite empreinte translucide par matière, sans lecture du framebuffer.
+  const plumes = new Map();
+  function plume(color) {
+    if (plumes.has(color)) return plumes.get(color);
+    const sheet = document.createElement("canvas");
+    sheet.width = 120;
+    sheet.height = 64;
+    const c = sheet.getContext("2d");
+    for (let n = 0; n < 36; n++) {
+      const u = fract(n * 0.618) - 0.5;
+      const x = 60 + u * 78;
+      const y = 33 + Math.sin(u * 18) * 6 + Math.sin(n * 17) * 6;
+      const r = 9 + Math.round(10 * fract(n * 0.413));
+      const halo = c.createRadialGradient(x, y, 0, x, y, r);
+      halo.addColorStop(0, color + "84");
+      halo.addColorStop(0.52, color + "43");
+      halo.addColorStop(1, color + "00");
+      c.fillStyle = halo;
+      c.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    plumes.set(color, sheet);
+    return sheet;
+  }
+
   function create(area, ground, width, roomCue, street) {
     const kind = area?.scenery?.weather;
     const wet = kind === "rain" || kind === "storm";
@@ -360,6 +385,14 @@
       top = skyline(scene, ground);
       sites = contactSites(scene, top, spacing, wet);
       drops = changeable ? contactSites(scene, top, 12, true) : sites;
+    }
+    function coverAt(x, ear) {
+      const col = Math.round(x);
+      if (!top || !(top[col] < ear)) return;
+      let left = 1, right = 1;
+      while (left < 72 && top[col - left] < ear) left++;
+      while (right < 72 && top[col + right] < ear) right++;
+      return { shelter: Math.min(1, Math.min(left, right) / 32), opening: (left - right) / 72 };
     }
     const pools = rainZone || leak
       ? area.props.filter(p => lamps[p.file] || /lantern|lanterne|vending|torii|generator|neon|foyer-incendie/.test(p.file))
@@ -717,6 +750,73 @@
       ctx.restore();
     }
 
+    // Deux nappes de condensation au ras de la route. Le bord d'une nappe
+    // est déjà hors champ lorsqu'elle revient de l'autre côté de l'écran.
+    function haze(ctx, cam, day, still) {
+      if (!area || typeof document === "undefined" || !document.createElement || !ctx.drawImage) return;
+      const damp = Math.max(rainfall, puddle, leak ? 0.74 : 0);
+      const layer = exterior ? 0.06 + day.twilight * 0.17 + day.night * 0.047 : 0.093;
+      const density = Math.min(0.47, layer + damp * 0.21 + (still ? 0 : flash()) * 0.15);
+      const sheet = plume(area.scenery.mist);
+      const motion = still ? 0 : time;
+      const drift = still ? 0 : exterior ? wind : time * 5;
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 10; i++) {
+        const near = i > 4;
+        const z = near ? 0.89 : 0.59;
+        const phase = i * 1.71 + seed;
+        const span = width + 520;
+        const size = 300 + Math.floor(142 * fract(phase));
+        const offset = (still ? 0 : -cam * z) + drift * z + 36 * Math.sin(phase + motion * 0.24);
+        const x = Math.round(wrap((i % 5) * span / 5 + seed * 31 + offset, span)) - 260;
+        const h = Math.round((near ? 50 : 110) + 35 * damp + 10 * Math.cos(motion * 0.65 + phase));
+        const base = ground - (near ? 0 : 25);
+        ctx.globalAlpha = density * (0.77 + 0.15 * Math.sin(phase + motion * 0.36));
+        ctx.drawImage(sheet, x - Math.round(size / 2), base - h, size, h);
+      }
+      ctx.restore();
+    }
+
+    // L'eau s'accumule au rebord exposé. Chaque filet se termine exactement
+    // sur le premier appui sous la gouttière, sans traverser les paliers.
+    function runoff(ctx, cam) {
+      if (!rainZone || rainfall <= 0.36 || typeof document === "undefined" || !ctx.drawImage) return;
+      const flow = (rainfall - 0.36) / 0.64;
+      const spray = plume("#b2e3fd");
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (const drop of drops) {
+        const x = drop.x - cam;
+        const { origin, y, left, right, phase } = drop;
+        if (origin == null || y - origin < 27 || x < -30 || x > width + 30) continue;
+        const beat = time * 2.4 + phase * 7;
+        const rush = flow * (0.53 + 0.3 * Math.sin(beat) + 0.16 * gust);
+        ctx.fillStyle = "#bceaff";
+        const edge = right > left ? 1 : -1;
+        const length = y - origin;
+        ctx.globalAlpha = 0.26 * rush;
+        ctx.fillRect(x, origin, 1, length);
+        for (let i = 0; i < 6; i++) {
+          const age = fract(beat * 0.4 + i * 0.167);
+          const bottom = Math.round(length * age * age);
+          const size = Math.min(bottom, 1 + Math.round(12 * age));
+          ctx.globalAlpha = rush * (0.38 + 0.18 * Math.sin(i + beat));
+          const side = i % 2 && (edge > 0 ? right : left) > 0 ? edge : 0;
+          ctx.fillRect(x + side, origin + bottom - size, 1, size);
+        }
+        ctx.globalAlpha = rush * 0.41;
+        ctx.drawImage(spray, x - 21, y - 15, 42, 15);
+        for (let n = 0; n < 5; n++) {
+          const t = fract(time * 3.19 + n * 0.213 + phase);
+          const dx = (n % 2 ? right : -left) * t;
+          ctx.globalAlpha = rush * (1 - t);
+          ctx.fillRect(x + Math.round(dx), y - 1 - Math.round(t * (1 - t) * (18 + 4 * n)), 1, 1);
+        }
+      }
+      ctx.restore();
+    }
+
     function illuminate(ctx, lamp, left, base, w, h, phase, reflection = false) {
       const alpha = ctx.globalAlpha;
       ctx.fillStyle = lamp.color;
@@ -999,7 +1099,7 @@
 
     return {
       advance, lightning, rear, front, signal, propEffect, reflect, setPlatforms, disturb, drawPlants,
-      surfaceAt, footprint, drawTracks,
+      surfaceAt, footprint, drawTracks, coverAt, haze, runoff,
       kindle, spread, splashAt, spill,
       get hasWater() { return water.some(w => w.half); },
       get wet() { return rainZone && puddle > 0.23; },
@@ -1018,5 +1118,5 @@
     };
   }
 
-  host.KageAtmosphere = { create, daylight, sunPosition, drawHour };
+  host.KageAtmosphere = { create, daylight, sunPosition, drawHour, plume };
 })(typeof window !== "undefined" ? window : module.exports);

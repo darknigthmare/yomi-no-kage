@@ -43,6 +43,8 @@ route complète de la forêt de Kai au Shogun Zero :
 | Missions FPS obligatoires | 7 |
 | Missions FPS historiques | 5 |
 | Sauvetages FPS | 5 missions et 10 lanternes |
+| [Galeries FPS](docs/hauteurs-fps.jpg) | 17 étages, 51 balcons et 17 souvenirs |
+| [Convois](docs/convois.jpg) | 28 haltes, 7 incidents et 6 types d’attelages |
 | Défi des treize | 4 arènes et 13 duels FPS chronométrés |
 | La procession des six | 6 nouvelles salles et 6 boss en série |
 | Serments de minuit | 6 arènes avec objectifs de combat et records séparés |
@@ -337,6 +339,12 @@ Critères de sortie :
 
 ### P1.3 — enrichir les objectifs
 
+Les 17 intérieurs permettent de monter à l’étage, résoudre une énigme et
+redescendre au même endroit. Les 28 rues proposent chacune un dépannage
+de convoi. Ces objectifs restent facultatifs. Vérifier en partie libre si
+les joueurs distinguent le chariot rose des autres services et repèrent
+l’échelle cyan sans quitter leur trajectoire de combat.
+
 Le runtime contient déjà 28 objectifs :
 
 - 9 éliminations de boss ;
@@ -380,6 +388,10 @@ Les [gestes de combat](docs/gestes-combat.jpg) couvrent aussi les trois
 coups légers, le coup lourd bref, la garde, la parade, la riposte, le
 changement d’arme et les dix armes de tir. Les 204 poses en planches et les
 positions calculées des articulations sont comptées séparément.
+
+Les [appuis et transferts de poids](docs/mouvement-combat.jpg) suivent
+la distance parcourue. Le test couvre la marche en ligne droite, les
+frappes à l’arrêt et en mouvement et la liaison entre parade et riposte.
 
 Prochaines animations à travailler
 
@@ -522,6 +534,12 @@ Critères de sortie :
 - test sur au moins deux téléphones physiques de tailles différentes.
 
 ### P2.3 — musique, SFX et mix
+
+Le [passage sous abri](docs/brume-et-pluie.jpg) filtre la pluie. Les
+réflexions des pas et des impacts suivent la distance aux deux parois.
+Les 235 rendus stéréo automatisés incluent cinq signaux pour les galeries
+et les convois. Vérifier à l’écoute le passage de la rue à une salle,
+puis la distinction entre clochettes du convoi et alertes de combat.
 
 - remplacer ou compléter les boucles Web Audio par une direction musicale
   authored ;

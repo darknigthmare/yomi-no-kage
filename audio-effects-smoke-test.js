@@ -21,7 +21,8 @@ const effects = {
     "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn", "phase-shift", "foliage",
     "pincer", "watch-cover", "chronicle-boss", "chronicle-era", "chronicle-win", "brush-fire", "douse",
     "hatch", "vault-open", "duo-call", "plate-fall", "street-call", "street-thanks",
-    "street-alarm", "street-safe", "boss-counter", "body-fall"],
+    "street-alarm", "street-safe", "boss-counter", "body-fall", "ascent", "mechanism",
+    "height-vault", "convoy-arrival", "convoy-leave"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 

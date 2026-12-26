@@ -4332,6 +4332,7 @@
     side.areaId = areaId;
     side.roadside = roadsideLife(areaId);
     side.post = null;
+    side.convoy = null;
     side.village = villageStreet(areaId);
     side.room = null;
     side.guide = side.litPlatforms = null;
@@ -4800,10 +4801,13 @@
     const acts = campaignActs();
     return {
       completion: chronicleProgress(profile, acts),
+      heights: window.KageHeights?.journal(profile.decisions || {}),
       duels: duelRoster(profile),
       travel: linkedCheckpoints(profile),
       mail: travelJournal(profile.decisions || {}),
       streets: window.KageDailyLife?.journal(profile.decisions || {}),
+      convoys: window.KageConvoys && Object.fromEntries((window.KageLevels?.campaignRuntime?.linearRoute || [])
+        .map(id => [id, window.KageConvoys.journal(id, profile.decisions || {})])),
       escorts: escortJournal(profile.decisions || {}),
       // Le suivi des chemins facultatifs ne modifie pas les points de la chronique.
       passages: {
@@ -5372,6 +5376,55 @@
     playAudio("playWeather", cue, strength * (origin?.gain ?? 1), origin || undefined);
   }
 
+  // Distances acoustiques en mètres. Utiliser les obstacles de jeu et le
+  // même profil de toiture que la pluie, sans relire les pixels du décor.
+  function listenerSpace() {
+    if (game.mode === "fps") {
+      const m = currentMission();
+      const room = m.gallery || m;
+      const p = room.player;
+      const wall = side => castRay(room, p.angle + side * Math.PI / 2).dist * 2.4;
+      return { left: wall(-1), right: wall(1), reflectivity: fpsFootstepSurface() === "tatami" ? 0.57 : 0.87 };
+    }
+    const r = game.side.room;
+    if (r) {
+      const x = r.player.x + r.player.w / 2;
+      const start = r.mine ? 0 : r.revealed ? r.west : 0;
+      const end = r.mine?.width || (r.open ? r.east : r.partition);
+      return { left: (x - start) / 39, right: (end - x) / 39,
+        reflectivity: r.mine ? 0.96 : r.type ? 0.74 : 0.53, shelter: 1 };
+    }
+    const p = game.side.player;
+    const x = p.x + p.w / 2;
+    const area = currentSideArea();
+    const roof = currentAtmosphere()?.coverAt(x, p.y + p.h * 0.24);
+    const interior = area.scenery?.panorama && area.scenery.panorama !== "clinic";
+    let left = x, right = area.width - x;
+    for (const portal of sideBlockedPortals()) {
+      const b = sidePortalBarrier(portal);
+      if (b.right <= x) left = Math.min(left, x - b.right);
+      if (b.left >= x) right = Math.min(right, b.left - x);
+    }
+    const cover = roof?.shelter || 0;
+    const limit = interior ? 260 : 870 - 650 * cover;
+    return { left: Math.min(left, limit) / 39, right: Math.min(right, limit) / 39,
+      reflectivity: interior ? 0.65 : 0.14 + 0.35 * cover, ...roof };
+  }
+
+  function updateAcoustics(dt) {
+    if (!window.gameAudio?.setRoomResponse || !window.gameAudio.context) return;
+    // L'horloge de la rue est arrêtée dans un relais. L'écoute y suit
+    // quand même le joueur, y compris au fond d'un puits.
+    const room = game.side.room;
+    const m = game.mode === "fps" ? currentMission() : null;
+    const place = m?.gallery || m || room?.mine || room || currentSideArea();
+    if (!place) return;
+    if (place === game.listenAt && (game.listenDelay -= dt) > 0) return;
+    game.listenAt = place;
+    game.listenDelay = 0.1;
+    playAudio("setRoomResponse", listenerSpace());
+  }
+
   function signalAt(kind, x, y, power) {
     if (!game.settings?.reducedMotion) currentAtmosphere()?.signal(kind, x, y, power);
   }
@@ -5397,6 +5450,17 @@
 
   function update(dt, activeSeconds = dt) {
     if (game.chronicle) return;
+    updateAcoustics(dt);
+    const high = activeGallery();
+    if (high) {
+      const time = game.timeByAct[currentSideArea().actId] ||= { side: 0, fps: 0 };
+      time.fps += activeSeconds;
+      const turn = Number(key("ArrowRight")) - Number(key("ArrowLeft"));
+      window.KageHeights.walk(high, dt, fpsForwardInput(), Number(key("d")) - Number(key("a")),
+        turn || controls?.turn() || 0, key("Shift"), game.settings.reducedMotion, playAudio);
+      updateHud();
+      return;
+    }
     const room = game.side.room;
     if (room) {
       // Figer l'horloge de la rue, y compris les feux et délais de combat.
@@ -5784,6 +5848,7 @@
     updateSideCheckpoint();
     updateHearthGuide(side, dt);
     updateStreetPost(dt);
+    updateRoadConvoy(dt);
     updateRoadsideLife(side, dt);
     updateVillageWatch(side, dt);
     updateEscort(side, dt);
@@ -8025,7 +8090,8 @@
     const turn = clamp(Number(deltaX) || 0, -64, 64)
       * FPS_TOUCH_LOOK_SENSITIVITY
       * responsiveScale;
-    currentMission().player.angle = normalizeAngle(currentMission().player.angle + turn);
+    const p = activeGallery()?.player || currentMission().player;
+    p.angle = normalizeAngle(p.angle + turn);
     return Math.abs(turn) > 0;
   }
 
@@ -8839,7 +8905,7 @@
   }
 
   function performGuard(active = true) {
-    if (game.side.room) return false;
+    if (game.side.room || activeGallery()) return false;
     if (game.status !== "playing" || game.playerStagger > 0 || game.dodgeTimer > 0) return false;
     if (active && game.guardHeld) return true;
     game.guardHeld = Boolean(active);
@@ -8865,7 +8931,7 @@
   }
 
   function performDodge() {
-    if (game.side.room) return false;
+    if (game.side.room || activeGallery()) return false;
     if (
       game.status !== "playing"
       || game.dodgeCooldown > 0
@@ -8922,6 +8988,9 @@
       spec.damage = Math.round(spec.damage * 1.5);
       spec.postureDamage *= 1.5;
     }
+    // Conserver l'armement déjà dessiné, même si L est relâché juste
+    // avant la charge complète. La durée du coup reste inchangée.
+    spec.releaseAt = 1 - game.attackTimer / spec.duration;
     spec.heldFor = null;
     playAttackSound(spec);
     return dt;
@@ -8955,7 +9024,7 @@
   }
 
   function beginPlayerAttack(kind = "light") {
-    if (game.side.room) return;
+    if (game.side.room || activeGallery()) return;
     const counter = game.counterTimer > 0 && kind === "light";
     const finisher = kind === "heavy" && finishingTarget();
     if (
@@ -8989,6 +9058,14 @@
       return false;
     }
     game.stamina = Math.max(0, game.stamina - spec.staminaCost);
+    if (counter || game.attackTimer > 0) {
+      // Une riposte peut interrompre la déviation au milieu de son arc.
+      // Conserver sa prise réelle, sans garder de référence au coup précédent.
+      const last = akioProfilePose(game.side.player, game.mode === "fps");
+      if (last && last.weapon?.id === spec.weapon?.id) {
+        spec.entryPose = { grip: [...last.fist, last.angle], windup: last.windup, drive: last.drive };
+      }
+    }
     interruptPlayerAction();
     game.counterTimer = 0;
     if (counter || finisher) {
@@ -9075,6 +9152,7 @@
   function resolveMeleeHit(enemy, spec) {
     // Le coup engagé ne peut pas transférer la finition à un autre adversaire.
     const finisher = spec.finisher === enemy;
+    const hp = enemy.hp;
     hitEnemy(enemy, finisher ? enemy.hp : weaponDamageAgainst(enemy, spec), {
       mode: game.mode,
       weaponId: spec.weapon?.id,
@@ -9085,6 +9163,7 @@
       charged: Boolean(spec.charged),
       finisher,
     });
+    if (enemy.hp < hp) spec.connected = true;
     if (finisher) {
       playAudio("playObjectiveCue", "finisher");
       game.hitStop = Math.max(game.hitStop, 0.09);
@@ -9121,7 +9200,7 @@
   }
 
   function performRanged() {
-    if (game.side.room) return;
+    if (game.side.room || activeGallery()) return;
     if (
       game.status !== "playing"
       || game.attackCooldown > 0
@@ -9436,7 +9515,10 @@
     const direction = mission ? Math.atan2(e.y - p.y, e.x - p.x) : 0;
     const side = mission ? (Math.sin(direction - p.angle) < 0 ? -1 : 1)
       : hit.direction || Math.sign(e.x - p.x) || 1;
-    if (part && e[part] === 2) e.reaction = { time: game.elapsed, leg: part === "legGuard", side };
+    const wound = part && e[part] === 2;
+    e.reaction = { time: game.elapsed, leg: part === "legGuard" && wound, side,
+      duration: wound ? 0.4 : hit.heavy ? 0.28 : 0.18,
+      strength: wound ? 1 : hit.heavy ? 0.78 : 0.48 };
     if (e.boss || (!hit.charged && !hit.counter) || hit.finisher) return;
     e.knockbackVx = e.knockbackX = e.knockbackY = 0;
     const speed = (hit.charged ? 1 : 0.72) * (mission ? 2.5 : 164);
@@ -10107,6 +10189,32 @@
     }
   }
 
+  function roadConvoy() {
+    if (!window.KageConvoys || previewEnvironmentIndex != null || game.mode !== "side"
+        || game.duel || game.side.room) return;
+    return game.side.convoy ||= window.KageConvoys.create(currentSideArea(), currentSidePortals());
+  }
+
+  function updateRoadConvoy(dt) {
+    const c = roadConvoy();
+    if (!c || game.transition || game.side.activeEncounterId || game.side.escort) return;
+    const side = game.side;
+    const p = side.player;
+    const trouble = (Math.abs(p.x + p.w / 2 - c.x) < 169 && (game.attackTimer || game.rangedViewTimer || game.hurtTimer))
+      || side.enemies.some(e => areaThreat(e) && Math.abs(e.x + e.w / 2 - c.x) < (e.attack ? 194 : 110)
+        && !sideStrikeBlocked(c.x, e.x + e.w / 2));
+    window.KageConvoys.tick(c, dt, p, trouble, game.settings?.reducedMotion, playAudio);
+  }
+
+  function nearbyConvoy() {
+    const c = roadConvoy();
+    if (!c || c.phase === "arriving" || c.phase === "safe" || c.scare > 0) return;
+    const p = game.side.player;
+    const x = p.x + p.w / 2;
+    if (p.grounded && Math.abs(p.y + p.h - SIDE_GROUND_Y) < 10 && Math.abs(x - c.halt) < 85
+        && !sideStrikeBlocked(c.halt, x) && clearAtPost(c)) return c;
+  }
+
   function nearbyStreetPost() {
     const post = streetPost();
     if (post && (post.alert || post.state === "idle" || post.state === "adjust")
@@ -10360,6 +10468,23 @@
     updateHud();
   }
 
+  function activeGallery() {
+    return game.mode === "fps" && currentMission().gallery;
+  }
+
+  function nearGallery(m) {
+    const a = window.KageHeights?.landing(m);
+    return a && Math.hypot(m.player.x - a.x, m.player.y - a.y) < 0.95
+      && lineOfSight(m, m.player.x, m.player.y, a.x, a.y);
+  }
+
+  function leaveGallery(m) {
+    m.gallery = null;
+    clearHeldControls();
+    playAudio("playObjectiveCue", "ascent");
+    updateHud();
+  }
+
   function interact() {
     // Une seconde interaction sur le seuil de départ pourrait charger son
     // intérieur FPS pendant que la sauvegarde bascule sur le foyer d'arrivée.
@@ -10385,6 +10510,13 @@
         if (post) {
           post.player = game.side.player.x + game.side.player.w / 2;
           window.KageDailyLife.help(post, game.settings?.reducedMotion, playAudio, announce);
+          updateHud();
+          return;
+        }
+        const convoy = nearbyConvoy();
+        if (convoy) {
+          const p = game.side.player;
+          window.KageConvoys.help(convoy, p.x + p.w / 2, playAudio, announce);
           updateHud();
           return;
         }
@@ -10426,6 +10558,24 @@
       return;
     }
     const mission = currentMission();
+    if (mission.gallery) {
+      if (window.KageHeights.interact(mission.gallery, playAudio)) leaveGallery(mission);
+      else updateHud();
+      return;
+    }
+    if (nearGallery(mission)) {
+      if (game.transition > 0 || game.attackTimer > 0 || game.dodgeTimer > 0 || game.rangedViewTimer > 0
+        || game.weaponSwap || game.playerStagger > 0 || mission.enemies.some(e => isEnemyAlive(e)
+          && Math.hypot(e.x - mission.player.x, e.y - mission.player.y) < 1.6)) {
+        return announce("DÉGAGE LE PIED DE L’ÉCHELLE");
+      }
+      clearHeldControls();
+      mission.gallery = window.KageHeights.build(mission);
+      dom.announce.classList.remove("show");
+      playAudio("playObjectiveCue", "ascent");
+      updateHud();
+      return;
+    }
     const remaining = mission.rescue ? 0 : mission.enemies.filter(isEnemyAlive).length;
     if (mission.rescue) {
       const [x, y] = mission.definition.start;
@@ -10538,6 +10688,7 @@
     if (game.side.room) return;
     if (game.duel && game.status === "playing") return finishDuel("left");
     if (game.status !== "playing" || game.transition > 0.25) return;
+    if (activeGallery()) return leaveGallery(currentMission());
     if (game.mode === "side") {
       if (nearestSidePortal()) interact();
       else if (relayThreshold()) enterRelay(game.side.village);
@@ -11093,6 +11244,11 @@
     const cam = Math.floor(side.cameraX);
     const scene = previewEnvironmentIndex == null ? currentSideArea()?.scenery : null;
     drawSideBackdrop(cam, scene);
+    if (scene && !game.duel && window.KageAtmosphere) {
+      const weather = currentAtmosphere();
+      weather.haze(ctx, cam, window.KageAtmosphere.daylight(game.elapsed), game.settings?.reducedMotion);
+      if (!game.settings?.reducedMotion) weather.runoff(ctx, cam);
+    }
     if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.rear(ctx, cam);
 
     ctx.save();
@@ -11283,6 +11439,13 @@
       ctx.fillRect(mapX(surface.x), mapY(surface.y), Math.max(2, mapX(surface.x + surface.w) - mapX(surface.x)), 2);
     }
     if (side.guide?.target) mapDiamond(mapX(side.guide.target.x), 18, "#75efdf");
+    if (side.convoy && !side.escort && !side.activeEncounterId && side.convoy.phase !== "safe") {
+      ctx.fillStyle = "#ffb5df";
+      const mx = mapX(side.convoy.halt);
+      ctx.fillRect(mx - 2, 20, 5, 3);
+      ctx.fillRect(mx - 2, 24, 1, 1);
+      ctx.fillRect(mx + 2, 24, 1, 1);
+    }
     const post = side.post;
     if (post && (post.alert || post.state !== "done") && !side.escort && !side.activeEncounterId) {
       const ready = post.state === "ready";
@@ -12061,6 +12224,13 @@
   function drawSideEntrancePrompt(cam) {
     const entrance = nearestSidePortal();
     const post = streetPost();
+    const convoy = roadConvoy();
+    if (convoy && !game.side.escort && !game.side.activeEncounterId && !game.chronicle) {
+      const show = !entrance && nearbyConvoy() && !nearbyTraveller() && !relayThreshold() && !nearbyStreetPost();
+      const p = game.side.player;
+      window.KageConvoys.marker(convoy, ctx, cam, SIDE_GROUND_Y, p.x + p.w / 2, show, controlPrompt);
+      if (show) return;
+    }
     if (post && !game.side.escort && !game.side.activeEncounterId && !game.chronicle) {
       const show = !entrance && nearbyStreetPost() && !nearbyTraveller() && !relayThreshold();
       if (post.state !== "ready" || nearbyTraveller() !== post.host) {
@@ -12514,7 +12684,9 @@
       if (x < cam - 155 || x > cam + W + 155 || prop.layer !== "world") continue;
       const fire = game.sceneryFires.get(prop.id);
       if (fire) {
-        bounce(x, SIDE_GROUND_Y - 12, "#ff6d21", 66, Math.min(0.53, Math.max(0, fire.end - game.elapsed)));
+        const heat = clamp(fire.end - game.elapsed, 0, 1);
+        const flare = 0.93 + 0.07 * Math.sin(time * 10 + x);
+        bounce(x, (prop.bottomY ?? SIDE_GROUND_Y) - 12, "#ff6d21", 76 * flare, 0.57 * heat * flare);
         continue;
       }
       if (game.brokenScenery.has(prop.id) || !bitmapReady(prop.image)) continue;
@@ -14061,13 +14233,33 @@
     ctx.restore();
   }
 
-  function drawSceneryFire(prop, x, ground, width, remaining) {
+  function drawSceneryFire(prop, x, ground, width, remaining, fps) {
     const still = game.settings?.reducedMotion;
     const phase = (still ? 0 : Math.floor(game.elapsed * 12) / 12) + prop.x;
     const heat = Math.min(1, remaining);
     ctx.save();
     ctx.translate(x + width / 2, ground);
     ctx.scale(width / 48, width / 48);
+    const air = window.KageAtmosphere;
+    if (air?.plume && ctx.drawImage) {
+      const climate = !fps && sideClimate();
+      const damp = climate?.rainfall || 0;
+      const wind = still || fps ? 0 : currentAtmosphere()?.sway || 0;
+      const smoke = air.plume(damp > 0.4 ? "#b9d1da" : "#352a36");
+      const opacity = ctx.globalAlpha;
+      const start = game.brokenScenery.get(prop.id)?.time;
+      const age = still || !Number.isFinite(start) ? 2 : game.elapsed - start;
+      for (let n = 0; n < 8; n++) {
+        const t = (phase * 0.73 + n / 8) % 1;
+        if (t > age * 0.73) continue;
+        const w = 29 + Math.round(62 * t);
+        const dx = 42 * wind * t * t + (4 + 8 * t) * Math.sin(phase * 3 + n * 1.93);
+        const y = -19 - t * (fps ? 62 : 83);
+        ctx.globalAlpha = opacity * heat * (1 - t) * (0.57 + 0.21 * damp);
+        ctx.drawImage(smoke, dx - w / 2, y - w * 0.33, w, w * 0.66);
+      }
+      ctx.globalAlpha = opacity;
+    }
     ctx.globalCompositeOperation = "screen";
     ctx.globalAlpha *= heat;
     fpsPropGlow(0, -9, 41 + 3 * Math.sin(phase * 9), "#bc3910");
@@ -14141,7 +14333,7 @@
       }
     }
     const fire = game.sceneryFires.get(prop.id);
-    if (fire?.end > game.elapsed) drawSceneryFire(prop, x, bottomY, width, fire.end - game.elapsed);
+    if (fire?.end > game.elapsed) drawSceneryFire(prop, x, bottomY, width, fire.end - game.elapsed, fps);
     if (!moving || (!burst && !fps)) return;
     const t = age / 0.72;
     const mist = hit.kind === "mist" || hit.kind === "spores";
@@ -14683,6 +14875,11 @@
 
   function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
+    const convoy = roadConvoy();
+    if (convoy && !side.activeEncounterId && !side.escort && nearSideViewport(convoy.x - 106, 212)) {
+      sceneEntries.push({ kind: "convoy", payload: convoy, baseline: SIDE_GROUND_Y,
+        depthBias: 0, tieOrder: 0.25, x: convoy.x });
+    }
     if (previewEnvironmentIndex == null) {
       for (const enemy of side.enemies) drawCrackedGround(enemy);
       for (const plate of game.looseArmor) {
@@ -14775,6 +14972,10 @@
       if (entry.kind === "prop") drawModularWorldProp(entry.payload);
       else if (entry.kind === "flight") sceneryTrail(entry.payload);
       else if (entry.kind === "platform") drawPlatform(entry.payload);
+      else if (entry.kind === "convoy") {
+        window.KageConvoys.draw(entry.payload, ctx, roadPixel, drawPasserby, drawRoadAnimal,
+          currentSideEnvironmentIndex(), SIDE_GROUND_Y);
+      }
       else if (entry.kind === "pickup") drawPickup(entry.payload);
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
       else if (entry.kind === "banner") drawWarBanner(entry.payload, entry.x, SIDE_GROUND_Y, 1);
@@ -14919,12 +15120,12 @@
     Nagi: ["#533477", "#d792ff"], Sen: ["#196474", "#91e4f6"],
   };
 
-  function drawPasserby({ kind, time, lift, stride, walking, person, task }, era) {
+  function drawPasserby({ kind, time, lift, stride, walking, person, task, convoyRobe, holdRein }, era) {
     const guard = kind === "watch", umbrella = kind === "umbrella";
     const modern = era === 3 || era === 4;
     const neon = era === 4;
     const ink = "#161224", shade = "#242038", skin = "#d09772";
-    const robe = TRAVELLER_ROBES[person?.[0]];
+    const robe = convoyRobe || TRAVELLER_ROBES[person?.[0]];
     const coat = robe ? robe[0] : guard ? "#34465b" : umbrella ? "#8f4048" : kind === "farmer" ? "#966039" : "#40636c";
     const trim = robe ? robe[1] : guard ? "#c8874e" : umbrella ? "#de765e" : kind === "farmer" ? "#d29c54" : "#79a19d";
     const accent = neon ? "#fb74d4" : modern ? "#80e3ea" : "#f9bf64";
@@ -14932,6 +15133,12 @@
     const step = walking ? Math.sin(phase) : 0;
     const duck = !walking && !guard ? Math.round(lift * 9) : 0;
     const bob = duck || (walking ? Math.round(Math.abs(step) * 2) : Math.round(Math.sin(time * 2.2)) / 2);
+    const wave = task === "salute" || task === "call";
+    const hand = wave ? -31 + Math.sin(time * 5) * 4 : task && !umbrella ? -22 + Math.sin(time * 3) * 2
+      : guard ? -22 - Math.round(lift * 8) : umbrella ? -24 : -16 + step * 2;
+    const reach = wave ? 11 + Math.sin(time * 3) * 2 : task && !umbrella ? 13 : guard ? 12 : umbrella ? 8 : step * 5 + 2;
+    // Peindre la rêne derrière la manche jusqu’au centre de la paume.
+    holdRein?.(reach + 1.5, hand + 0.5 + bob);
     roadsideShadow(0, 14, 0.56);
     // Sabots et revers de pantalon, puis ourlet par-dessus le genou en flexion.
     for (const sign of [-1, 1]) {
@@ -15064,10 +15271,6 @@
         roadPixel(x - 1, -38, 2, 5, "#ffeed0");
       }
     }
-    const wave = task === "salute" || task === "call";
-    const hand = wave ? -31 + Math.sin(time * 5) * 4 : task && !umbrella ? -22 + Math.sin(time * 3) * 2
-      : guard ? -22 - Math.round(lift * 8) : umbrella ? -24 : -16 + step * 2;
-    const reach = wave ? 11 + Math.sin(time * 3) * 2 : task && !umbrella ? 13 : guard ? 12 : umbrella ? 8 : step * 5 + 2;
     roadPixel(0, -29, 7, 11, ink);
     roadPixel(1, -28, 5, 9, coat);
     roadPixel(1, -28, 5, 1, trim);
@@ -18123,7 +18326,9 @@
       ctx.translate(-W / 2, -H);
     } else {
       const p = game.side.player;
-      if (!p.grounded) {
+      if (p.grounded) {
+        ctx.transform(1, 0, -tilt * p.facing * 0.14, 1 - force * 0.055, 0, 0);
+      } else {
         const angle = tilt * p.facing * 0.22;
         // Le pied le plus éloigné du pivot reste au-dessus du sol.
         ctx.translate(0, -Math.abs(Math.sin(angle)) * 27);
@@ -18523,10 +18728,20 @@
     return a.map((v, i) => v + (b[i] - v) * t);
   }
 
+  function gestureEase(t) {
+    t = clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // Retrouver la prise des sprites d'attente en début et en fin de geste.
+  function akioRest(fps) {
+    return fps ? [316, 235, -0.78] : [9, -34, -0.64];
+  }
+
   function akioTechnique(fps, progress) {
     const { family, finisher, counter, attackKind, comboStep, charged, heldFor } = game.attackSpec;
     const style = AKIO_TECHNIQUES[family];
-    let start = fps ? [316, 239, -0.95] : [5, -33, -0.91];
+    let start = akioRest(fps);
     let wind = style[fps ? 2 : 0].slice();
     let strike = style[fps ? 3 : 1].slice();
     const light = attackKind === "light";
@@ -18560,25 +18775,51 @@
         strike = poseMix(strike, fps ? [248, 221, -0.39] : [26, -33, -0.06], 0.55);
       }
       if (thrust) strike = poseMix(strike, fps ? [336, 202, -2.08] : [33, -36, 0], counter ? 0.83 : 0.73);
-    } else if (!charged && heldFor == null) {
+    } else if (!charged && heldFor == null && !(game.attackSpec.releaseAt > 0)) {
       // Armement plus court pour une frappe lourde sans maintien.
       wind = poseMix(start, wind, 0.79);
       pull = 0.235;
     }
     const contact = PLAYER_ATTACK_ACTIVE_AT;
+    // Le bassin anticipe la main. Le tranchant accélère jusqu'au contact,
+    // poursuit sa course puis revient en garde sans arrêt intermédiaire.
+    const prep = gestureEase(progress / pull);
     const t = clamp((progress - pull) / (contact - pull), 0, 1);
-    const follow = clamp((progress - contact) / 0.24, 0, 1);
-    const recover = clamp((progress - contact - 0.24) / 0.38, 0, 1);
-    const windup = Math.min(1, progress / pull) * (1 - t);
-    const drive = t * (1 - recover);
+    const swing = t * t * (2 - t);
+    const follow = 1 - (1 - clamp((progress - contact) / 0.29, 0, 1)) ** 2;
+    const recover = gestureEase((progress - 0.58) / 0.42);
+    const shift = gestureEase((progress - pull * 0.78) / (contact - pull * 0.78));
+    const windup = prep * (1 - shift);
+    const drive = shift * (1 - recover);
     let end = fps
       ? [strike[0] + (strike[0] < 320 ? -45 : 40), finisher ? 179 : 272, strike[2] + (finisher ? -0.44 : 0.38)]
       : [strike[0] - 6, finisher ? -48 : -22, finisher ? -1.19 : 0.31];
     if (rising) end = fps ? [412, 189, -2.17] : [22, -52, -1.07];
     if (thrust) end = poseMix(strike, start, 0.42);
-    const pivot = progress < contact ? poseMix(poseMix(start, wind, Math.min(1, progress / pull)), strike, t)
-      : poseMix(poseMix(strike, end, follow), start, recover);
-    const rig = akioStance(fps, family, pivot, windup, drive * (finisher ? 1.24 : light && !thrust ? 0.8 : 1));
+    const entry = game.attackSpec.entryPose;
+    const pivot = progress < contact ? poseMix(poseMix(entry?.grip || start, wind, prep), strike, swing)
+      : poseMix(poseMix(strike, end, follow), akioRest(fps), recover);
+    // Compression uniquement si l'arme rencontre une cible. Déplacer la
+    // poignée avant de résoudre la seconde prise et les deux avant-bras.
+    const recoil = game.attackSpec.connected && !game.settings?.reducedMotion
+      ? Math.sin(Math.PI * clamp((progress - contact) / 0.23, 0, 1)) * (light ? 0.64 : 1) : 0;
+    pivot[0] += (fps ? Math.sign(320 - strike[0]) * 12 : -4) * recoil;
+    pivot[1] += (fps ? 16 : -3) * recoil;
+    pivot[2] += (rising ? 0.15 : -0.17) * recoil;
+    const weight = drive * (finisher ? 1.24 : light && !thrust ? 0.8 : 1);
+    const rig = akioStance(fps, family, pivot, windup + (entry?.windup || 0) * (1 - prep),
+      weight + (entry?.drive || 0) * (1 - prep));
+    if (fps) {
+      rig.brace = recoil;
+    } else {
+      // Fente sur un seul appui. Le pied avant se pose au contact et
+      // ne quitte le sol qu'au rappel, même pendant une charge maintenue.
+      const step = gestureEase((progress - pull) / (contact - pull)) * (1 - recover);
+      rig.front = [13 + (finisher ? 12 : light ? 7 : 10) * step, -3 - 16 * step * (1 - step)];
+      rig.hip[1] += recoil * 1.5;
+      rig.shoulder[0] -= recoil * 3;
+      rig.shoulder[1] += recoil;
+    }
     if (fps && thrust) rig.scale *= 1 - 0.12 * drive;
     return rig;
   }
@@ -18597,8 +18838,7 @@
       : [0.5 + x / 96, 1 + y / 80];
     const hip = [6 * drive - 4 * windup, -30 + (family === "heavy" ? 7 : 4) * windup + 6 * drive];
     const shoulder = [hip[0] + 1 + 9 * drive - 2 * windup, hip[1] - 12 + 3 * drive];
-    const spread = 9 * drive + 6 * windup;
-    return { hip, shoulder, back: [-14 - spread * 0.72, -3], front: [13 + spread, -3],
+    return { hip, shoulder, windup, drive, back: [-14, -3], front: [13, -3],
       fist: [x, y], support, angle, primaryHand, scale: fps ? 1 - 0.19 * drive : 1 };
   }
 
@@ -18618,7 +18858,7 @@
   function akioReadyPose(fps, family, pose) {
     const { animation, frame } = pose;
     const style = AKIO_READY[family];
-    const rest = fps ? [316, 239, -0.95] : [5, -33, -0.91];
+    const rest = akioRest(fps);
     const guard = style[fps ? 2 : 0];
     const home = style[fps ? 3 : 1];
     const swap = animation === "stow" || animation === "draw";
@@ -18870,15 +19110,24 @@
     }
   }
 
-  function drawAkioGauntlet(hand, left) {
+  function drawAkioGauntlet(hand, left, rig) {
     const [x, y] = hand;
-    const dx = (left ? 163 : 477) - x, dy = H + 89 - y;
+    // Ouvrir les coudes pendant l'armement, les rentrer à l'allonge.
+    // En marche la tension alterne entre les bras sur les deux appuis.
+    const sign = left ? -1 : 1;
+    const mission = currentMission();
+    const gait = mission?.walking && !game.settings?.reducedMotion
+      ? Math.sin(mission.walkDistance * TAU / 1.68) * (1 - rig.drive) : 0;
+    const brace = rig.brace || 0;
+    const spread = 151 + 39 * rig.windup - 20 * rig.drive + 30 * brace;
+    const dx = W / 2 + sign * spread + gait * 15 - x;
+    const dy = H + 89 + 14 * rig.drive - 18 * brace + sign * gait * 12 - y;
     const length = Math.hypot(dx, dy);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(-dx, dy));
     // Manche évasée vers le coude, toujours prolongée hors du champ.
-    const cuff = Math.min(93, length * 0.65);
+    const cuff = Math.min(93 - 9 * rig.drive + 6 * rig.windup + 5 * brace, length * 0.65);
     const w = Math.min(62, length * 0.19);
     const silk = ctx.createLinearGradient(-w, 0, w, 0);
     for (const [stop, color] of [[0, "#0a0a13"], [0.26, "#293347"], [0.38, "#383d51"],
@@ -18909,6 +19158,21 @@
         akioStripe(ctx, "#0d122088", x, i + 8, 4, 2);
       }
     }
+    // Galon cousu dans le prolongement de l'avant-bras, sous la plaque.
+    ctx.save();
+    ctx.translate(0, cuff);
+    ctx.rotate(-sign * 0.095);
+    akioStripe(ctx, "#070b17", -6, -8, 12, length);
+    akioStripe(ctx, "#674137", -5, -8, 10, length);
+    akioStripe(ctx, "#190f1c", -4, -8, 8, length);
+    for (let i = 3; i < length - cuff; i += 13) {
+      for (let j = -3; j <= 3; j++) {
+        akioStripe(ctx, "#a7462b", j, i + Math.abs(j), 1.5, 6);
+        akioStripe(ctx, "#ed9948", j, i + Math.abs(j), 1.5, 1.5);
+      }
+      akioStripe(ctx, "#ffc66d", 0, i + 3, 1.5, 2);
+    }
+    ctx.restore();
     ctx.restore();
     ctx.scale(1, cuff/93);
     for (let i = 0; i < 7; i++) {
@@ -18937,6 +19201,26 @@
     ctx.restore();
   }
 
+  // La chaussure posée recule exactement de la distance parcourue dans
+  // le repère du corps. Le retour aérien se fait sur l'autre demi-cycle.
+  function akioStride(rig, p) {
+    const stride = 3 * SIDE_WALK_DISTANCE_PER_FRAME;
+    const phase = ((p.walkDistance || 0) / stride) % 2;
+    const sign = p.vx * p.facing < 0 ? -1 : 1;
+    const t = phase % 1;
+    const planted = [sign * stride * (0.5 - t), -3];
+    const arc = 4 * t * (1 - t);
+    const swing = [sign * stride * (gestureEase(t) - 0.5), -3 - arc * (Math.abs(p.vx) > 112 ? 11 : 8)];
+    // Pour reculer, partir sur l'autre appui sans croiser les jambes.
+    const onFront = (phase < 1) === (sign > 0);
+    rig.front = onFront ? planted : swing;
+    rig.back = onFront ? swing : planted;
+    if (!game.settings?.reducedMotion) {
+      rig.hip[1] -= 2 * arc;
+      rig.shoulder[1] -= arc;
+    }
+  }
+
   function akioProfilePose(p, fps = false) {
     if (game.health <= 0 || game.status === "dying" || game.status === "encounter") return null;
     if (!fps && p.climb) return akioClimbPose(p);
@@ -18961,11 +19245,7 @@
     if (!fps && !p.grounded) {
       rig.back = [-15, -10];
       rig.front = [13, -6 - clamp(-p.vy / 24, 0, 9)];
-    } else if (!fps && Math.abs(p.vx) > 8 && !game.attackTimer) {
-      const cycle = Math.PI * p.walkDistance / (3 * SIDE_WALK_DISTANCE_PER_FRAME);
-      rig.back = [-14 * Math.cos(cycle), -3 - 10 * Math.max(0, Math.sin(cycle))];
-      rig.front = [14 * Math.cos(cycle), -3 + 10 * Math.min(0, Math.sin(cycle))];
-    }
+    } else if (!fps && Math.abs(p.vx) > 8) akioStride(rig, p);
     rig.weapon = weapon;
     rig.pose = pose || (fps ? playerShotPose(weapon, "fps") : sidePlayerPose(p));
     return rig;
@@ -18975,8 +19255,8 @@
     if (!rig || !bitmapReady(image)) return false;
     const { fist, support, angle, scale } = rig;
     if (fps) {
-      drawAkioGauntlet(support, rig.shot !== "bow");
-      drawAkioGauntlet(fist, rig.shot === "bow");
+      drawAkioGauntlet(support, rig.shot !== "bow", rig);
+      drawAkioGauntlet(fist, rig.shot === "bow", rig);
     } else drawAkioProfile(rig);
     const view = fps ? "fps" : "side";
     const { animation, frame } = rig.pose;
@@ -19700,10 +19980,15 @@
       ctx.translate(x, floor - height * (0.4 + (fps ? 0.14 : 0.48) * f.lift));
       ctx.rotate(f.side * f.lift * (fps ? 0.32 : 0.68));
       ctx.translate(-x, -floor + height * 0.4);
-    } else if (reaction && game.elapsed - reaction.time < 0.4) {
-      const amount = Math.sin(Math.PI * (game.elapsed - reaction.time) / 0.4);
+    } else if (reaction && game.elapsed - reaction.time < reaction.duration) {
+      // Le corps cède au choc puis se redresse. Le cisaillement laisse
+      // les deux points d'appui sur le sol, même pour les grands sprites.
+      const t = clamp((game.elapsed - reaction.time) / reaction.duration, 0, 1);
+      const amount = Math.sin(Math.PI * Math.sqrt(t)) * reaction.strength;
+      const lean = reaction.side * amount * (reaction.leg ? -0.13 : 0.17);
+      const compression = amount * (reaction.leg ? 0.15 : 0.055);
       ctx.translate(x, floor);
-      ctx.rotate(reaction.side * amount * (reaction.leg ? -0.13 : 0.17));
+      ctx.transform(1, 0, -lean, 1 - compression, 0, 0);
       ctx.translate(-x, -floor);
     }
   }
@@ -19767,9 +20052,9 @@
           (game.elapsed * 1000 + e.seed * 53) / (animation === "move" ? 110 : 175),
         ) % 6;
       }
-      // Les six cellules partagent la même ligne de pieds. Mesurer une
-      // seule fois la marge de la planche, indépendamment des accessoires.
-      const frameBounds = opaqueAnimationFrameBounds(modularEnemy, animation, massive ? frame : 0);
+      // Aligner chaque cellule sur sa propre semelle. La main et l'arme
+      // suivent le même décalage, même si la réaction change d'échelle.
+      const frameBounds = opaqueAnimationFrameBounds(modularEnemy, animation, frame);
       if (massive && frameBounds && renderProfile.preserveSourceAspect !== false) {
         renderHeight = Math.min(
           H * clamp(renderProfile.maxHeightRatio || 0.56, 0.4, 0.62),
@@ -19777,9 +20062,8 @@
         );
         renderWidth = renderHeight * frameBounds.w / Math.max(1, frameBounds.h);
       }
-      const bottomMargin = massive || !frameBounds ? 0 : Math.round(
-        renderHeight * (1 - (frameBounds.y + frameBounds.h) / sheet.naturalHeight),
-      );
+      const bottomMargin = massive ? 0 : footMargin(sheet, frameBounds,
+        renderHeight * (animation === "hurt" ? ENEMY_HURT_RENDER_SCALE : 1));
       drawCastShadow(e, sheet, frame, massive ? frameBounds : null, renderWidth, renderHeight,
         (e.facing < 0) !== reversedEnemyProfile(e.modularEntry?.id, animation) ? 1 : -1, bottomMargin);
       ctx.save();
@@ -20146,8 +20430,10 @@
       y = ledge.deck.y - 48;
       text = controlPrompt("ESPACE · Rebord");
     } else if (charge > 0.1 || spec?.finisher || spec?.charged) {
-      x = side ? p.x + p.w / 2 - cameraX : W / 2;
-      y = side ? p.y - 60 : H / 2 + 47;
+      // Laisser le tranchant lisible au-dessus du casque et dégager la
+      // prise FPS, qui traverse le centre à la fin de la charge.
+      x = side ? p.x + p.w / 2 - cameraX : W * 0.72;
+      y = side ? p.y - 107 : H * 0.25;
       text = spec.finisher ? "FINITION" : spec.charged ? "FRAPPE CHARGÉE"
         : game.stamina < CHARGE_KI ? "KI INSUFFISANT" : charge >= CHARGE_TIME ? "RELÂCHER" : "CHARGE";
     } else return;
@@ -21153,6 +21439,16 @@
       const { prop, depth, center, w, e, dist, angle } = visible[i];
       if (!prop) {
         if (e === mission.altar) drawFpsAltar(mission, dist, angle);
+        else if (e.heightEntrance) {
+          const scale = H / depth;
+          ctx.save();
+          if (depth > 0.58 && clipBillboardToDepth(center - scale * 0.22, scale * 0.44, depth)) {
+            ctx.translate(center, H / 2 + scale / 2);
+            ctx.scale(scale / 100, scale / 100);
+            window.KageHeights.beacon(ctx, true);
+          }
+          ctx.restore();
+        }
         else if (e === mission.detour) drawFpsCache(dist, angle);
         else if (mission.lanterns.includes(e)) drawFpsLantern(dist, angle);
         else drawFpsEnemy(e, dist, angle);
@@ -21382,6 +21678,23 @@
           const pulse = ember ? Math.sin(time * 5 + seed) * 0.09 : 0;
           ctx.globalAlpha = fade * (0.79 + pulse + Math.sin(time * 1.5 + seed) * 0.08);
           ctx.drawImage(shaft, left, H / 2 - height * 0.62, width, height * 1.12);
+          // La condensation diffuse le faisceau juste au-dessus du sol.
+          // Même profondeur et même découpe que la source, y compris au
+          // bord d'une porte. La visée reste au-dessus de cette couche.
+          if (window.KageAtmosphere?.plume && depth > 1 && depth < 6.5) {
+            const humid = air === "drip" || spore;
+            const tint = ember ? "#ffc183" : spore ? "#aea6e9" : data ? "#8fdaff" : "#c2cfdb";
+            const cloud = window.KageAtmosphere.plume(tint);
+            const drift = Math.sin(time * 0.71 + seed);
+            const reach = 0.79 + 0.13 * Math.sin(time * 0.33 + seed);
+            const base = H / 2 + height * 0.5;
+            const rise = height * (humid ? 0.35 : 0.23);
+            ctx.globalCompositeOperation = "screen";
+            ctx.globalAlpha = fade * Math.min(1, (depth - 1) * 2, 6.5 - depth)
+              * (humid ? 0.31 : 0.18) * (0.91 + 0.09 * drift);
+            ctx.drawImage(cloud, center + width * (drift * 0.12 - reach / 2),
+              base - rise, width * reach, rise);
+          }
         }
         ctx.restore();
       }
@@ -22158,6 +22471,15 @@
     const mission = currentMission();
     const p = mission.player;
     const scheme = currentFpsMaterialScheme();
+    if (mission.gallery) {
+      const h = mission.gallery;
+      const tiles = [scheme.floorTile, scheme.boundaryWall, scheme.coreWall, scheme.altarWall];
+      window.KageHeights.draw(h, ctx, tiles.map(t => fpsFloorSource(scheme.atlasId, t)?.pixels), drawRoomProp);
+      drawFpsWeapon();
+      drawCrosshair();
+      window.KageHeights.overlay(h, ctx, controlPrompt);
+      return;
+    }
     const interior = fpsInteriorFor(mission, scheme);
     // Un rayon correspond à quatre colonnes identiques du canevas HD.
     // Les murs gardent la hauteur native et les 320 valeurs de profondeur.
@@ -22189,6 +22511,8 @@
     // murs. La découpe par colonne conserve les bords encore visibles.
     const objects = mission.enemies.filter(isEnemyVisible);
     if (!game.duel) objects.push(mission.altar);
+    const stairs = !game.duel && window.KageHeights?.landing(mission);
+    if (stairs) objects.push(stairs);
     if (mission.detour && !game.takenPickupIds.has(mission.detour.id)) objects.push(mission.detour);
     for (const item of mission.lanterns) {
       if (!game.takenPickupIds.has(item.id)) objects.push(item);
@@ -22229,6 +22553,16 @@
       ctx.restore();
     }
     drawMiniMap(mission);
+    if (stairs && nearGallery(mission)) {
+      ctx.save();
+      ctx.fillStyle = "#0a101bea";
+      ctx.fillRect(W / 2 - 136, H / 2 + 19, 272, 21);
+      ctx.font = "bold 11px sans-serif";
+      ctx.fillStyle = "#77ebff";
+      ctx.textAlign = "center";
+      ctx.fillText(controlPrompt("E · Monter · " + stairs.title), W / 2, H / 2 + 33, 263);
+      ctx.restore();
+    }
   }
 
   // Les deux pointes se rejoignent dans la fenêtre de parade. Dessinées
@@ -22278,6 +22612,10 @@
       skew = 0.62 * (1 - d / 2.5) * lateral / Math.max(0.35, d);
     }
     return skew;
+  }
+
+  function footMargin(sheet, bounds, height) {
+    return bounds ? Math.round(height * (1 - (bounds.y + bounds.h) / sheet.naturalHeight)) : 0;
   }
 
   function drawFpsEnemy(enemy, distance, angle) {
@@ -22354,7 +22692,9 @@
     if (massiveBoss) renderHeight = Math.min(renderHeight, Math.floor(maxMassiveWidth / renderAspect));
     const renderWidth = Math.round(renderHeight * renderAspect);
     const renderLeft = projection.screenX - renderWidth / 2;
-    const renderTop = projection.groundY - renderHeight;
+    const margin = massiveBoss ? 0 : footMargin(modularEnemy[animation],
+      opaqueAnimationFrameBounds(modularEnemy, animation, frame), renderHeight);
+    const renderTop = projection.groundY - renderHeight + margin;
     // Les marges transparentes des profils changent la taille de la planche,
     // mais l'ombre et l'arme gardent la même échelle à profondeur égale.
     const actorHeight = profileScale === 1 ? renderHeight : Math.round(projectedHeight * reactionScale);
@@ -22876,6 +23216,8 @@
       });
     } else {
       mapDiamond(Math.round(altar.x * scale), Math.round(altar.y * scale), mission.purified ? "#83f4b8" : "#ffd071");
+      const stairs = window.KageHeights?.landing(mission);
+      if (stairs) mapDiamond(Math.round(stairs.x * scale), Math.round(stairs.y * scale), "#77ebff");
     }
     for (const item of mission.lanterns) {
       if (!game.takenPickupIds.has(item.id)) mapDiamond(Math.round(item.x * scale), Math.round(item.y * scale), "#ff7dba");
@@ -23029,15 +23371,20 @@
     const person = !nearbyPortal && nearbyTraveller();
     const street = !nearbyPortal && relayThreshold();
     const post = !nearbyPortal && !person && !street && nearbyStreetPost();
+    const convoy = !nearbyPortal && !person && !street && !post && nearbyConvoy();
     const nearby = person ? travellerPrompt(person) : street ? relayPrompt(street)
-      : post ? window.KageDailyLife.prompt(post) : nearbyPortal?.prompt;
-    hudText(dom.hint, room ? controlPrompt("E · " + (window.KageRooms.nearest(room)?.label || "Interagir au repère"))
+      : post ? window.KageDailyLife.prompt(post) : convoy
+      ? window.KageConvoys.prompt(convoy, game.side.player.x + game.side.player.w / 2) : nearbyPortal?.prompt;
+    const high = activeGallery();
+    hudText(dom.hint, high ? controlPrompt("E · Interagir · V pour redescendre")
+      : room ? controlPrompt("E · " + (window.KageRooms.nearest(room)?.label || "Interagir au repère"))
       : controls?.hint(game.mode, nearby) ?? (game.mode === "side"
       ? (nearbyPortal
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
       : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller"));
-    hudText(dom.objective, room?.mine ? room.cellar : room?.player.x < -25 ? room.wingName
+    hudText(dom.objective, high ? high.title + " · " + controlPrompt(window.KageHeights.objective(high))
+      : room?.mine ? room.cellar : room?.player.x < -25 ? room.wingName
       : room ? room.title : controlPrompt(objectiveText()));
     const activeWeapon = currentPlayerWeapon();
     hudText(dom.activeWeaponName, activeWeapon?.name || "KUROKAGE");
@@ -23069,7 +23416,7 @@
     }
 
     const mission = game.mode === "fps" ? currentMission() : null;
-    const boss = room ? null : game.mode === "side"
+    const boss = room || high ? null : game.mode === "side"
       ? game.side.enemies.find((enemy) => enemy.boss && !enemy.dead)
       : mission?.enemies.find((enemy) => enemy.boss && !enemy.dead);
     if (dom.bossBar.hidden !== !boss) dom.bossBar.hidden = !boss;
@@ -23328,7 +23675,7 @@
   }
 
   function equipWeapon(idOrSlot) {
-    if (game.side.room) return false;
+    if (game.side.room || activeGallery()) return false;
     const previous = currentPlayerWeapon();
     const value = String(idOrSlot);
     const numeric = Number(idOrSlot);
@@ -23367,7 +23714,7 @@
   }
 
   function signalPlayerIntent() {
-    if (game.side.room) return;
+    if (game.side.room || activeGallery()) return;
     if (game.status !== "playing" || game.engagementGrace <= 0) return;
     game.engagementGrace = Math.min(game.engagementGrace, 0.65);
   }
@@ -23546,7 +23893,8 @@
   document.addEventListener("mousemove", (event) => {
     if (game.chronicle) return;
     if (game.status === "playing" && game.mode === "fps" && document.pointerLockElement === canvas) {
-      currentMission().player.angle = normalizeAngle(currentMission().player.angle + event.movementX * 0.0025);
+      const p = activeGallery()?.player || currentMission().player;
+      p.angle = normalizeAngle(p.angle + event.movementX * 0.0025);
     }
   });
   canvas.addEventListener("pointerdown", (event) => {
@@ -23737,6 +24085,8 @@
     interact,
     getState: () => ({
       chronicle: game.chronicle?.type || null,
+      convoy: game.mode === "side" && !game.side.room && game.side.convoy
+        ? window.KageConvoys.state(game.side.convoy) : null,
       streetEvent: game.mode === "side" && !game.side.room && game.side.post ? {
         x: game.side.post.x, host: game.side.post.name, shift: game.side.post.shift,
         state: game.side.post.state, action: game.side.post.action,
@@ -23775,6 +24125,8 @@
       player2d: { ...game.side.player },
       playerFps: { ...currentMission().player },
       fpsMissionId: currentMission().id,
+      gallery: activeGallery() ? { title: activeGallery().title, player: { ...activeGallery().player },
+        solved: activeGallery().solved, found: activeGallery().found } : null,
       duelId: game.duel?.id || null,
       bossRushRound: game.duel?.rush ? game.duel.round + 1 : 0,
       fpsOptional: currentMission().optional,

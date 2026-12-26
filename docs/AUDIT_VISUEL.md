@@ -6,6 +6,53 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Les galeries au-dessus des foyers](hauteurs-fps.jpg)
+
+Les huit captures suivent les marches et les garde-corps du point de vue
+d’Akio. La hauteur indiquée sous le plan suit le changement de niveau. Les
+17 étages disposent de leur propre grille. Le combat dans la salle basse
+reste suspendu jusqu’au retour à l’échelle.
+
+Le test place Akio au pied de chaque échelle, écarte les gardes et oriente
+le regard à chaque changement de direction. Les déplacements utilisent le
+clavier. Sur 799 cases parcourues, les 51 balcons restent accessibles et
+les 17 grilles bloquent le coffre avant résolution. Le contrôle compare la
+position de retour par les deux sorties et relit les souvenirs après
+rechargement. Une réserve pleine laisse le contenu disponible.
+
+### [Les convois du Yomi](convois.jpg)
+
+Les huit recadrages montrent la position du timon, l’appui des roues et
+la cible d’interaction. Chaque trajet se limite à une section de sol
+continue entre les portes. Aucun butin initial ne se trouve à moins de
+92 pixels du centre des 28 haltes.
+
+Sur les sept actes et dans les deux sens, le contrôle compare le bout de
+la rêne à la paume du conducteur en marche, à l’arrêt et en alerte.
+Sur 1 372 poses, l’écart reste inférieur à 0,36 pixel du jeu. Les 3 112
+comparaisons entre deux positions successives d’une patte en appui ne
+montrent aucun glissement dans les coordonnées de dessin avant arrondi.
+
+Le test isole les convois, déclenche une alerte, reprend la tâche en cours
+et contrôle les versements, y compris si la bourse manque de place.
+Il utilise aussi une manette simulée et deux écrans tactiles émulés de
+390 × 844 et 844 × 390 pixels. Le mouvement réduit immobilise les cibles.
+
+### [De la pluie aux braises](brume-et-pluie.jpg)
+
+Les trois premières lignes comparent une averse, un éclair et une
+éclaircie à caméra fixe. Le test vérifie les deux nappes de brume dans
+28 zones, puis suit 196 points de ruissellement jusqu’au premier appui
+dans les 13 zones pluvieuses. Les cinq lignes suivantes montrent la
+rupture forcée d’un élément du décor, puis le même endroit après 0,24 et
+1,62 seconde. Les ennemis ont été retirés pour isoler les effets.
+
+Le test sonore émet une impulsion dans un contexte Web Audio hors ligne.
+Avec des murs à 1,715 et 10,29 mètres, les premiers retours arrivent à
+10 et 60 ms. Inverser les distances échange les canaux. Le bruit large
+bande de contrôle perd 20 dB sous abri complet. L’atténuation entendue
+en jeu dépend aussi de la fréquence du son et de la proximité du bord.
+
 ### [Au-dessus des rues](hauteurs.jpg)
 
 Les deux colonnes montrent le haut du cadre à 176 pixels et 3,2 secondes
@@ -272,6 +319,17 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Appuis, prises et trajectoires](mouvement-combat.jpg)
+
+Les sept séquences montrent l’armement, le contact puis la fin du geste.
+Le test à 33 ms et 60 Hz échantillonne 4 600 appuis à trois vitesses,
+en marche avant et arrière. Sur les lignes droites testées, le pied
+porteur ne glisse pas dans la simulation. Les arrondis au pixel restent
+visibles dans le dessin. Les 880 images rendues complètent les contrôles
+de prise, de parade, de relâchement et de recul. L’indicateur de charge
+laisse les mains visibles en FPS et dégage la pointe des armes longues de
+profil.
+
 ### [Contre-attaques et projections](contre-attaques.jpg)
 
 À gauche, le bandeau donne le coup mémorisé. Au centre, la zone visée
@@ -410,7 +468,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles underground coordinated-combat daily-life lighting-cycle relay-wings boss-counters living-streets landscape; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles underground coordinated-combat daily-life lighting-cycle relay-wings boss-counters living-streets landscape heights combat-motion convoys acoustics; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```
