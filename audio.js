@@ -1188,7 +1188,30 @@
           gain, type, pan, destination: this.sfxGain });
       const noise = (delay, frequency, duration, gain, voice) =>
         this._noiseBurst({ start: now + delay, frequency, duration, gain, destination: this.sfxGain, ...voice });
+      // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
+      const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "link-fire":
+          noise(0, 340, 0.34, 0.115, { endFrequency: 1320, type: "lowpass", pan: -pan });
+          noise(0.13, 1860, 0.23, 0.105, { endFrequency: 550, pan });
+          break;
+        case "link-arc":
+          noise(0, 5400, 0.07, 0.096, { endFrequency: 2800, pan: -pan });
+          tone(0.035, 510, 2250, 0.116, 0.06, "triangle", pan);
+          noise(0.10, 3100, 0.064, 0.078, { pan });
+          break;
+        case "link-mist":
+          noise(0, 1200, 0.21, 0.12, { endFrequency: 4300, pan: -pan });
+          noise(0.12, 3400, 0.27, 0.102, { endFrequency: 1210, pan });
+          break;
+        case "link-spores":
+          tone(0, 141, 380, 0.38, 0.064, "sine", -pan);
+          noise(0.08, 620, 0.42, 0.114, { endFrequency: 1830, attack: 0.07, pan });
+          break;
+        case "link-impact":
+          noise(0, 730, 0.18, 0.123, { endFrequency: 290, pan: -pan });
+          tone(0.08, 425, 93, 0.18, 0.076, "triangle", pan);
+          break;
         case "brazier":
           noise(0, 980, 0.32, 0.19, { endFrequency: 180, type: "lowpass", pan: -0.15 });
           noise(0.06, 3360, 0.19, 0.073, { endFrequency: 1150, pan: 0.18 });

@@ -11,6 +11,7 @@ async function audit() {
     ctx, game, bitmapAssets, ensureFpsPlayerAssets, playerWeaponBitmap, playerComponentBitmap,
     bitmapReady, flexibleComponentParts, playerFrameWeaponRig, weaponFamilyKey, FPS_VIEWMODEL_RECT,
     drawPlayerWeapon, drawFpsWeaponSprite, drawFpsRangedProjectile, playerShotPose,
+    AKIO_TWO_HANDED, drawSamurai2d, drawFpsSelectedWeapon, drawAnimationSprite,
   } = window.gripProbe;
   await KageGame.start();
   KageGame.pause();
@@ -29,6 +30,7 @@ async function audit() {
 
   const check = (ok, label) => { if (!ok) throw Error(label); };
   const mask = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  mask.imageSmoothingEnabled = false;
   function opaque(image, [u, v]) {
     mask.clearRect(0, 0, 1, 1);
     mask.drawImage(image, Math.round(u * image.width), Math.round(v * image.height), 1, 1, 0, 0, 1, 1);
@@ -61,6 +63,27 @@ async function audit() {
     const matrix = ctx.getTransform();
     draws.push({
       image,
+      // Rejouer le véritable recadrage et la rotation du manche autour de
+      // la deuxième paume, avant que les doigts ne le recouvrent.
+      supportDistance(hold, fps) {
+        const scale = fps ? 1 : 4;
+        mask.save();
+        mask.clearRect(0, 0, 31, 31);
+        mask.translate(15.5 - hold.x * scale, 15.5 - hold.y * scale);
+        mask.scale(scale, scale);
+        mask.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+        mask.drawImage(image, sx, sy, sw, sh, x, y, w, h);
+        mask.restore();
+        const rgba = mask.getImageData(0, 0, 31, 31).data;
+        let nearest = Infinity;
+        for (let i = 0; i < rgba.length; i += 4) {
+          if (rgba[i + 3] < 100) continue;
+          const pixel = i / 4;
+          const dx = pixel % 31 - 15, dy = Math.floor(pixel / 31) - 15;
+          nearest = Math.min(nearest, Math.hypot(dx, dy) / scale);
+        }
+        return nearest;
+      },
       point: ([u, v]) => matrix.transformPoint({
         x: x + (u * image.width - sx) * w / sw,
         y: y + (v * image.height - sy) * h / sh,
@@ -72,10 +95,26 @@ async function audit() {
   const state = game();
   state.attackDuration = 1;
   let poses = 0, contacts = 0, chains = 0, shots = 0, hidden = 0;
-  let maxError = 0;
+  let maxError = 0, supports = 0, deathHidden = 0;
+  const maxSupportGap = { side: 0, fps: 0 };
   for (const view of ["side", "fps"]) {
     const fps = view === "fps";
     const rect = fps ? FPS_VIEWMODEL_RECT : { x: 272, y: 100, width: 96, height: 80 };
+    for (let frame = 0; frame < 6; frame++) {
+      for (const action of fps ? ["interact"] : ["sprint", "move", "interact", "hurt"]) {
+        check(!playerFrameWeaponRig(action, frame, view).secondaryHand, view + " · main libre pendant " + action);
+      }
+      const rig = playerFrameWeaponRig("death", frame, view);
+      check(rig.layer === "hidden" && !rig.secondaryHand, view + " · prise après la chute");
+      for (const weapon of weapons) {
+        state.activeWeaponId = weapon.id;
+        draws.length = 0;
+        if (fps) drawFpsWeaponSprite(playerWeaponBitmap(weapon, view), "death", frame, weapon);
+        else drawPlayerWeapon("death", frame);
+        check(!draws.length, weapon.id + " visible après la chute");
+        deathHidden++;
+      }
+    }
     const actions = ["guard", "parry", "counter", "dodge", "heavy", "combo2", "combo3", "stagger", "interact", "stow", "draw"];
     if (!fps) actions.push("jump", "sprint");
     for (const animation of ["idle", "move", "attack", "hurt", ...actions]) {
@@ -83,9 +122,13 @@ async function audit() {
       check(body?.naturalWidth === (fps ? 5760 : 1152) && body.naturalHeight === (fps ? 640 : 160),
         view + " · planche invalide " + animation);
       for (let frame = 0; frame < 6; frame++) {
-        const [u, v] = playerFrameWeaponRig(animation, frame, view).primaryHand;
+        const { primaryHand: [u, v], secondaryHand } = playerFrameWeaponRig(animation, frame, view);
         const label = [view, animation, frame].join(" ");
         check(opaque(body, [(frame + u) / 6, v]), label + " main dans le vide");
+        if (secondaryHand) {
+          const [sx, sy] = secondaryHand;
+          check(opaque(body, [(frame + sx) / 6, sy]), label + " appui hors de la main");
+        }
         poses++;
         state.attackTimer = ["attack", "counter", "heavy", "combo2", "combo3"].includes(animation) ? 1 - (frame + 0.5) / 6 : 0;
         for (const facing of fps ? [1] : [1, -1]) {
@@ -109,6 +152,14 @@ async function audit() {
             check(error < 0.75, label + " " + weapon.id + " prise décalée de " + error);
             maxError = Math.max(error, maxError);
             contacts++;
+            if (secondaryHand && AKIO_TWO_HANDED.has(weaponFamilyKey(weapon))) {
+              const [sx, sy] = secondaryHand;
+              const hold = { x: rect.x + rect.width * (facing > 0 ? sx : 1 - sx), y: rect.y + rect.height * sy };
+              const gap = main.supportDistance(hold, fps);
+              check(gap <= (fps ? 5 : 2), label + " " + weapon.id + " appui décalé de " + gap);
+              maxSupportGap[view] = Math.max(maxSupportGap[view], gap);
+              supports++;
+            }
             if (parts) {
               const links = draws.slice(0, -2);
               check(links.length && links.every(link => link.image === playerComponentBitmap(parts.link)), weapon.id);
@@ -144,7 +195,50 @@ async function audit() {
     }
   }
   check(overlays > 0, "Aucune prise FPS au premier plan");
-  return { weapons: weapons.length, poses, contacts, chains, shots, overlays, hidden, maxError };
+  // Relire la couleur du poing après le dessin complet du joueur, depuis
+  // le moteur de poses, y compris les deux orientations du profil.
+  ctx.drawImage = drawImage;
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  state.attackKind = "light";
+  state.attackSpec = null;
+  const longWeapons = weapons.filter(w => AKIO_TWO_HANDED.has(weaponFamilyKey(w)));
+  let fingers = 0;
+  for (const view of ["side", "fps"]) {
+    const fps = view === "fps";
+    const set = fps ? bitmapAssets.akioFpsBody : bitmapAssets.akioModular;
+    const rect = fps ? FPS_VIEWMODEL_RECT : { x: 272, y: 100, width: 96, height: 80 };
+    for (let frame = 0; frame < 6; frame++) {
+      const rig = playerFrameWeaponRig("attack", frame, view);
+      state.attackTimer = 1 - (frame + 0.5) / 6;
+      for (const facing of fps ? [1] : [1, -1]) {
+        const sample = ([u, v]) => {
+          const x = rect.x + rect.width * (facing > 0 ? u : 1 - u), y = rect.y + rect.height * v;
+          return ctx.getImageData(Math.round(x * 2) - 2, Math.round(y * 2) - 2, 4, 4).data;
+        };
+        ctx.clearRect(0, 0, 640, 360);
+        ctx.save();
+        if (facing < 0) { ctx.translate(640, 0); ctx.scale(-1, 1); }
+        drawAnimationSprite(set, "attack", frame, rect.x, rect.y, rect.width, rect.height);
+        ctx.restore();
+        const hands = [rig.primaryHand, rig.secondaryHand].filter(Boolean);
+        const reference = hands.map(sample);
+        for (const weapon of longWeapons) {
+          state.activeWeaponId = weapon.id;
+          ctx.clearRect(0, 0, 640, 360);
+          if (fps) drawFpsSelectedWeapon();
+          else drawSamurai2d({ x: 310, y: 100, w: 20, h: 80, facing });
+          hands.forEach((point, index) => {
+            const pixels = sample(point);
+            check(pixels.every((c, i) => c === reference[index][i]),
+              [view, weapon.id, frame, index, "doigts masqués"].join(" "));
+            fingers++;
+          });
+        }
+      }
+    }
+  }
+  return { weapons: weapons.length, poses, contacts, chains, shots, overlays, hidden, maxError,
+    supports, maxSupportGap, fingers, deathHidden, longWeapons: longWeapons.length };
 }
 
 async function run() {
@@ -163,6 +257,7 @@ async function run() {
           ctx, game: () => game, bitmapAssets, ensureFpsPlayerAssets, playerWeaponBitmap, playerComponentBitmap,
           bitmapReady, flexibleComponentParts, playerFrameWeaponRig, weaponFamilyKey, FPS_VIEWMODEL_RECT,
           drawPlayerWeapon, drawFpsWeaponSprite, drawFpsRangedProjectile, playerShotPose,
+          AKIO_TWO_HANDED, drawSamurai2d, drawFpsSelectedWeapon, drawAnimationSprite,
         };
         window.KageGame = {`);
       await route.fulfill({ response, body });
@@ -177,8 +272,11 @@ async function run() {
     const projections = 2 * (side - 2) + (fps - 2);
     assert.equal(result.poses, side + fps);
     assert.equal(result.hidden, result.weapons * 3 * 2);
+    assert.equal(result.deathHidden, result.weapons * 2 * 6);
     assert.equal(result.contacts, result.weapons * projections);
     assert.ok(result.weapons >= 53 && result.chains >= 6 * projections && result.shots >= 10 * 18);
+    assert.ok(result.longWeapons >= 30 && result.supports >= 5070, "Prises à deux mains manquantes");
+    assert.equal(result.fingers, result.longWeapons * (11 * 2 + 12), "Doigts visibles pendant la taille");
     console.log(JSON.stringify(result));
   } finally {
     await browser.close();

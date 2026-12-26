@@ -18,7 +18,7 @@ route complète de la forêt de Kai au Shogun Zero :
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | Décors 2D | 830 placements, 120 modèles |
-| Décors réactifs | 119 en 2D, 183 en FPS, 148 effets de zone au total |
+| Décors réactifs | 178 en 2D, 244 en FPS, 228 sources d’étourdissement direct |
 | Réserves facultatives | 28 zones sur 28, 14 soins et 14 recharges |
 | Accessoires FPS | 525 placements, 23 modèles, 38 lieux, 217 sources lumineuses et 25 bassins |
 | Plateformes | 264 |
@@ -127,14 +127,17 @@ en mouvement. Les [charges d’Aka-Ushi](docs/arene-aka-ushi.jpg) sont testées
 avec destruction du décor, esquive et contre-attaque.
 
 Le [contrôle des 72 élites et boss](docs/armes-elites.png) couvre les 17 280
-poses armées de ces adversaires. La prochaine inspection visuelle porte sur
-les mains cachées et les transitions des armes à deux mains.
+poses armées de ces adversaires. Les [prises à deux mains d’Akio](docs/akio-prises.jpg)
+ont été recalées pour 30 armes. Chez les [44 ennemis à deux mains](docs/appuis-ennemis.png),
+le manche rejoint la main d’appui sur les 2 304 poses concernées, contre
+176 avant correction. Vérifier en partie libre la lisibilité des
+changements de prise quand une main passe derrière la manche.
 
 Travail restant :
 
 - générer une matrice de rendu corps + arme pour chaque animation utilisée ;
 - corriger manuellement les sockets qui ne touchent pas la main ;
-- définir deux mains quand l’arme l’exige ;
+- examiner au ralenti les passages d’une à deux mains lors des rotations ;
 - vérifier rotation, pivot, échelle, profondeur et masquage dans les huit
   directions FPS ;
 - vérifier les armes longues, chaînes et pièces détachables segment par
@@ -151,6 +154,11 @@ Critères de sortie :
 - validation visuelle frame par frame des neuf boss de campagne.
 
 ### P0.3 — playthrough technique de bout en bout
+
+Les [tactiques de groupe](docs/tactiques.jpg) passent les essais d’alerte,
+de relève et de tir à 33 et 16,67 ms. Une [réaction en chaîne](docs/chaines.jpg)
+est déclenchée par une frappe dans chacune des 28 zones et des 17 missions.
+Ces scénarios utilisent des départs indépendants.
 
 Travail restant :
 

@@ -102,6 +102,7 @@ async function run() {
     });
     assert.equal(await page.textContent("#hud-weapon-slot"), "X · RIPOSTE");
     assert.equal(await page.evaluate(() => KageControls.prompt("J · Étourdir les ennemis")), "X · Étourdir les ennemis");
+    assert.equal(await page.evaluate(() => KageControls.prompt("L · Projeter les débris")), "Y · Projeter les débris");
     await hold(2, true);
     assert.equal((await state()).counterTimer, 0);
     await hold(2, false);

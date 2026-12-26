@@ -2264,6 +2264,7 @@
       takenPickupIds: new Set(),
       openedSupplyIds: new Set(),
       brokenScenery: new Map(),
+      sceneryFlights: [],
       restoringProgress: false,
       loadout,
       activeWeaponSlot: "primary",
@@ -3894,6 +3895,7 @@
   function setCurrentSideArea(areaId, spawnId, resetProjectiles = false) {
     const targetArea = sideAreaById(areaId);
     if (!targetArea) return false;
+    if (game.side.areaId !== areaId || resetProjectiles) game.sceneryFlights.length = 0;
     const side = game.side;
     if (side.areaId && side.enemies && side.pickups) {
       side.areaStates[side.areaId] = {
@@ -4886,6 +4888,7 @@
       game.hitStop -= dt;
       return;
     }
+    if (game.sceneryFlights.length) updateSceneryFlights(dt);
 
     if (
       previousAttackTimer > 0
@@ -5405,7 +5408,64 @@
     const noisy = Math.abs(player.vx) > 92
       || game.attackTimer > 0
       || game.rangedViewTimer > 0;
-    return noisy && distance <= ai.hearing;
+    return noisy && distance <= ai.hearing
+      && !sideStrikeBlocked(enemy.x + enemy.w / 2, player.x + player.w / 2);
+  }
+
+  // Seul le témoin direct alerte son voisin le plus proche. Celui-ci rejoint
+  // le dernier point aperçu, sans acquérir de vision à travers les obstacles.
+  function alertNearbyAlly(source, mission = null) {
+    if (source.boss || game.duel || source.ai.memoryTime > 0) return;
+    const { player, enemies } = mission || game.side;
+    let nearest = null;
+    let radius = mission ? 3 : 144;
+    for (const other of enemies) {
+      if (other === source || other.boss || !isEnemyAlive(other) || !other.ai
+        || other.ai.memoryTime > 0 || !["idle", "patrol", "investigate"].includes(other.ai.state)) continue;
+      const gap = mission ? Math.hypot(source.x - other.x, source.y - other.y) : Math.abs(source.x - other.x);
+      if (gap > radius) continue;
+      if (mission) {
+        if (!lineOfSight(mission, source.x, source.y, other.x, other.y)) continue;
+      } else if (source.ai.platformId !== other.ai.platformId
+        || sideStrikeBlocked(source.x + source.w / 2, other.x + other.w / 2)) continue;
+      nearest = other;
+      radius = gap;
+    }
+    if (!nearest) return;
+    if (mission) {
+      nearest.ai.lastKnownX = player.x;
+      nearest.ai.lastKnownY = player.y;
+      transitionFpsEnemyAi(nearest, "pursue", "ally");
+    } else {
+      recordEnemyStimulus(nearest, player.x + player.w / 2, "ally");
+    }
+    nearest.ai.memoryTime = Math.min(1.5, nearest.ai.memoryDuration);
+  }
+
+  // Une seule préparation de frappe à lire. La relève peut armer son coup
+  // dès l'impact, pendant la récupération du premier combattant.
+  function allyWindingUp(enemy, enemies) {
+    return !enemy.boss && !game.duel && enemies.some(other => other !== enemy
+      && isEnemyAlive(other) && other.attack > 0 && !other.attackHitApplied);
+  }
+
+  function sideAllyAhead(enemy, player) {
+    if (enemy.boss) return null;
+    const from = enemy.x + enemy.w / 2;
+    const dx = player.x + player.w / 2 - from;
+    if (!dx) return null;
+    let first = null;
+    let fraction = 1;
+    for (const ally of game.side.enemies) {
+      if (ally === enemy || !isEnemyAlive(ally)) continue;
+      const t = (ally.x + ally.w / 2 - from) / dx;
+      if (t <= 0 || t >= fraction) continue;
+      const y = (enemy.y + enemy.h / 2) * (1 - t) + (player.y + player.h / 2) * t;
+      if (y < ally.y || y > ally.y + ally.h) continue;
+      first = ally;
+      fraction = t;
+    }
+    return first;
   }
 
   function recordEnemyStimulus(enemy, targetX, reason = "perception") {
@@ -5634,6 +5694,7 @@
       const playerCanBeEngaged = game.engagementGrace <= 0;
       ai.targetVisible = playerCanBeEngaged && sideEnemyCanSeePlayer(enemy, player, ai);
       ai.targetAudible = playerCanBeEngaged && sideEnemyCanHearPlayer(enemy, player, ai);
+      if (ai.targetVisible) alertNearbyAlly(enemy);
       if (ai.targetVisible || ai.targetAudible) {
         recordEnemyStimulus(
           enemy,
@@ -5671,7 +5732,7 @@
             : (Math.sign(dx) === enemy.facing || Math.abs(dx) < Math.max(10, enemy.w * 0.7))
               && Math.abs(dx) <= profile.reach + 6;
           const connects = inReach && feetGap < (strike?.low ? 24 : 55)
-            && !sideStrikeBlocked(center, playerCenter);
+            && !sideStrikeBlocked(center, playerCenter) && !sideAllyAhead(enemy, player);
           if (strike) exposeBossWeakPoint(enemy, strike, !connects || game.invulnerable > 0);
           if (connects) {
             const damaged = damagePlayer(profile.damage, {
@@ -5714,15 +5775,23 @@
         } else {
           enemy.facing = Math.sign(targetX - enemyCenter) || enemy.facing;
           const distance = Math.abs(dx);
-          if (
-            profile.ranged
-            && distance < profile.minRange
-            && feetGap < 55
-          ) {
-            const retreatTarget = enemyCenter - Math.sign(dx || enemy.facing) * 84;
-            moveSideEnemyToward(enemy, retreatTarget, profile.speed * 1.18, dt);
-          } else if (distance <= profile.reach && feetGap < 55 && ai.targetVisible) {
-            if (enemy.attackCooldown <= 0 && game.transition <= 0.05) {
+          const front = ai.targetVisible && sideAllyAhead(enemy, player);
+          if (front) {
+            // Conserver un pas entre deux gardes, et du recul pour les archers.
+            const spacing = (front.w + enemy.w) / 2 + (profile.ranged ? profile.minRange : 16);
+            const position = front.x + front.w / 2 - enemy.facing * spacing;
+            if (Math.abs(position - enemyCenter) > 3) moveSideEnemyToward(enemy, position, profile.speed, dt);
+            enemy.facing = Math.sign(dx) || enemy.facing;
+            continue;
+          }
+          if (profile.ranged && distance < profile.minRange && feetGap < 55 && ai.targetVisible) {
+            const facing = enemy.facing;
+            const moved = moveSideEnemyToward(enemy, enemyCenter - facing * 84, profile.speed * 1.18, dt);
+            enemy.facing = facing;
+            if (moved) continue;
+          }
+          if (distance <= profile.reach && feetGap < 55 && ai.targetVisible) {
+            if (enemy.attackCooldown <= 0 && game.transition <= 0.05 && !allyWindingUp(enemy, game.side.enemies)) {
               enemy.attackDuration = profile.attackDuration;
               enemy.attack = profile.attackDuration;
               enemy.attackKind = profile.attackKind;
@@ -5807,6 +5876,10 @@
     "coolant-pipe": "mist", "rainwater-pump": "mist",
     "infected-root-cluster": "spores", "racines-contaminees": "spores",
     "mushroom-stump": "spores", "traffic-cones": "cones",
+    "stacked-logs": "wood", "votive-lanterns": "fire", "racines-donjon": "spores",
+    "recycling-bins": "metal", "vending-machine": "arc", "neon-kiosk": "arc",
+    "ratelier-vide": "wood", "bassin-purification": "mist", "holo-planter": "arc",
+    "campfire-ring": "fire",
   };
   const SCENERY_BURSTS = {
     fire:   { color: "#ff9135", core: "#fff2a1", stun: 0.8,  cue: "brazier" },
@@ -5816,32 +5889,154 @@
   };
 
   function isReactiveDetail(prop, area) {
-    return prop.compositionRole === "roadside-detail" && prop.layer === "world"
-      && prop.id !== area?.supply?.propId && Boolean(SCENERY_MATERIAL[prop.file]);
+    if (prop.layer !== "world" || prop.id === area?.supply?.propId || !SCENERY_MATERIAL[prop.file]
+        || prop.objectiveTargetId || prop.destructible) return false;
+    if (prop.compositionRole === "roadside-detail") return true;
+    return (prop.file === "campfire-ring" || prop.file === "brasero-fer")
+      && prop.colliderProfile?.type === "visualOnly" && !area.platforms.some(p => p.ownerPropId === prop.id);
   }
 
-  function breakScenery(prop, mission = null) {
+  // Un seul relais par choc. Les trois sauts au maximum restent lisibles,
+  // même dans une réserve de paille ou entre plusieurs générateurs.
+  const SCENERY_SPREAD = {
+    fire:   { to: ["wood", "straw", "fire", "spores"], side: 200, fps: 3.6, duration: 0.48 },
+    spores: { to: ["wood", "straw", "spores"], side: 175, fps: 4.4, duration: 0.62 },
+    arc:    { to: ["arc", "mist"], side: 250, fps: 4.2, duration: 0.24 },
+    mist:   { to: ["arc", "mist", "wood"], side: 0, fps: 4.5, duration: 0.45 },
+    impact: { side: 176, fps: 4, duration: 0.42 },
+  };
+
+  function sceneryX(prop, mission) {
+    return mission ? prop.x : prop.x + prop.width / 2;
+  }
+
+  function sceneryPathClear(mission, from, to) {
+    return mission ? lineOfSight(mission, from.x, from.y, to.x, to.y)
+      : !sideStrikeBlocked(sceneryX(from), sceneryX(to));
+  }
+
+  function nextSceneryFlight(from, mission, kind, previous) {
+    const rule = SCENERY_SPREAD[kind];
+    const remaining = previous ? previous.remaining - 1 : 3;
+    if (!rule || !remaining || game.duel || (mission && fpsInterior?.mission !== mission)) return;
+    const area = mission ? null : currentSideArea();
+    const props = mission ? fpsInterior.props : area?.props;
+    if (!props?.length) return;
+    const shortcuts = area && game.campaignCompatibilityMode ? legacyDoorFootprints() : null;
+    const rolling = !mission && kind === "impact"
+      && ["recycling-bins", "tonneau-provisions", "sake-casks"].includes(from.file);
+    const range = mission ? rule.fps : rolling ? 245 : rule.side;
+    const x = sceneryX(from, mission);
+    const axis = previous?.heading ?? (mission ? mission.player.angle : game.side.player.facing < 0 ? Math.PI : 0);
+    let best = Infinity, target;
+    for (const prop of props) {
+      const material = SCENERY_MATERIAL[prop.file];
+      if (!material || prop.id === from.id || game.brokenScenery.has(prop.id)
+          || (rule.to && !rule.to.includes(material))
+          || (area && (!isReactiveDetail(prop, area) || !worldPropIsVisible(prop, shortcuts)))) continue;
+      const dx = sceneryX(prop, mission) - x, dy = mission ? prop.y - from.y : 0;
+      const d = Math.hypot(dx, dy);
+      if (!d || d > range || d >= best) continue;
+      // Les éclats lourds poursuivent le mouvement du coup. Les autres
+      // effets suivent le matériau compatible le plus proche.
+      if (kind === "impact" && dx * Math.cos(axis) + dy * Math.sin(axis) < d * Math.SQRT1_2) continue;
+      if (!sceneryPathClear(mission, from, prop)
+          || game.sceneryFlights.some(f => f.to.id === prop.id)) continue;
+      target = prop;
+      best = d;
+    }
+    if (!target) return;
+    const heading = Math.atan2(mission ? target.y - from.y : 0, sceneryX(target, mission) - x);
+    return { from, to: target, mission, kind, remaining, heading, rolling,
+      age: 0, duration: (rolling ? 0.64 : rule.duration) * (0.55 + 0.45 * best / range) };
+  }
+
+  function rollingPosition(flight) {
+    const t = Math.min(1, flight.age / flight.duration);
+    const x = sceneryX(flight.from);
+    return x + (sceneryX(flight.to) - x) * t * (1.3 - 0.3 * t);
+  }
+
+  function staggerByScenery(e, stun) {
+    e.attack = 0;
+    e.hurtTimer = Math.max(e.hurtTimer || 0, stun);
+    e.attackCooldown = Math.max(e.attackCooldown || 0, stun + 0.25);
+    e.flash = 0.16;
+  }
+
+  function updateSceneryFlights(dt) {
+    for (let i = game.sceneryFlights.length - 1; i >= 0; i--) {
+      const flight = game.sceneryFlights[i];
+      const { from, to, mission } = flight;
+      const start = flight.rolling ? rollingPosition(flight) : 0;
+      flight.age += dt;
+      const valid = !game.duel && !game.brokenScenery.has(to.id)
+        && (mission ? game.mode === "fps" && fpsInterior?.mission === mission && currentMission() === mission
+          : game.mode === "side" && currentSideArea()?.props.includes(to))
+        && sceneryPathClear(mission, from, to);
+      if (valid && flight.rolling) {
+        const x = rollingPosition(flight);
+        const left = Math.min(start, x) - 10, right = Math.max(start, x) + 10;
+        const struck = flight.struck ||= new Set();
+        for (const e of game.side.enemies) {
+          if (!isEnemyAlive(e) || e.boss || isMassiveEnemy(e) || struck.has(e)
+              || e.y + e.h < SIDE_GROUND_Y - 20 || e.x > right || e.x + e.w < left
+              || sideStrikeBlocked(x, e.x + e.w / 2)) continue;
+          struck.add(e);
+          staggerByScenery(e, 0.42);
+          e.knockbackVx = Math.sign(sceneryX(to) - sceneryX(from)) * 118;
+        }
+      }
+      if (valid && flight.age < flight.duration) continue;
+      game.sceneryFlights.splice(i, 1);
+      if (!valid) continue;
+      breakScenery(to, mission, false, flight);
+    }
+  }
+
+  function sceneryImpulse(prop, mission, stun, strength) {
+    const x = sceneryX(prop, mission);
+    const radius = mission ? 2.25 : 112;
+    for (const e of (mission || game.side).enemies) {
+      if (!isEnemyAlive(e) || e.boss || isMassiveEnemy(e)) continue;
+      const ex = mission ? e.x : e.x + e.w / 2;
+      const dx = ex - x, dy = mission ? e.y - prop.y : e.y + e.h - SIDE_GROUND_Y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > radius || (mission ? !lineOfSight(mission, x, prop.y, ex, e.y) : sideStrikeBlocked(x, ex))) continue;
+      staggerByScenery(e, stun);
+      // Réutiliser la résolution des collisions du combat pour respecter
+      // les murs, les autres combattants et les limites de chaque patrouille.
+      const force = strength * (1 - distance / radius);
+      if (mission && distance > 0) {
+        e.knockbackX = dx / distance * force * 1.65;
+        e.knockbackY = dy / distance * force * 1.65;
+      } else if (!mission) e.knockbackVx = Math.sign(dx) * force * 144;
+    }
+  }
+
+  function breakScenery(prop, mission = null, heavy = false, previous = null) {
     if (!mission && !isReactiveDetail(prop, currentSideArea())) return;
     const material = SCENERY_MATERIAL[prop.file];
     if (!material || game.duel || game.brokenScenery.has(prop.id)) return;
-    game.brokenScenery.set(prop.id, game.settings?.reducedMotion ? -1 : game.elapsed);
-    const burst = SCENERY_BURSTS[material];
-    const x = mission ? prop.x : prop.x + prop.width / 2;
+    const kind = SCENERY_BURSTS[material] ? material : previous?.kind || (heavy ? "impact" : null);
+    const burst = SCENERY_BURSTS[kind];
+    game.brokenScenery.set(prop.id, game.settings?.reducedMotion ? -1 : { time: game.elapsed, kind });
     if (burst) {
       playAudio("playObjectiveCue", burst.cue);
-      for (const e of (mission || game.side).enemies) {
-        if (!isEnemyAlive(e) || e.boss || isMassiveEnemy(e)) continue;
-        const ex = mission ? e.x : e.x + e.w / 2;
-        if (mission ? Math.hypot(ex - x, e.y - prop.y) > 2.25 || !lineOfSight(mission, x, prop.y, ex, e.y)
-          : Math.hypot(ex - x, e.y + e.h - SIDE_GROUND_Y) > 112 || sideStrikeBlocked(x, ex)) continue;
-        e.attack = 0;
-        e.hurtTimer = Math.max(e.hurtTimer || 0, burst.stun);
-        e.attackCooldown = Math.max(e.attackCooldown, burst.stun + 0.25);
-        e.flash = 0.16;
-      }
-    } else if (mission || material === "cones") {
-      playAudio("playObjectiveCue", material === "cones" ? "cones" : "supply-wood");
-    } else shatterProp(x, material);
+      sceneryImpulse(prop, mission, burst.stun, kind === "spores" ? 0.3 : kind === "mist" ? 1.2 : 0.85);
+    } else {
+      if (material === "cones" || material === "metal") {
+        playAudio("playObjectiveCue", material === "cones" ? "cones" : "supply-metal");
+      } else if (mission) playAudio("playObjectiveCue", "supply-wood");
+      else shatterProp(sceneryX(prop), material);
+      if (previous) sceneryImpulse(prop, mission, 0.45, 0.9);
+    }
+    const next = nextSceneryFlight(prop, mission, kind, previous);
+    if (next) {
+      game.sceneryFlights.push(next);
+      const pan = mission ? Math.sin(next.heading - mission.player.angle) : Math.cos(next.heading);
+      playAudio("playObjectiveCue", "link-" + kind, { pan: pan * 0.65 });
+    }
     if (mission && FPS_PROP_LIGHTS[prop.file]) fpsInterior.light = bakeFpsLight(fpsInterior);
     persistRunProgress();
   }
@@ -5873,7 +6068,7 @@
     return target;
   }
 
-  function breakFpsScenery(mission, reach, victim) {
+  function breakFpsScenery(mission, reach, victim, heavy = false) {
     if (game.duel || fpsInterior?.mission !== mission) return;
     const p = mission.player;
     const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
@@ -5890,7 +6085,7 @@
       best = depth;
       target = prop;
     }
-    if (target) breakScenery(target, mission);
+    if (target) breakScenery(target, mission, heavy);
   }
 
   function restoreSupplyDrop(supply) {
@@ -6232,7 +6427,24 @@
     });
   }
 
-  function fpsEngagementGoal(mission, enemy, profile) {
+  // Tester tout le segment de tir, y compris un allié qui traverse la
+  // trajectoire pendant la préparation. Les rayons sont ceux des collisions.
+  function fpsAllyInLine(mission, enemy, x = enemy.x, y = enemy.y) {
+    const dx = mission.player.x - x;
+    const dy = mission.player.y - y;
+    const lengthSq = dx * dx + dy * dy;
+    if (!lengthSq) return false;
+    return mission.enemies.some(ally => {
+      if (ally === enemy || !isEnemyAlive(ally)) return false;
+      const ax = ally.x - x, ay = ally.y - y;
+      const along = ax * dx + ay * dy;
+      if (along <= 0 || along >= lengthSq) return false;
+      const cross = ax * dy - ay * dx;
+      return cross * cross < lengthSq * fpsEnemyRadius(ally) ** 2;
+    });
+  }
+
+  function fpsEngagementGoal(mission, enemy, profile, seekOpening = false) {
     const slot = Math.abs(Math.round(enemy.engagementSlot ?? enemy.spriteIndex ?? 0));
     const angle = Number.isFinite(enemy.engagementAngle)
       ? enemy.engagementAngle
@@ -6248,7 +6460,12 @@
         const candidateAngle = angle + angleOffset;
         const x = mission.player.x + Math.cos(candidateAngle) * radius * radiusScale;
         const y = mission.player.y + Math.sin(candidateAngle) * radius * radiusScale;
-        if (isWalkable(mission.map, x, y, enemyRadius)) return { x, y };
+        if (seekOpening) {
+          if (!canOccupyFps(mission, x, y, enemyRadius, enemy)
+            || fpsAllyInLine(mission, enemy, x, y)
+            || !lineOfSight(mission, x, y, mission.player.x, mission.player.y)) continue;
+        } else if (!isWalkable(mission.map, x, y, enemyRadius)) continue;
+        return { x, y };
       }
     }
     return null;
@@ -6673,6 +6890,7 @@
       const targetHeading = Math.atan2(dy, dx);
       ai.targetVisible = fpsCanSeePlayer(mission, enemy, ai);
       ai.targetAudible = fpsCanHearPlayer(mission, enemy, ai);
+      if (ai.targetVisible) alertNearbyAlly(enemy, mission);
       if (ai.targetVisible || ai.targetAudible) {
         ai.lastKnownX = player.x;
         ai.lastKnownY = player.y;
@@ -6688,8 +6906,10 @@
         ai.memoryTime = Math.max(0, ai.memoryTime - dt);
       }
 
-      const frontlineBlocked = fpsFrontlineBlocked(mission, enemy);
-      const attackLaneBlocked = frontlineBlocked && !profile.ranged;
+      const grouped = !game.duel && !enemy.boss;
+      const attackLaneBlocked = grouped
+        ? fpsAllyInLine(mission, enemy)
+        : !profile.ranged && fpsFrontlineBlocked(mission, enemy);
       enemy.frontlineBlocked = attackLaneBlocked;
       if (enemy.attack > 0) {
         transitionFpsEnemyAi(enemy, "attack", "attack-active");
@@ -6716,6 +6936,7 @@
           if (
             targetInFront
             && distance <= profile.reach + 0.12
+            && (!grouped || !attackLaneBlocked)
             && lineOfSight(mission, enemy.x, enemy.y, player.x, player.y)
           ) {
             const damaged = damagePlayer(profile.damage, {
@@ -6767,8 +6988,11 @@
           const flank = enemy.duelist
             ? partner && !profile.ranged && (crowded || attackLaneBlocked)
             : profile.ranged || distance > profile.reach || attackLaneBlocked;
+          // Conserver le flanc dégagé jusqu'au tir. Revenir dès que l'allié
+          // sort du viseur ferait osciller l'archer au bord de sa silhouette.
+          const seekOpening = grouped && (profile.ranged || attackLaneBlocked);
           const engagementGoal = flank && ai.targetVisible && distance < profile.reach + 2
-            ? fpsEngagementGoal(mission, enemy, profile)
+            ? fpsEngagementGoal(mission, enemy, profile, seekOpening)
             : null;
           const retreating = profile.ranged && distance < profile.minRange;
           const retreatScale = Math.max(0.85, profile.minRange - distance + 0.85);
@@ -6796,7 +7020,7 @@
           } else {
             ai.heading = targetHeading;
           }
-          if (retreating) ai.heading = targetHeading;
+          if (retreating || (seekOpening && engagementGoal)) ai.heading = targetHeading;
           // Un tireur acculé se défend après une demi-seconde, même si
           // son déplacement latéral ne lui permet pas de reprendre du recul.
           const tooClose = profile.ranged && distance < profile.minRange * 0.72;
@@ -6809,6 +7033,7 @@
             && (!tooClose || enemy.pressureTime >= 0.5)
             && (!shouldReposition || !moved || enemy.pressureTime >= 0.5)
             && enemy.attackCooldown <= 0
+            && !allyWindingUp(enemy, mission.enemies)
           ) {
             ai.heading = targetHeading;
             enemy.pressureTime = 0;
@@ -6928,6 +7153,7 @@
 
   function stopActionsForTravel() {
     // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
+    game.sceneryFlights.length = 0;
     clearHeldControls();
     interruptPlayerAction();
     game.attackTimer = game.rangedViewTimer = 0;
@@ -7123,7 +7349,7 @@
       if (supply && canStrikeSideProp(p, supply.x, spec.sideReach)) openSupply(supply);
       else {
         const prop = sideSceneryTarget(spec.sideReach);
-        if (prop) breakScenery(prop);
+        if (prop) breakScenery(prop, null, spec.attackKind === "heavy");
       }
       // Garder la portée mesurée sur les ennemis de 16 px. Sur une grande
       // silhouette, le flanc exposé reçoit le coup avant le centre du corps.
@@ -7150,7 +7376,7 @@
     } else {
       const mission = currentMission();
       const target = nearestFpsTarget(mission, spec.fpsReach, 0.5);
-      breakFpsScenery(mission, spec.fpsReach, target);
+      breakFpsScenery(mission, spec.fpsReach, target, spec.attackKind === "heavy");
       if (target) {
         hitEnemy(target, weaponDamageAgainst(target, spec), {
           mode: "fps",
@@ -8891,9 +9117,13 @@
         hint = "J · Briser le sceau";
       } else {
         const target = sideSceneryTarget(reach);
-        if (!target || !SCENERY_BURSTS[SCENERY_MATERIAL[target.file]]) return;
+        if (!target) return;
+        const material = SCENERY_MATERIAL[target.file];
+        const burst = SCENERY_BURSTS[material];
+        const link = nextSceneryFlight(target, null, burst ? material : "impact");
+        if (!burst && !link) return;
         center = target.x + target.width / 2;
-        hint = "J · Étourdir les ennemis";
+        hint = link ? (burst ? "J · Réaction en chaîne" : "L · Projeter les débris") : "J · Étourdir les ennemis";
       }
       const x = clamp(center - cam, 78, W - 78);
       ctx.save();
@@ -10388,12 +10618,134 @@
     ctx.restore();
   }
 
+  // Le couvercle tourne d'un radian pour un rayon parcouru, y compris
+  // lorsque le choc l'envoie vers la gauche ou qu'il ralentit.
+  function drawRollingLid(flight) {
+    const x = rollingPosition(flight);
+    const metal = flight.from.file === "recycling-bins";
+    ctx.save();
+    ctx.translate(Math.round(x), SIDE_GROUND_Y - 10);
+    ctx.fillStyle = "#0e0b15a8";
+    ctx.fillRect(-10, 8, 20, 2);
+    ctx.rotate((x - sceneryX(flight.from)) / 10);
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = "#1a1820";
+    ctx.fillRect(-10, -10, 20, 20);
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = metal ? "#526876" : "#965631";
+    ctx.fillRect(-9, -9, 18, 18);
+    for (let i = -6; i <= 6; i += 4) {
+      ctx.fillStyle = metal ? "#263449" : "#472821";
+      ctx.fillRect(i, -9, 1, 18);
+      ctx.fillStyle = metal ? "#9cc4ca" : "#dc995c";
+      ctx.fillRect(i + 1, -9, 1, 18);
+    }
+    ctx.fillStyle = metal ? "#b3dfdb" : "#f2c58a";
+    ctx.fillRect(-4, -4, 8, 2);
+    ctx.fillRect(-4, 3, 8, 2);
+    ctx.restore();
+  }
+
+  // Les points du trajet vivent dans le monde. En FPS chacun reçoit sa
+  // propre profondeur et repasse derrière les murs et les combattants.
+  function sceneryTrail(flight, player, visible) {
+    if (flight.rolling) return drawRollingLid(flight);
+    const { from, to, mission, kind, age, duration } = flight;
+    const arc = kind === "arc";
+    const impact = kind === "impact";
+    const progress = Math.min(1, age / duration);
+    const x0 = sceneryX(from, mission), dx = sceneryX(to, mission) - x0;
+    const cos = player && Math.cos(player.angle), sin = player && Math.sin(player.angle);
+    const focal = W / (2 * Math.tan(FOV / 2));
+    const count = arc ? 17 : 14;
+    let tail = null;
+    for (let i = count; i >= 0; i--) {
+      const t = arc ? progress * (1 - i / count) : progress - i * 0.036;
+      if (t < 0) continue;
+      const x = x0 + t * dx;
+      const jitter = ((i * 19 + Math.floor(age * 24) * 7) % 13) - 6;
+      const height = 13 + (arc ? jitter : 4 * t * (1 - t) * (impact ? 27 : 15) + jitter * i / count);
+      let center = x, y = SIDE_GROUND_Y - height, scale = 1, depth;
+      if (player) {
+        const px = x - player.x, py = from.y + t * (to.y - from.y) - player.y;
+        depth = px * cos + py * sin;
+        if (depth < 0.55 || depth > 9) { tail = null; continue; }
+        scale = H / (64 * depth);
+        center = W / 2 + (py * cos - px * sin) * focal / depth;
+        y = H / 2 + (32 - height) * scale;
+      }
+      const point = { kind, center, y, depth, scale, i, tail: arc ? tail : null,
+        opacity: 1 - 0.85 * i / count, spin: progress * 9 + i };
+      if (visible) visible.push({ trail: point, depth });
+      else drawSceneryMote(point);
+      tail = point;
+    }
+  }
+
+  function drawSceneryMote({ center, y, scale, depth, kind, i, tail, opacity, spin }) {
+    const effect = SCENERY_BURSTS[kind];
+    ctx.save();
+    if (depth) {
+      const left = Math.min(center, tail?.center ?? center) - 6 * scale;
+      const width = Math.abs(center - (tail?.center ?? center)) + 12 * scale;
+      if (left > W || left + width < 0 || !clipBillboardToDepth(left, width, depth, scale * 9)) {
+        ctx.restore();
+        return;
+      }
+    }
+    ctx.globalAlpha *= opacity;
+    if (effect) {
+      ctx.globalCompositeOperation = "screen";
+      if (!i || (kind === "arc" && i % 4 === 0)) fpsPropGlow(center, y, scale * (i ? 9 : 18), effect.color);
+      if (tail) {
+        ctx.strokeStyle = effect.color;
+        ctx.lineWidth = scale * 2;
+        ctx.beginPath();
+        ctx.moveTo(tail.center, tail.y);
+        ctx.lineTo(center, y);
+        ctx.stroke();
+        ctx.strokeStyle = effect.core;
+        ctx.lineWidth = scale * 0.7;
+        ctx.stroke();
+      }
+    }
+    ctx.translate(Math.round(center), Math.round(y));
+    ctx.scale(scale, scale);
+    if (kind === "impact") {
+      ctx.rotate(spin);
+      const size = i ? 2 + i % 3 : 10;
+      ctx.fillStyle = "#512f21";
+      ctx.fillRect(-size / 2, -2, size, 4);
+      ctx.fillStyle = "#ffd08b";
+      ctx.fillRect(-size / 2, -2, size - 1, 2);
+    } else if (kind === "spores" || kind === "mist") {
+      ctx.globalAlpha *= 0.55;
+      const r = 3 + i % 4;
+      ctx.fillStyle = effect.color;
+      ctx.fillRect(-r, -r + 2, r * 2, r * 2 - 4);
+      ctx.fillRect(-r + 2, -r, r * 2 - 4, r * 2);
+      ctx.fillStyle = effect.core;
+      ctx.fillRect(-1, -2, 2, 2);
+    } else {
+      ctx.fillStyle = effect.color;
+      if (kind === "fire") ctx.fillRect(-2, -5 - i % 5, 4, 6);
+      ctx.fillStyle = effect.core;
+      ctx.fillRect(-1, -1, i ? 2 : 4, i ? 2 : 4);
+    }
+    ctx.restore();
+  }
+
   // Origine au pied du décor. Le même effet suit la caméra en vue de côté
   // et la profondeur en FPS, dans le découpage des murs de son support.
   function drawSceneryDebris(prop, x, bottomY, width, fps = false) {
     const material = SCENERY_MATERIAL[prop.file];
-    const burst = SCENERY_BURSTS[material];
-    const age = game.elapsed - game.brokenScenery.get(prop.id);
+    const hit = game.brokenScenery.get(prop.id);
+    const burst = SCENERY_BURSTS[hit.kind];
+    const age = hit === -1 ? Infinity : game.elapsed - hit.time;
     const moving = !game.settings?.reducedMotion && age >= 0 && age < 0.72;
     if (material === "cones") {
       const bounds = opaqueGroundBoundsForImage(prop.image);
@@ -10421,11 +10773,23 @@
         x + pair + slide, bottomY - height, width - pair, height);
       return;
     }
-    drawBrokenProp(prop.image, x, bottomY, width, false, material);
+    if (prop.file === "bassin-purification" || prop.file === "campfire-ring") {
+      const bounds = opaqueGroundBoundsForImage(prop.image);
+      const height = width * bounds.h / bounds.w;
+      ctx.save();
+      if (prop.file === "bassin-purification") {
+        // Le conduit en bambou cède, le rebord et la cuve restent en place.
+        ctx.beginPath();
+        ctx.rect(x, bottomY - 0.71 * height, width, height);
+        ctx.clip();
+      } else ctx.filter = "grayscale(1) brightness(0.65)";
+      drawOpaqueBitmap(prop.image, x, bottomY - height, width, height, bounds);
+      ctx.restore();
+    } else drawBrokenProp(prop.image, x, bottomY, width, false, material);
     if (!moving || (!burst && !fps)) return;
     const t = age / 0.72;
-    const mist = material === "mist" || material === "spores";
-    const arc = material === "arc";
+    const mist = hit.kind === "mist" || hit.kind === "spores";
+    const arc = hit.kind === "arc";
     const opacity = ctx.globalAlpha;
     const color = burst?.color || (material === "straw" ? "#dfba6a" : "#ae7349");
     ctx.save();
@@ -10557,6 +10921,12 @@
 
   function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
+    if (previewEnvironmentIndex == null && !game.settings?.reducedMotion) {
+      for (const flight of game.sceneryFlights) {
+        if (!flight.mission) sceneEntries.push({ kind: "flight", payload: flight,
+          baseline: SIDE_GROUND_Y, depthBias: -1, tieOrder: 0, x: flight.from.x });
+      }
+    }
     for (const prop of props) {
       const layer = prop.layer || "back";
       if (!["world", "front"].includes(layer)) continue;
@@ -10622,6 +10992,7 @@
       || a.x - b.x);
     for (const entry of sceneEntries) {
       if (entry.kind === "prop") drawModularWorldProp(entry.payload);
+      else if (entry.kind === "flight") sceneryTrail(entry.payload);
       else if (entry.kind === "platform") drawPlatform(entry.payload);
       else if (entry.kind === "pickup") drawPickup(entry.payload);
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
@@ -10943,9 +11314,9 @@
       "back-right": [[62,92,63,92,63,92,64,92,68,92,65,92], [68,70,68,71,67,70,68,70,69,72,69,68], [73,72,74,69,75,68,77,65,78,63,73,72], [62,71,63,71,60,72,61,77,62,80,62,83]],
     },
     "05-kabuto-brute": {
-      left: [[66,81,66,82,66,81,66,81,66,81,66,81], [84,66,85,74,86,73,86,73,83,67,87,73], [34,24,33,24,53,24,75,83,78,99,19,92], [32,75,32,75,33,75,32,78,22,77,46,69]],
-      side: [[60,79,59,79,59,78,59,79,59,79,59,79], [74,60,77,62,76,64,77,61,70,65,72,72], [39,29,37,28,51,28,68,73,75,86,29,87], [37,70,36,68,39,74,36,71,29,70,46,68]],
-      front: [[22,92,22,93,21,91,22,92,22,94,22,92], [21,85,20,89,22,88,27,91,22,88,24,88], [41,47,42,42,43,39,25,83,26,95,19,95], [20,82,14,82,17,88,15,94,19,94,22,95]],
+      left: [[66,81,66,82,66,81,66,81,66,81,66,81], [84,66,85,74,86,73,86,73,83,67,87,73], [46,24,42,27,53,17,72,70,77,87,19,92], [32,75,32,75,33,75,32,78,22,77,46,69]],
+      side: [[60,79,59,79,59,78,59,79,59,79,59,79], [74,60,77,62,76,64,77,61,70,65,72,72], [40,23,38,23,53,25,71,73,76,82,29,87], [37,70,36,68,39,74,36,71,29,70,46,68]],
+      front: [[22,92,22,93,21,91,22,92,22,94,22,92], [21,85,20,89,22,88,27,91,22,88,24,88], [38,46,42,44,41,40,45,99,38,105,28,107], [20,82,14,82,17,88,15,94,19,94,22,95]],
       "front-left": [[23,92,23,92,23,92,23,93,24,92,24,92], [18,87,19,89,23,87,22,90,21,88,22,86], [39,49,43,41,42,39,23,84,22,96,17,98], [20,74,22,80,17,83,16,92,20,93,24,96]],
       "back-left": [[29,93,27,93,27,93,27,93,27,94,28,93], [24,90,23,92,25,95,25,95,23,94,26,94], [48,43,42,47,41,52,24,90,26,95,20,99], [21,88,20,83,25,83,19,95,23,99,25,97]],
       back: [[71,93,70,92,71,92,71,93,70,93,70,93], [67,94,66,93,68,95,71,90,71,91,68,92], [55,44,52,44,52,45,67,88,69,95,75,96], [76,86,75,84,70,105,76,91,75,98,70,97]],
@@ -10975,7 +11346,7 @@
     "new-cyber-oni-frame": {
       left: [[66,73], [70,73,69,73,71,71,79,69,79,69,70,73], [86,66,56,24,54,24,20,91,14,93,15,94], [9,73,9,74,12,70,44,71,51,71,46,69]],
       side: [[60,79,60,79,60,80,60,80,60,80,59,80], [63,80,61,80,63,78,68,76,68,77,63,79], [77,63,53,37,52,37,22,83,17,86,18,86], [17,69,12,62,17,60,45,78,50,75,46,74]],
-      front: [[24,94,25,94,24,94,24,94,24,95,25,95], [25,92,24,92,24,92,26,87,25,90,25,92], [17,93,27,41,31,40,27,69,27,89,23,103], [18,88,18,90,18,85,18,85,25,98,29,98]],
+      front: [[24,94,25,94,24,94,24,94,24,95,25,95], [25,92,24,92,24,92,26,87,25,90,25,92], [17,93,27,41,31,40,27,69,39,102,44,102], [18,88,18,90,18,85,18,85,25,98,29,98]],
       "front-left": [[28,93,28,93,27,93,26,93,27,94,26,94], [26,93,24,92,21,87,24,89,25,91,26,92], [16,92,25,56,27,43,28,69,23,101,20,100], [18,88,17,86,23,101,26,98,25,96,26,99]],
       "back-left": [[27,94,26,94,27,94,27,94,27,94,25,94], [28,93,29,93,29,93,25,91,27,93,28,93], [16,97,28,54,27,48,25,68,28,85,25,104], [18,88,17,85,23,100,25,101,27,97,28,100]],
       back: [[70,94,70,94,70,93,70,94,70,94,70,94], [70,92,70,91,70,93,70,91,71,93,69,93], [79,93,69,58,65,44,66,64,66,92,72,104], [76,89,75,87,76,81,77,79,68,98,64,99]],
@@ -11037,7 +11408,7 @@
     "s04-onibi-adept": {
       left: [[57,74,56,74,57,74,57,74,56,73,56,74], [63,79,54,79,56,78,38,76,53,78,63,79], [9,53,9,53,9,58,11,39,11,40,19,53], [33,57,32,57,56,72,56,72,40,67,37,70]],
       side: [[54,73,52,73,54,73,54,73,53,72,53,73], [58,77,52,77,54,76,41,75,51,76,58,77], [19,47,17,40,14,39,24,42,23,43,29,55], [37,56,36,55,55,58,55,52,42,56,39,60]],
-      front: [[35,91,37,83,34,92,32,77,36,92,35,91], [36,90,36,90,34,90,33,87,33,90,36,89], [33,86,34,81,15,62,35,73,29,84,33,85], [27,81,30,87,28,81,27,81,32,89,34,86]],
+      front: [[35,91,37,83,34,92,32,77,36,92,35,91], [36,90,36,90,34,90,33,87,33,90,36,89], [33,67,30,65,23,62,36,59,31,74,41,78], [27,81,30,87,28,81,27,81,32,89,34,86]],
       "front-left": [[32,91,32,83,37,85,34,70,29,77,31,91], [31,88,35,90,29,88,37,93,29,87,29,89], [29,83,17,66,14,66,21,69,21,85,24,79], [29,86,35,80,32,77,22,98,22,82,25,87]],
       "back-left": [[36,92,36,87,41,88,34,92,42,90,36,91], [32,92,35,88,32,91,28,89,32,89,32,88], [29,83,30,74,15,65,20,68,19,86,30,85], [27,87,34,85,26,84,27,79,22,86,25,93]],
       back: [[62,88,58,80,57,84,61,73,57,86,62,87], [64,87,62,84,63,83,60,82,61,85,64,90], [62,77,64,74,74,75,63,67,64,79,63,82], [73,80,67,81,71,92,72,95,66,79,62,81]],
@@ -11048,7 +11419,7 @@
       left: [[38,74], [50,86,49,85,51,87,56,83,55,82,51,86], [19,69,18,64,17,74,18,65,17,69,17,72], [30,71,31,68,32,66,37,69,27,76,38,79]],
       side: [[39,56], [50,65,49,64,51,67,56,62,54,61,52,66], [20,42,18,33,14,38,17,31,13,28,13,34], [29,43,31,37,32,34,36,28,23,33,36,42]],
       right: [[56,74], [45,86,45,85,44,87,38,83,40,82,43,86], [75,69,76,64,77,74,77,65,77,69,77,72], [65,71,63,68,62,66,57,69,67,76,57,79]],
-      front: [[44,73], [29,90,29,87,31,87,28,83,31,88,32,88], [31,85,31,85,25,65,29,82,31,87,29,89], [33,83,30,102,28,101,27,104,27,101,15,115]],
+      front: [[44,73], [29,90,29,87,31,87,28,83,31,88,32,88], [27,65,25,64,25,64,24,64,29,65,29,65], [33,83,30,102,28,101,27,104,27,101,15,115]],
       "front-left": [[39,76], [33,87,31,85,33,87,25,82,30,87,35,106], [31,88,20,65,15,69,18,61,19,64,28,103], [35,85,31,101,32,101,27,101,19,94,15,103]],
       "back-left": [[40,80], [29,87,28,87,29,90,27,91,29,92,28,90], [34,84,20,67,19,67,24,77,24,76,25,79], [33,85,36,86,31,104,31,104,30,103,30,96]],
       back: [[59,78], [62,89,58,86,60,87,62,86,62,87,61,89], [73,84,75,86,79,61,77,81,75,85,76,87], [66,86,69,94,70,94,70,95,70,94,71,102]],
@@ -11056,9 +11427,9 @@
       "back-right": [[60,81], [61,88,60,87,60,87,61,87,61,86,62,87], [64,84,65,82,75,60,65,78,64,83,64,82], [67,83,70,90,67,93,66,93,66,93,71,97]],
     },
     "s06-oni-men-executioner": {
-      left: [[66,81,66,81,66,80,66,80,67,80,66,81], [74,80,79,82,84,81,83,83,84,82,84,81], [51,87,14,59,38,21,44,21,57,91,57,91], [29,52,27,44,36,49,36,49,33,53,29,54]],
-      side: [[60,79,60,78,60,78,60,78,60,78,59,78], [65,78,69,78,73,75,72,76,73,76,73,76], [50,70,21,46,41,20,45,23,56,76,56,76], [34,44,33,38,38,33,39,35,35,30,32,39]],
-      front: [[25,95,25,95,23,93,23,94,24,95,25,94], [24,93,24,93,24,86,23,92,24,91,24,92], [23,88,22,77,43,48,42,45,25,82,26,82], [26,82,25,80,22,72,20,83,23,93,24,94]],
+      left: [[66,81,66,81,66,80,66,80,67,80,66,81], [74,80,79,82,84,81,83,83,84,82,84,81], [54,89,14,59,38,20,44,23,57,91,57,91], [29,52,27,44,36,49,36,49,33,53,29,54]],
+      side: [[60,79,60,78,60,78,60,78,60,78,59,78], [65,78,69,78,73,75,72,76,73,76,73,76], [54,71,21,46,40,21,44,23,56,76,56,76], [34,44,33,38,38,33,39,35,35,30,32,39]],
+      front: [[25,95,25,95,23,93,23,94,24,95,25,94], [24,93,24,93,24,86,23,92,24,91,24,92], [41,94,32,76,42,49,40,45,43,101,44,102], [26,82,25,80,22,72,20,83,23,93,24,94]],
       "front-left": [[26,93,25,91,21,92,22,91,25,93,25,94], [27,93,21,92,21,82,23,89,24,92,27,92], [27,87,25,79,43,48,38,45,26,90,28,92], [24,85,23,73,20,71,24,83,20,90,24,94]],
       "back-left": [[29,95,27,95,27,93,26,91,26,93,27,95], [28,94,23,91,24,85,26,93,24,94,26,93], [27,91,24,83,43,48,45,45,17,96,23,98], [25,82,27,98,25,97,24,76,20,87,20,95]],
       back: [[70,94,71,94,72,93,72,94,71,94,71,94], [71,92,70,90,68,87,70,93,68,92,70,94], [68,85,67,75,52,49,52,43,68,81,65,87], [71,80,69,75,69,72,69,78,74,93,71,94]],
@@ -11118,7 +11489,7 @@
     "s12-shikigami-scribe": {
       left: [[58,80,58,80,58,80,58,80,58,79,58,80], [32,80,42,82,32,80,34,82,32,80,32,81], [24,46,21,47,21,47,18,40,24,22,11,56], [13,83,15,84,15,84,16,65,11,68,11,86]],
       side: [[54,78,54,78,54,78,55,78,54,77,54,78], [37,78,44,79,37,78,39,80,37,78,37,78], [31,48,30,49,30,51,28,43,31,27,19,43], [25,77,26,81,23,74,26,65,24,67,21,80]],
-      front: [[30,91,33,87,31,89,34,92,33,89,33,86], [30,95,34,90,31,93,33,93,32,95,31,95], [30,87,31,83,32,71,33,81,30,75,19,82], [27,82,28,93,27,96,29,94,28,94,26,91]],
+      front: [[30,91,33,87,31,89,34,92,33,89,33,86], [30,95,34,90,31,93,33,93,32,95,31,95], [33,67,34,73,34,71,29,65,30,75,19,82], [27,82,28,93,27,96,29,94,28,94,26,91]],
       "front-left": [[34,89,34,89,34,88,34,89,34,87,34,89], [31,92,31,91,30,91,35,94,34,92,37,93], [30,89,29,71,26,71,24,65,32,77,19,83], [26,84,25,92,24,96,32,96,25,93,30,91]],
       "back-left": [[35,89,35,89,35,90,36,90,36,90,35,89], [34,90,36,90,33,90,33,96,35,89,35,90], [32,87,35,80,30,70,33,77,31,75,24,85], [31,81,29,94,24,96,27,83,25,90,26,96]],
       back: [[60,89,62,89,62,88,62,89,61,87,63,89], [62,90,59,90,61,91,61,93,62,90,62,90], [64,87,62,82,33,71,66,76,63,84,75,81], [68,82,67,91,66,91,66,93,66,91,69,94]],
@@ -11148,8 +11519,8 @@
       "back-right": [[63,117], [70,88,73,85,71,88,70,92,65,90,68,93], [77,77,80,74,85,75,80,77,68,88,65,89], [71,82,70,107,70,106,73,103,70,99,68,102]],
     },
     "s15-teppo-corpsman": {
-      left: [[60,67,60,67,61,68,61,68,60,67,61,68], [53,74,62,76,63,76,56,78,63,75,62,74], [27,81,26,83,26,81,25,82,20,77,15,77], [28,60,28,60,25,68,26,69,35,68,46,87]],
-      side: [[56,66,56,67,57,68,57,68,56,67,56,68], [51,73,57,75,58,75,53,76,58,73,57,73], [29,64,28,66,28,63,27,64,22,57,18,58], [34,56,35,61,31,63,32,65,39,66,46,77]],
+      left: [[60,67,60,67,61,68,61,68,60,67,61,68], [53,74,62,76,63,76,56,78,63,75,62,74], [24,79,25,79,24,79,25,82,20,77,15,77], [28,60,28,60,25,68,26,69,35,68,46,87]],
+      side: [[56,66,56,67,57,68,57,68,56,67,56,68], [51,73,57,75,58,75,53,76,58,73,57,73], [27,63,26,61,26,61,27,64,22,57,18,58], [34,56,35,61,31,63,32,65,39,66,46,77]],
       front: [[31,95,30,93,29,87,27,84,29,91,30,95], [31,95,31,87,28,83,29,95,30,87,30,93], [29,96,29,86,24,80,26,74,24,82,30,96], [31,81,26,88,27,80,27,77,25,89,30,96]],
       "front-left": [[31,95,31,92,26,86,26,83,31,91,31,95], [30,93,24,88,26,88,31,94,27,89,30,94], [31,95,26,82,27,76,24,75,22,81,31,95], [30,92,28,86,30,77,27,75,25,89,31,96]],
       "back-left": [[31,101,29,95,27,85,26,76,28,88,30,99], [27,99,23,88,30,96,24,94,30,97,29,97], [28,101,22,86,20,75,13,71,16,73,27,101], [35,85,35,80,38,100,30,97,27,91,29,98]],
@@ -11201,7 +11572,7 @@
     "s20-mekura-oracle": {
       left: [[40,64,39,64,39,64,39,65,39,64,39,65], [41,78,38,78,36,82,36,79,36,80,37,80], [36,76,13,61,13,61,22,78,23,76,22,66], [41,65,42,65,41,64,42,69,37,77,35,67]],
       side: [[43,65,43,65,43,65,43,65,43,65,43,66], [43,73,42,74,40,73,41,73,41,74,41,74], [40,60,22,39,23,45,32,64,30,59,31,53], [44,66,45,66,44,64,44,66,41,71,40,59]],
-      front: [[28,93,28,93,29,91,30,91,30,90,31,90], [32,93,31,94,32,95,32,94,32,92,33,93], [29,91,28,79,27,74,24,80,25,83,28,86], [28,85,28,93,27,93,28,90,24,92,23,93]],
+      front: [[28,93,28,93,29,91,30,91,30,90,31,90], [32,93,31,94,32,95,32,94,32,92,33,93], [32,68,31,72,30,72,30,79,31,80,30,82], [28,85,28,93,27,93,28,90,24,92,23,93]],
       "front-left": [[28,88,28,85,31,91,31,90,31,88,31,91], [25,94,27,93,26,92,24,92,24,92,24,92], [25,70,21,74,18,73,20,83,29,82,23,80], [34,83,30,93,35,84,24,89,27,88,28,91]],
       "back-left": [[28,85,28,83,28,80,31,93,30,92,29,92], [27,89,26,88,26,88,27,88,27,90,26,88], [28,86,23,75,23,67,22,70,24,73,26,77], [29,80,31,92,28,81,28,83,25,79,24,82]],
       back: [[62,100,61,100,62,99,62,98,62,98,62,99], [62,95,63,94,63,95,63,96,63,96,63,95], [62,99,63,85,65,64,66,67,64,88,64,90], [63,89,61,97,62,93,69,88,69,89,68,93]],
@@ -11301,9 +11672,9 @@
       "back-right": [[64,115,63,116,64,115,63,116,63,116,63,116], [69,99,68,99,68,101,73,100,68,98,70,103], [57,105,76,92,79,88,80,88,75,96,59,106], [64,96,64,103,62,93,62,94,66,102,66,103]],
     },
     "mb-10-forgeron-hibana": {
-      left: [[70,84,69,84,70,84,70,85,69,84,69,84], [12,86,12,84,13,78,11,78,12,78,12,78], [21,23,11,27,10,102,14,94,11,88,21,107], [58,71,59,71,59,71,60,74,48,89,42,90]],
-      side: [[59,82,58,82,58,82,60,83,58,81,59,82], [26,79,26,76,27,71,26,73,28,74,28,74], [32,26,26,21,14,81,17,69,14,59,25,90], [53,71,54,64,55,63,56,62,47,81,43,70]],
-      front: [[25,99,25,98,26,98,26,98,26,98,25,97], [26,98,27,96,27,98,27,96,28,92,26,97], [27,85,27,84,31,109,21,95,26,95,24,103], [26,94,24,95,22,98,27,97,28,102,28,104]],
+      left: [[70,84,69,84,70,84,70,85,69,84,69,84], [12,86,12,84,13,78,11,78,12,78,12,78], [16,19,11,27,10,102,14,94,11,88,21,107], [58,71,59,71,59,71,60,74,48,89,42,90]],
+      side: [[59,82,58,82,58,82,60,83,58,81,59,82], [26,79,26,76,27,71,26,73,28,74,28,74], [31,22,26,21,14,81,17,69,14,59,25,90], [53,71,54,64,55,63,56,62,47,81,43,70]],
+      front: [[25,99,25,98,26,98,26,98,26,98,25,97], [26,98,27,96,27,98,27,96,28,92,26,97], [25,59,30,61,31,107,21,95,26,95,24,103], [26,94,24,95,22,98,27,97,28,102,28,104]],
       "front-left": [[25,99,26,99,25,98,26,99,26,100,26,99], [21,97,24,97,25,98,24,92,22,90,25,95], [21,81,26,84,24,107,16,94,19,92,22,103], [23,93,25,96,21,97,24,94,24,102,27,104]],
       "back-left": [[30,99,29,100,29,99,30,98,29,98,30,99], [26,99,29,97,28,98,28,95,28,91,29,98], [28,80,31,79,28,111,24,89,23,87,27,104], [27,96,29,94,30,94,28,95,27,105,28,105]],
       back: [[68,99,68,99,69,98,68,99,68,100,68,100], [67,89,67,86,68,89,67,89,68,98,67,85], [65,81,67,79,65,109,66,90,67,88,70,102], [66,93,66,92,64,97,65,96,67,103,67,105]],
@@ -11433,7 +11804,7 @@
     "boss-02-abbe-kurotaki": {
       left: [[35,59], [40,67,42,74,45,73,40,73,40,74,46,75], [11,44,16,62,13,68,17,75,18,71,11,83], [32,44,31,44,31,45,52,61,45,43,47,83]],
       side: [[39,60], [43,66,43,67,46,65,42,69,42,67,46,60], [19,36,19,41,16,46,20,58,20,51,14,65], [37,46,37,46,37,47,51,61,45,46,47,65]],
-      front: [[43,80], [27,92,25,91,24,93,28,89,25,93,24,90], [23,96,22,90,27,79,23,87,23,92,17,91], [26,89,26,97,25,97,25,97,27,97,25,99]],
+      front: [[43,80], [27,92,25,91,24,93,28,89,25,93,24,90], [34,79,31,81,31,78,31,75,35,65,19,69], [26,89,26,97,25,97,25,97,27,97,25,99]],
       "front-left": [[36,84], [23,92,19,92,20,90,20,91,19,91,20,94], [20,95,19,78,20,77,19,77,18,78,12,74], [23,89,24,97,28,90,26,95,23,98,28,97]],
       "back-left": [[31,78], [25,94,22,92,25,93,23,96,23,98,21,95], [27,92,21,73,21,71,21,70,21,73,12,74], [28,89,29,95,29,97,27,96,25,98,22,89]],
       back: [[63,80], [71,95,73,92,72,94,73,93,74,93,74,93], [68,96,68,90,69,68,70,85,67,87,71,98], [65,89,65,97,65,96,66,96,67,97,68,98]],
@@ -11483,7 +11854,7 @@
     "boss-07-bourreau-lune-rouge": {
       left: [[63,77,63,77,63,77,62,77,62,77,63,77], [11,91,11,91,11,92,11,91,11,93,11,91], [12,92,12,93,52,22,17,22,11,105,23,108], [32,81,32,81,42,85,41,85,40,94,38,102]],
       side: [[56,76,56,76,56,76,55,76,55,76,56,76], [23,79,22,77,19,72,20,74,19,75,21,74], [18,71,16,68,50,20,31,23,14,85,25,90], [38,69,37,69,43,66,42,63,41,74,38,81]],
-      front: [[25,88,26,95,26,93,24,88,25,90,26,96], [30,91,30,89,24,89,25,91,32,88,26,90], [16,99,43,62,44,49,30,72,22,98,21,107], [24,80,28,90,30,89,31,88,32,93,28,104]],
+      front: [[25,88,26,95,26,93,24,88,25,90,26,96], [30,91,30,89,24,89,25,91,32,88,26,90], [16,99,43,62,43,49,45,48,22,98,21,107], [24,80,28,90,30,89,31,88,32,93,28,104]],
       "front-left": [[28,92,24,95,24,94,25,96,28,93,28,92], [22,96,23,96,23,90,24,93,21,98,21,97], [15,98,42,66,44,57,25,72,13,99,19,103], [21,84,23,98,24,100,24,100,25,107,29,107]],
       "back-left": [[30,91,30,91,29,90,31,93,29,91,29,91], [30,92,32,95,23,88,29,95,29,99,29,99], [18,99,42,67,44,57,30,74,12,100,22,103], [30,86,30,94,30,92,29,97,30,98,34,95]],
       back: [[68,91,67,96,68,96,68,90,68,97,68,91], [65,95,64,96,65,97,68,90,65,97,68,93], [79,93,51,66,52,50,59,72,72,97,76,101], [67,80,69,97,64,98,64,99,63,101,65,103]],
@@ -11543,7 +11914,7 @@
     "boss-13-prieur-lotus-noir": {
       left: [[26,47,26,47,26,47,26,47,27,49,26,47], [55,80,56,81,58,81,57,83,58,80,57,81], [9,47,7,56,19,72,13,68,40,79,7,74], [11,60,11,64,14,61,27,77,14,80,21,96]],
       side: [[38,49], [52,79,53,70,53,77,53,80,53,76,52,76], [24,35,18,33,26,50,20,40,41,50,11,40], [26,53,22,47,26,45,33,60,23,60,22,71]],
-      front: [[44,76], [29,99,28,101,27,95,27,101,30,97,28,98], [28,95,27,100,41,74,32,71,28,100,28,93], [36,79,23,99,24,96,26,102,31,93,30,102]],
+      front: [[44,76], [29,99,28,101,27,95,27,101,30,97,28,98], [37,78,29,78,39,73,33,73,42,80,39,75], [36,79,23,99,24,96,26,102,31,93,30,102]],
       "front-left": [[40,75], [23,92,22,92,23,88,25,93,23,94,25,87], [25,95,18,79,19,81,18,82,19,101,26,101], [24,77,27,95,22,96,27,98,23,97,27,99]],
       "back-left": [[31,72], [24,94,23,96,22,81,23,93,21,91,24,85], [29,92,18,73,13,77,11,79,22,80,23,74], [28,86,25,101,19,90,27,99,26,93,29,104]],
       back: [[61,76,61,76,61,76,61,76,61,76,61,77], [67,95,67,95,69,98,66,94,68,95,65,97], [57,98,62,95,72,66,74,85,69,91,57,99], [66,90,66,103,70,97,63,100,61,100,56,98]],
@@ -11593,7 +11964,7 @@
     "boss-18-pretresse-cendres-suzaku": {
       left: [[59,88,59,88,58,88,58,89,58,88,58,89], [66,80,70,82,69,82,66,85,66,85,65,86], [19,41,8,61,8,67,8,69,22,46,25,42], [31,55,31,55,30,56,29,55,26,70,28,88]],
       side: [[53,86,54,86,53,86,52,87,53,86,53,87], [57,78,59,80,59,80,57,82,58,83,57,83], [33,45,19,41,18,45,17,44,29,22,32,19], [39,56,39,56,38,57,38,56,32,54,33,67]],
-      front: [[30,95,31,94,31,95,31,95,33,92,31,96], [29,92,29,92,28,88,30,93,29,90,29,93], [30,93,28,87,19,70,15,72,25,89,31,91], [32,88,29,97,33,95,30,95,31,92,32,94]],
+      front: [[30,95,31,94,31,95,31,95,33,92,31,96], [29,92,29,92,28,88,30,93,29,90,29,93], [42,83,27,70,21,72,15,72,25,89,42,82], [32,88,29,97,33,95,30,95,31,92,32,94]],
       "front-left": [[30,94,28,94,32,88,30,94,30,95,30,94], [29,90,30,92,31,88,25,94,30,90,30,88], [28,93,27,88,12,71,18,82,27,84,28,93], [29,91,23,95,30,101,29,97,28,96,29,104]],
       "back-left": [[31,94,32,93,33,92,30,95,31,94,31,94], [31,94,30,92,27,95,29,95,31,93,28,97], [27,92,28,80,25,76,12,68,21,82,26,92], [29,88,29,95,26,99,28,97,27,97,30,95]],
       back: [[64,95,65,94,64,94,64,95,64,95,64,95], [65,93,66,92,68,91,65,94,66,93,66,93], [66,93,71,91,79,72,78,87,75,87,65,91], [64,90,65,94,65,99,67,98,64,96,64,95]],
@@ -12038,15 +12409,320 @@
     return levelContract?.enemyProfileMirror?.(id, viewFacing.direction, animation) ?? false;
   }
 
+  // Poignets d’appui mesurés dans les mêmes cellules que FIGHTER_HANDS.
+  // Repos, marche, attaque. Chaque groupe donne x, y puis les rayons des
+  // deux zones de contact. Un x nul ou une série absente libère la main.
+  const FIGHTER_SUPPORT = {
+    "02-ashigaru-revenant": {
+      left: [[29,74,3,3], [12,46,3,3,20,51,3,3,69,69,3,3,19,57,3,3,8,56,3,3,10,49,3,3], [21,71,3,3,22,83,3,3,20,81,3,3,17,77,3,3,18,70,3,3,20,82,2,3]],
+      side: [[38,73,3,3,38,73,3,3,38,73,3,3,38,73,3,3,37,74,3,3,38,73,3,3], [29,48,3,3,33,53,3,3,60,59,3,3,32,58,3,3,24,50,3,3,28,51,3,3], [29,51,3,3,28,60,3,3,0,0,0,0,0,0,0,0,25,47,3,3,23,51,3,2]],
+      front: [[65,91,3,3,65,91,3,3,65,91,3,2,65,91,3,2,65,91,3,3,65,91,3,3], [0,0,0,0,66,81,2,3,61,80,3,3,69,84,3,3,62,83,3,3,61,79,3,3], [65,80,3,3,67,73,3,3,0,0,0,0,0,0,0,0,66,79,3,3,66,80,3,3]],
+      "front-left": [[59,90,3,3,60,90,3,3,60,91,3,3,60,91,3,3,60,91,3,3,59,92,3,3], [66,85,3,3,63,86,3,3,64,81,3,3,66,81,3,2,61,88,3,3,65,79,3,2], [51,85,3,3,44,79,3,2,44,81,3,3,44,80,3,3,48,83,3,3,47,88,3,3]],
+      "front-right": [[33,91,3,3,33,88,3,3,33,89,3,3,34,88,3,3,33,91,3,3,32,91,3,3], [29,72,3,3,30,81,3,2,28,83,3,3,28,82,3,3,34,84,3,3,33,79,3,3], [49,79,3,3,47,77,2,3,47,78,2,3,47,77,2,3,46,78,3,3,47,90,3,3]],
+    },
+    "03-kegare-sohei": {
+      left: [null, null, [0,0,0,0,0,0,0,0,39,85,3,3,0,0,0,0,0,0,0,0,34,81,3,3]],
+      side: [null, null, [0,0,0,0,0,0,0,0,41,59,3,3,0,0,0,0,0,0,0,0,0,0,0,0]],
+      front: [[52,72,3,3,51,72,3,3,51,73,3,3,51,73,3,3,51,73,3,3,51,73,3,3], null, [0,0,0,0,0,0,0,0,0,0,0,0,60,97,3,3,0,0,0,0,0,0,0,0]],
+      "front-left": [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,49,104,3,3,0,0,0,0,53,89,3,3]],
+      "front-right": [null, null, [0,0,0,0,45,80,3,3,68,78,3,3,50,105,3,3,0,0,0,0,0,0,0,0]],
+    },
+    "04-onryo-miko": {
+      left: [null, [78,50,3,3,76,48,3,3,79,45,3,3,78,53,3,2,78,52,3,3,78,48,1,3], [0,0,0,0,0,0,0,0,77,73,2,3,71,63,1,3,66,62,2,3,66,62,2,3]],
+      side: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,63,48,3,3,61,47,3,3,61,47,3,3]],
+      right: [null, [17,50,3,3,19,48,3,3,16,45,3,3,17,53,3,2,17,52,3,3,17,48,1,3], [0,0,0,0,0,0,0,0,18,73,2,3,24,63,2,3,29,62,2,3,29,62,2,3]],
+      front: [[32,86,3,3,32,86,3,3,32,86,3,3,32,86,3,3,33,85,3,2,33,86,3,2], null, [42,80,3,3,32,70,3,2,27,70,1,3,0,0,0,0,0,0,0,0,33,80,1,3]],
+      "front-left": [null, null, [39,85,3,3,52,81,3,3,61,76,3,3,0,0,0,0,0,0,0,0,49,82,3,3]],
+      "front-right": [null, null, [49,77,3,3,48,78,3,3,36,78,3,3,0,0,0,0,0,0,0,0,42,79,3,3]],
+    },
+    "05-kabuto-brute": {
+      left: [null, null, [57,19,3,3,56,22,2,3,64,14,3,2,0,0,0,0,0,0,0,0,0,0,0,0]],
+      side: [null, null, [52,24,3,3,52,22,3,3,64,22,2,3,65,78,3,3,65,85,3,3,0,0,0,0]],
+      front: [null, null, [0,0,0,0,53,44,3,3,52,38,3,3,51,98,3,3,0,0,0,0,0,0,0,0]],
+      "front-left": [null, null, [53,49,2,2,50,50,3,3,49,44,3,3,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-right": [null, null, [43,50,2,2,41,40,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+    },
+    "r01-nureta-fisher": {
+      left: [[36,80,3,3], [20,73,3,3,0,0,0,0,20,71,3,3,28,73,3,3,28,73,3,3,24,73,3,3], [27,66,3,3,33,71,3,3,53,83,3,3,57,83,3,3,26,69,3,3,27,70,3,3]],
+      side: [[40,78,3,3,41,77,3,3,41,78,3,3,41,78,3,3,40,79,3,2,41,78,3,3], [29,71,2,2,0,0,0,0,29,71,3,2,35,72,3,3,35,72,3,3,32,72,2,3], [33,61,3,3,35,55,3,3,53,65,3,3,56,65,3,3,32,62,3,3,33,63,3,3]],
+      front: [[63,91,3,3,63,91,3,3,63,91,3,3,63,91,3,3,63,91,3,2,63,92,3,2], [0,0,0,0,63,92,3,3,65,90,3,3,65,91,3,3,64,91,3,3,65,89,3,3], [61,82,3,3,64,80,3,3,0,0,0,0,0,0,0,0,64,85,3,3,61,83,3,3]],
+      "front-left": [[64,91,3,3,63,91,3,3,63,91,3,3,63,92,3,3,63,92,3,3,63,92,3,3], [69,84,3,3,62,90,2,3,68,88,3,3,67,91,3,3,66,92,3,3,66,90,3,3], [53,96,3,3,48,91,3,2,0,0,0,0,0,0,0,0,61,98,3,3,57,98,3,3]],
+      "front-right": [[32,91,3,3,35,90,3,3,36,90,3,3,35,91,3,3,35,93,2,3,34,94,3,3], [28,85,3,3,32,90,3,3,29,88,3,3,28,90,3,3,29,91,3,3,30,88,3,3], [47,85,3,2,38,78,3,3,38,82,2,3,0,0,0,0,34,84,3,3,43,89,3,3]],
+    },
+    "r04-chaya-servant": {
+      left: [null, [25,75,3,3,26,76,3,3,32,74,3,3,30,74,3,3,0,0,0,0,0,0,0,0], null],
+      side: [null, [33,74,3,2,33,74,2,3,37,72,3,3,35,72,3,3,0,0,0,0,0,0,0,0], null],
+    },
+    "r06-yama-woodcutter": {
+      left: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,15,91,3,3,0,0,0,0,0,0,0,0]],
+      side: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,8,59,3,3,10,56,3,3,0,0,0,0]],
+      right: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,79,91,3,3,0,0,0,0,0,0,0,0]],
+    },
+    "r07-shio-worker": {
+      left: [[31,77,3,3,31,78,3,3,31,78,3,2,31,78,3,2,31,77,3,3,31,78,3,2], [23,74,3,2,21,71,3,2,23,69,3,2,18,72,3,2,21,70,3,3,18,69,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,11,76,3,3]],
+      side: [[40,77,3,2,40,77,3,2,40,77,3,2,40,76,3,2,40,76,3,2,40,76,3,2], [34,73,3,2,34,70,3,2,36,68,3,2,33,70,3,2,35,68,3,2,35,64,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,29,74,3,3]],
+      front: [[60,96,3,3], [62,96,3,3,62,96,3,3,63,96,3,3,62,96,3,3,62,96,3,3,62,95,3,3], [62,89,3,3,0,0,0,0,0,0,0,0,0,0,0,0,61,97,3,3,61,97,3,3]],
+      "front-left": [[57,95,3,3,57,95,3,3,57,97,3,3,58,95,3,3,58,94,3,3,56,95,3,3], [63,95,3,3,64,95,3,3,65,95,3,2,64,95,3,3,64,95,2,3,63,95,3,3], [50,90,3,3,52,90,3,3,53,99,3,3,51,99,2,3,50,98,3,3,53,99,3,3]],
+      "front-right": [[34,95,2,3,35,95,2,3,34,95,3,3,35,94,3,3,36,94,2,3,35,95,2,3], [30,95,2,3,29,94,2,3,33,96,3,3,32,90,3,2,36,98,3,3,34,95,3,3], [47,90,3,3,47,88,3,2,46,98,3,3,44,98,3,3,47,95,3,3,46,95,2,3]],
+    },
+    "r08-kawara-roofer": {
+      left: [[26,76,3,3,26,76,3,2,26,76,3,3,26,76,3,2,26,76,3,3,26,76,3,2], [27,72,3,3,18,73,3,3,0,0,0,0,0,0,0,0,0,0,0,0,31,74,3,2], null],
+      side: [[34,74,3,3,34,75,3,2,34,74,3,2,34,74,3,3,34,74,3,3,34,75,3,2], [34,71,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,38,72,3,3], null],
+    },
+    "r09-haka-digger": {
+      left: [[58,81,3,3], [61,80,3,3,61,79,3,3,62,80,3,3,60,79,3,3,60,79,3,3,62,79,3,3], [20,83,3,3,21,73,3,3,25,83,3,3,27,81,3,3,22,82,3,3,32,76,3,3]],
+      side: [null, null, [27,75,3,3,0,0,0,0,26,64,2,3,29,63,3,3,25,63,3,3,32,73,2,3]],
+      right: [[37,81,3,3], [34,80,3,3,34,79,3,3,33,80,3,3,35,79,3,3,35,79,3,3,33,79,3,3], [75,83,3,3,74,73,2,3,70,83,2,3,68,81,3,3,73,82,3,3,63,76,3,3]],
+      front: [[32,97,3,3,32,97,3,3,32,97,3,2,32,97,3,3,32,97,3,3,32,97,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,30,96,3,3,0,0,0,0,0,0,0,0], [31,99,3,3,31,88,3,3,0,0,0,0,0,0,0,0,0,0,0,0,30,98,3,3]],
+      "front-left": [[57,98,3,3,59,96,3,3,61,95,3,3,59,97,3,3,59,98,3,3,60,97,2,3], [63,95,3,3,64,95,2,3,66,88,2,3,64,99,3,3,66,96,2,3,66,93,2,3], [56,101,3,3,58,89,3,3,60,87,3,3,62,84,3,3,60,89,3,3,58,101,2,3]],
+      "front-right": [[36,97,3,3,36,96,3,3,34,94,3,3,33,98,3,3,33,98,3,3,33,98,3,3], [30,98,3,3,29,95,1,3,29,88,2,3,30,97,2,3,29,96,2,3,29,92,2,3], [36,101,3,3,36,88,3,3,29,86,3,3,32,80,3,3,36,88,3,3,36,101,3,3]],
+    },
+    "r10-hikeshi-watchman": {
+      left: [[22,79,3,3,22,79,3,3,22,79,3,3,22,79,3,3,22,79,3,3,23,79,3,3], [20,77,3,3,25,73,3,2,29,73,3,3,0,0,0,0,71,73,3,3,79,70,3,3], [57,71,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,66,72,3,3]],
+      side: [[30,77,3,2,31,77,3,3,31,77,3,3,31,77,3,3,31,77,3,2,33,77,3,2], [30,76,3,3,33,72,3,2,35,72,3,2,0,0,0,0,63,72,3,3,68,69,3,3], [54,70,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,59,70,2,3]],
+      "front-left": [[62,91,3,3,63,91,3,3,64,91,3,2,63,92,3,3,64,93,3,3,64,94,3,3], [67,92,3,3,68,93,3,3,68,90,3,3,64,93,3,3,67,93,3,3,66,93,3,3], [55,96,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,56,95,3,3]],
+      "front-right": [[31,93,3,3,32,94,3,3,34,91,3,3,34,91,3,3,33,92,3,3,34,93,3,3], [35,90,3,3,35,88,3,3,36,87,3,3,33,92,3,3,28,94,3,3,0,0,0,0], [34,96,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,34,96,3,3]],
+    },
+    "r12-miya-porter": {
+      left: [[27,76,3,3], [28,69,3,3,26,72,3,3,23,69,3,3,20,70,3,3,25,69,3,3,19,70,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,56,71,3,3]],
+      side: [[36,75,3,3,36,74,3,3,37,74,3,3,36,74,3,3,36,74,3,3,37,75,3,3], [37,69,3,3,36,72,3,3,35,69,3,2,33,69,3,3,36,68,3,3,32,69,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,51,70,3,3]],
+      front: [[66,90,3,3,66,89,3,3,66,89,3,3,66,90,3,3,66,90,3,3,66,90,3,3], [64,89,3,3,65,90,3,3,66,88,3,3,65,87,3,3,63,85,3,3,65,90,3,3], [72,89,3,3,69,82,3,3,70,82,3,3,69,83,3,3,70,81,3,3,58,88,3,3]],
+      "front-left": [[64,89,3,3,63,89,3,3,63,89,3,3,63,90,3,3,63,90,3,3,63,90,3,3], [67,88,3,3,0,0,0,0,64,89,3,2,66,88,3,3,58,82,3,3,65,89,3,3], [68,88,3,3,69,80,3,3,77,81,3,3,70,81,3,3,71,85,3,3,59,89,3,3]],
+      "front-right": [[30,90,3,3,31,90,3,3,33,88,3,3,31,89,3,3,32,88,3,3,33,90,3,3], [30,83,3,3,0,0,0,0,0,0,0,0,37,87,3,3,27,87,3,3,35,90,3,3], [34,89,3,3,28,89,3,3,26,89,3,3,24,89,3,3,34,89,3,3,0,0,0,0]],
+    },
+    "r19-kago-bearer": {
+      left: [[27,74,3,3], [14,70,3,3,15,70,3,3,23,70,3,2,15,70,3,3,14,70,3,3,15,70,3,3], [6,69,3,3,9,70,3,3,10,65,3,3,8,69,3,3,8,70,3,3,7,69,3,3]],
+      side: [[34,73,3,3,33,72,3,3,33,72,3,3,34,73,3,3,34,72,3,3,34,73,3,3], [26,69,3,3,26,69,3,3,31,69,3,3,26,69,3,3,26,69,3,3,26,69,3,3], [10,48,3,2,13,49,3,3,13,42,3,3,12,47,3,3,12,50,3,3,11,49,3,3]],
+      front: [[66,90,3,3,64,89,3,3,64,88,3,3,65,89,3,3,66,90,3,3,66,90,3,3], [60,89,3,3,65,87,3,3,66,88,3,3,61,88,3,3,64,87,3,3,64,90,3,3], [64,81,2,3,65,70,3,3,69,70,3,3,71,70,3,3,67,80,3,3,64,83,3,3]],
+      "front-left": [[63,90,3,3,63,89,3,3,63,89,3,3,63,89,3,3,62,88,3,3,63,89,3,3], [66,88,3,3,67,85,2,3,60,84,3,3,59,90,3,3,0,0,0,0,62,90,3,2], [50,86,3,3,42,75,3,3,40,77,3,3,45,75,3,3,51,85,3,3,53,89,3,3]],
+      "front-right": [[31,89,3,3,31,88,3,3,32,87,3,3,33,88,3,3,33,89,3,3,31,89,3,3], [30,88,3,2,29,85,3,3,31,89,3,3,29,88,3,3,0,0,0,0,32,90,3,3], [44,83,3,3,45,73,3,3,47,74,3,3,50,75,3,3,39,82,3,3,44,82,2,3]],
+    },
+    "r20-komuso-wanderer": {
+      left: [null, [20,78,3,3,18,77,3,2,14,78,3,3,25,76,3,2,22,78,3,3,16,77,3,3], [8,68,3,3,9,67,3,3,8,70,3,3,8,72,3,3,8,69,3,3,8,69,3,3]],
+      side: [null, [29,76,3,2,27,75,3,2,25,76,3,3,31,75,3,2,31,76,3,3,26,75,2,2], [14,51,3,3,13,47,3,3,12,50,3,3,12,51,3,3,12,47,3,3,12,49,3,3]],
+      front: [[60,96,3,3,60,96,3,3,64,93,3,3,60,96,3,3,64,94,3,3,60,96,3,3], [64,93,3,3,65,92,3,3,65,93,3,3,66,96,3,3,62,97,3,3,64,95,3,3], [63,99,3,3,65,88,3,3,64,76,3,3,66,76,3,3,64,76,3,3,64,86,3,3]],
+      "front-left": [[57,95,3,3,57,95,3,3,60,94,3,3,61,95,3,3,60,95,3,3,0,0,0,0], [61,94,3,3,64,97,3,3,64,97,3,3,63,97,2,3,60,98,3,3,61,97,2,3], [48,97,3,3,33,80,3,3,32,83,3,3,31,83,3,3,34,85,3,3,33,90,3,3]],
+      "front-right": [[39,95,2,3,39,95,3,3,36,94,3,3,32,93,3,3,29,94,2,2,28,93,3,3], [0,0,0,0,35,96,3,2,32,92,2,2,34,95,3,2,35,95,3,3,33,95,2,2], [45,99,3,3,57,88,3,3,65,89,3,3,63,89,3,3,59,89,3,3,60,91,3,3]],
+    },
+    "new-cyber-oni-frame": {
+      front: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,52,102,3,3]],
+    },
+    "s04-onibi-adept": {
+      left: [[29,73,3,3,32,73,3,3,33,69,3,2,0,0,0,0,32,71,3,3,29,73,3,3], [26,71,3,3,0,0,0,0,25,73,3,3,0,0,0,0,24,73,3,3,32,72,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,32,55,3,3]],
+      side: [[36,73,3,2,38,72,3,3,39,69,3,2,0,0,0,0,38,70,3,2,37,72,3,3], [34,70,3,3,0,0,0,0,33,72,3,3,0,0,0,0,31,72,3,3,37,71,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,38,56,3,3]],
+      front: [[61,91,3,3,0,0,0,0,60,91,3,3,61,91,3,3,61,91,3,3,61,91,3,3], [63,88,3,3,61,88,3,3,63,88,3,3,59,88,3,3,61,89,3,3,63,91,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,58,68,3,3,59,81,3,3,58,80,3,3]],
+      "front-left": [[61,91,3,3,61,88,3,2,66,88,3,3,63,81,3,3,66,84,3,3,61,91,3,3], [65,87,3,3,62,89,3,3,61,87,3,3,0,0,0,0,63,89,3,3,64,88,3,3], [64,94,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,37,83,3,3]],
+      "front-right": [[34,90,2,3,0,0,0,0,29,87,3,3,36,94,3,2,35,91,3,3,33,90,3,3], [32,87,3,3,33,86,2,3,35,87,3,3,0,0,0,0,36,88,3,3,36,88,2,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,51,83,3,3]],
+    },
+    "s05-raimei-yamabushi": {
+      left: [null, [34,86,3,3,33,83,3,3,36,84,3,3,27,82,3,2,34,87,3,3,38,80,3,3], [31,71,2,3,26,68,3,3,31,78,2,3,29,69,2,3,0,0,0,0,0,0,0,0]],
+      side: [null, [35,65,3,3,35,64,3,2,36,63,3,3,27,61,3,2,34,67,3,3,39,58,3,3], [31,45,2,3,27,37,3,2,0,0,0,0,28,37,3,3,0,0,0,0,0,0,0,0]],
+      right: [null, [61,86,3,3,61,83,3,3,59,84,3,3,67,82,3,2,61,87,3,3,56,80,3,3], [63,71,2,3,68,68,3,3,63,78,2,3,66,69,2,3,0,0,0,0,0,0,0,0]],
+      front: [[52,72,3,3,53,72,3,3,52,72,3,3,53,72,3,3,53,72,3,3,53,72,3,3], [63,89,3,3,62,89,3,3,58,88,3,3,61,89,3,3,61,89,3,3,60,88,3,3], [50,73,3,3,48,75,3,3,47,77,2,3,50,79,3,3,68,70,2,3,0,0,0,0]],
+      "front-left": [null, null, [0,0,0,0,26,71,3,3,37,75,3,3,33,65,3,3,36,78,2,3,0,0,0,0]],
+    },
+    "s06-oni-men-executioner": {
+      left: [null, null, [68,85,3,3,0,0,0,0,0,0,0,0,59,19,3,3,0,0,0,0,0,0,0,0]],
+      side: [null, null, [67,68,3,3,0,0,0,0,27,26,3,2,0,0,0,0,0,0,0,0,0,0,0,0]],
+      front: [null, null, [0,0,0,0,43,80,3,3,53,50,3,3,0,0,0,0,52,102,3,3,50,102,3,3]],
+      "front-left": [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,51,49,3,3,0,0,0,0,0,0,0,0]],
+      "front-right": [null, null, [0,0,0,0,0,0,0,0,44,57,2,3,42,50,2,3,0,0,0,0,0,0,0,0]],
+    },
+    "s08-gomon-jailer": {
+      left: [[16,74,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,69,83,3,3,0,0,0,0,0,0,0,0], [9,64,3,3,8,69,3,3,0,0,0,0,8,70,3,3,8,72,3,3,10,69,3,3]],
+      side: [[27,72,3,3,27,72,3,3,26,72,3,3,27,73,3,3,27,72,3,2,27,72,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,61,81,3,3,0,0,0,0,0,0,0,0], [19,56,3,3,11,48,3,3,0,0,0,0,12,50,3,3,12,51,3,3,0,0,0,0]],
+      "front-left": [[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,64,99,3,2], [64,91,3,2,63,95,2,3,59,95,2,3,61,92,3,3,61,96,2,3,60,94,3,2], null],
+      "front-right": [null, [31,95,2,2,32,94,3,2,36,96,3,3,35,98,3,3,35,95,3,2,35,95,3,3], null],
+    },
+    "s12-shikigami-scribe": {
+      left: [[27,78,3,3], null, [45,63,3,3,49,68,3,3,51,63,3,3,52,67,3,3,0,0,0,0,0,0,0,0]],
+      side: [[34,76,3,3,34,76,3,3,34,77,3,3,35,76,3,3,34,76,3,3,34,76,3,3], null, [46,63,3,3,48,67,2,3,50,63,2,3,51,67,2,3,0,0,0,0,0,0,0,0]],
+      front: [[63,96,3,3,63,95,3,2,63,95,3,2,63,96,3,2,63,96,3,3,63,96,3,3], [62,90,3,3,64,94,3,2,64,97,3,3,59,93,3,3,63,96,3,3,63,98,3,3], [54,71,3,3,53,73,3,3,54,76,3,3,53,74,3,3,52,74,3,3,0,0,0,0]],
+      "front-left": [null, [63,90,3,3,62,92,2,3,63,94,3,3,61,94,3,3,60,93,3,3,61,95,3,3], [0,0,0,0,53,78,3,3,53,78,2,3,61,78,3,3,0,0,0,0,0,0,0,0]],
+      "front-right": [null, [35,90,3,2,33,92,2,3,33,95,2,3,34,92,3,3,35,94,2,3,35,94,2,3], [0,0,0,0,0,0,0,0,0,0,0,0,35,72,2,3,0,0,0,0,0,0,0,0]],
+    },
+    "s14-mizuchi-diver": {
+      left: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,48,81,3,3,0,0,0,0,59,78,2,3]],
+      side: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,48,63,3,3,0,0,0,0,57,62,2,3]],
+      right: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,47,81,3,3,0,0,0,0,36,78,2,3]],
+      "front-left": [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,54,90,3,3,52,89,3,3]],
+      "front-right": [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,40,84,3,3,40,87,3,3,47,87,3,3]],
+    },
+    "s15-teppo-corpsman": {
+      left: [[12,65,3,3], [23,74,3,3,20,70,3,3,18,73,3,3,26,73,3,3,20,73,3,3,34,69,3,3], [10,75,3,3,10,75,3,3,10,75,3,3,0,0,0,0,0,0,0,0,0,0,0,0]],
+      side: [[24,65,3,3,25,65,3,3,25,65,3,2,24,65,3,3,24,65,3,3,25,64,3,3], [31,73,3,2,29,69,3,3,29,72,3,3,33,72,3,3,30,71,3,3,39,69,3,2], [0,0,0,0,12,56,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-left": [[61,98,3,3,62,95,3,3,0,0,0,0,0,0,0,0,63,94,3,3,62,97,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,63,91,3,3,0,0,0,0,0,0,0,0], [62,98,3,3,57,81,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-right": [[34,97,3,3,33,94,3,3,0,0,0,0,0,0,0,0,0,0,0,0,32,95,3,3], [33,95,3,3,0,0,0,0,0,0,0,0,34,94,3,3,33,93,3,3,31,94,3,3], [0,0,0,0,0,0,0,0,39,78,3,3,0,0,0,0,0,0,0,0,35,98,3,3]],
+    },
+    "s17-kurohata-bearer": {
+      left: [null, [76,72,3,3,75,73,3,2,65,78,3,3,76,73,3,3,76,75,2,2,80,74,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,78,64,3,2,68,73,2,3]],
+      side: [null, [66,71,3,3,67,70,3,3,59,76,3,3,66,71,3,3,66,72,2,3,69,72,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,72,50,3,3,61,72,3,3]],
+      front: [[64,95,3,2,64,93,3,2,64,94,3,2,64,93,3,2,65,90,3,3,64,94,3,3], [67,83,3,3,66,86,3,2,66,85,3,3,66,85,3,3,66,86,3,3,65,84,3,3], [72,93,3,2,0,0,0,0,0,0,0,0,0,0,0,0,71,84,3,3,67,90,3,3]],
+      "front-left": [[60,91,3,3,61,89,3,3,60,92,3,3,60,91,3,3,62,89,3,3,62,91,3,3], [69,84,3,3,68,83,3,3,67,83,3,3,67,84,3,3,65,86,3,3,66,88,3,3], null],
+      "front-right": [[34,91,3,3,35,86,3,3,35,90,3,3,34,90,3,3,35,89,3,3,34,90,3,3], [31,86,3,3,35,82,3,2,34,91,3,3,35,91,3,2,36,85,3,3,33,86,3,3], null],
+    },
+    "s20-mekura-oracle": {
+      left: [[22,57,3,2,22,57,3,2,24,60,3,3,24,61,3,2,24,60,3,2,24,60,3,3], [11,76,3,3,11,78,3,3,9,82,3,3,13,78,3,3,12,80,3,3,10,80,3,3], [10,45,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,12,56,3,3]],
+      side: [[35,56,3,3,33,58,3,2,36,61,3,3,36,60,3,3,36,61,3,3,36,61,3,3], [27,71,3,3,27,72,3,3,24,71,3,3,28,72,3,3,28,75,3,3,26,73,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,24,43,3,3]],
+      front: [[58,86,3,3,58,86,3,3,58,86,2,3,58,86,2,3,58,86,2,3,58,86,2,3], [60,93,3,3,59,92,3,3,60,92,3,3,60,93,3,3,60,95,3,3,61,95,3,3], [60,86,3,3,66,75,3,3,68,75,3,3,0,0,0,0,0,0,0,0,66,83,3,3]],
+      "front-left": [null, null, [49,87,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,40,80,3,3]],
+      "front-right": [null, null, [49,89,2,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,52,86,3,3]],
+    },
+    "mb-01-gunso-croc-fer": {
+      left: [[18,88,3,3,18,88,3,3,18,88,3,2,18,88,3,3,18,88,3,3,18,88,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,71,89,3,3,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,73,89,3,3,0,0,0,0]],
+      side: [[33,86,3,2,32,84,3,2,32,84,3,2,33,85,3,2,32,84,3,2,33,86,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,60,86,3,2,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,62,81,3,3,0,0,0,0]],
+      front: [null, [0,0,0,0,0,0,0,0,69,91,3,3,69,91,3,3,0,0,0,0,0,0,0,0], null],
+    },
+    "mb-03-sohei-cent-prieres": {
+      left: [[21,74,3,3,21,74,3,3,22,74,3,3,22,74,3,3,22,75,3,3,22,74,3,3], [18,77,3,3,21,77,3,2,22,79,3,3,20,76,3,3,0,0,0,0,17,78,3,2], [10,75,3,3,13,76,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+      side: [[31,73,3,3,31,73,3,3,31,73,3,2,31,74,3,2,31,73,3,2,31,75,3,2], [28,75,3,3,28,75,3,3,31,77,3,3,30,75,3,2,0,0,0,0,25,76,3,2], [17,61,3,3,19,63,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-left": [[0,0,0,0,62,91,3,3,62,92,3,2,61,92,3,3,0,0,0,0,60,95,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,61,91,3,3,0,0,0,0,0,0,0,0], [0,0,0,0,50,87,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-right": [[0,0,0,0,0,0,0,0,0,0,0,0,33,90,3,3,33,92,3,3,0,0,0,0], [0,0,0,0,0,0,0,0,32,93,3,3,31,93,3,3,29,96,2,3,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36,87,3,3]],
+    },
+    "mb-04-miko-tsukikage": {
+      left: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,10,60,3,3,9,62,3,2,13,74,3,3]],
+      side: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,22,41,3,3,18,38,3,2,0,0,0,0]],
+      front: [[61,97,3,3,61,97,3,3,62,96,3,3,62,96,3,3,62,95,3,3,62,96,3,3], [64,93,3,3,61,88,3,3,62,92,3,3,64,93,3,3,64,93,3,3,64,93,3,3], [0,0,0,0,0,0,0,0,61,75,3,3,60,83,3,3,0,0,0,0,0,0,0,0]],
+      "front-left": [null, [69,91,2,2,64,92,3,2,65,91,3,2,68,92,2,2,66,93,3,2,65,91,2,2], [0,0,0,0,0,0,0,0,0,0,0,0,59,79,3,3,15,80,3,3,16,81,3,3]],
+      "front-right": [null, [29,93,3,2,31,94,3,2,29,93,2,2,29,92,3,2,28,91,3,2,30,92,3,2], [0,0,0,0,0,0,0,0,54,77,2,3,43,77,2,3,0,0,0,0,0,0,0,0]],
+    },
+    "mb-07-arquebusier-jigoku": {
+      left: [[20,81,3,3], null, null],
+      side: [[29,79,3,3,30,79,3,3,29,79,3,3,31,79,3,3,30,79,3,3,30,79,3,3], null, null],
+    },
+    "mb-10-forgeron-hibana": {
+      left: [null, null, [0,0,0,0,44,23,2,3,29,108,3,3,29,97,3,3,0,0,0,0,0,0,0,0]],
+      side: [null, null, [0,0,0,0,45,15,2,3,31,97,3,3,29,68,3,3,0,0,0,0,0,0,0,0]],
+    },
+    "mb-12-gardien-masque-fer": {
+      left: [[0,0,0,0,9,91,3,3,0,0,0,0,0,0,0,0,9,91,3,3,9,91,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,46,85,3,3,0,0,0,0,0,0,0,0], [12,63,3,3,12,77,3,3,11,76,3,3,11,75,3,3,0,0,0,0,22,73,3,3]],
+      side: [null, [0,0,0,0,0,0,0,0,0,0,0,0,46,77,3,3,0,0,0,0,0,0,0,0], [22,42,3,3,15,42,3,3,14,40,3,3,16,45,3,3,0,0,0,0,0,0,0,0]],
+      "front-left": [null, null, [41,87,2,3,35,85,2,2,35,85,2,2,35,85,3,3,54,88,3,3,53,95,3,3]],
+      "front-right": [null, null, [44,88,2,3,53,86,2,3,52,77,2,3,53,78,3,3,46,88,2,3,42,106,2,3]],
+    },
+    "mb-13-komuso-grue-noire": {
+      left: [null, [53,73,3,3,52,78,3,3,50,77,3,3,53,73,3,3,51,76,3,3,50,78,2,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,18,72,3,3,0,0,0,0]],
+      side: [null, [50,73,3,3,50,75,2,3,49,75,2,3,51,66,2,3,50,71,3,3,48,74,2,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,26,51,3,2,0,0,0,0]],
+      front: [[59,98,3,3], [63,98,3,3,60,98,3,3,63,99,3,2,58,96,3,3,63,96,3,2,63,97,3,2], [0,0,0,0,60,88,3,3,0,0,0,0,0,0,0,0,0,0,0,0,58,89,3,3]],
+      "front-left": [[60,98,3,3,60,98,3,3,60,98,3,3,60,97,3,2,59,99,3,2,60,98,3,3], [66,102,2,2,66,97,2,2,62,98,3,2,63,98,3,2,63,99,3,2,60,97,3,2], null],
+      "front-right": [[34,98,3,2,36,101,3,2,35,101,3,2,37,100,3,2,36,98,3,2,36,97,3,2], [31,98,3,2,30,99,2,2,30,96,3,2,30,98,3,2,32,99,3,2,32,99,2,2], null],
+    },
+    "mb-16-yoriki-gashadokuro": {
+      left: [[30,77,3,3], [54,72,3,3,66,79,2,2,72,77,2,3,71,77,2,3,70,78,2,2,72,78,2,3], [0,0,0,0,0,0,0,0,16,102,3,3,20,85,3,2,0,0,0,0,13,83,3,3]],
+      side: [[37,74,3,3,36,75,3,3,36,75,3,3,35,75,3,3,36,75,3,3,36,74,3,3], [52,71,3,3,59,77,2,3,64,73,2,3,63,76,3,2,63,74,2,3,64,75,2,2], [0,0,0,0,0,0,0,0,19,89,2,2,22,68,3,3,0,0,0,0,22,76,3,3]],
+      front: [[61,93,3,2,61,91,2,2,59,97,2,2,61,91,3,2,61,94,3,2,59,93,3,2], [63,91,3,2,63,91,3,2,63,88,2,2,0,0,0,0,64,85,2,2,63,91,2,2], [0,0,0,0,62,83,3,3,0,0,0,0,60,82,3,3,0,0,0,0,60,91,2,3]],
+      "front-left": [[58,91,2,3,59,89,2,2,59,90,2,2,58,92,2,2,58,91,2,2,58,91,2,2], [0,0,0,0,61,88,3,2,67,89,3,2,64,91,2,2,0,0,0,0,0,0,0,0], [0,0,0,0,21,86,3,3,0,0,0,0,22,89,3,3,0,0,0,0,0,0,0,0]],
+      "front-right": [[38,91,2,3,39,92,3,3,39,92,2,3,38,92,2,3,39,90,3,3,38,92,2,3], [33,92,3,2,31,90,3,2,32,92,2,3,30,91,2,2,0,0,0,0,37,93,3,2], [59,85,2,3,66,89,3,3,0,0,0,0,64,92,2,3,0,0,0,0,0,0,0,0]],
+    },
+    "mb-17-sumotori-namazu": {
+      left: [null, [11,90,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,31,105,3,3]],
+      side: [null, [14,74,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,32,92,3,3]],
+    },
+    "mb-19-faucon-orage": {
+      left: [[22,70,3,3,21,69,3,2,20,68,3,2,25,75,3,2,24,74,3,2,21,67,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,64,72,3,3], null],
+      side: [[30,68,3,2,30,68,3,2,29,67,3,2,34,74,3,3,33,73,3,2,29,66,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,59,71,2,3], null],
+    },
+    "new-cyber-yomi-hacker": {
+      left: [[13,64,3,3], [8,77,3,2,15,73,3,2,18,81,3,3,17,78,3,3,17,79,3,2,17,79,3,2], [0,0,0,0,0,0,0,0,17,75,3,3,0,0,0,0,13,77,2,1,0,0,0,0]],
+      side: [[25,72,3,3,25,72,3,3,25,72,3,3,24,68,3,3,23,69,3,3,24,68,3,3], [18,78,3,2,25,78,3,2,25,80,3,2,24,77,3,2,24,78,3,2,24,77,3,2], [0,0,0,0,0,0,0,0,21,62,3,2,0,0,0,0,16,66,3,2,0,0,0,0]],
+      front: [[58,95,3,3,58,95,2,3,58,95,3,3,58,95,3,3,58,95,2,3,0,0,0,0], null, [0,0,0,0,62,79,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+    },
+    "boss-02-abbe-kurotaki": {
+      left: [null, [11,67,3,3,14,73,3,3,16,73,3,2,14,73,3,3,15,72,3,3,14,76,3,3], [0,0,0,0,8,55,3,2,0,0,0,0,9,64,3,2,8,67,3,2,0,0,0,0]],
+      side: [null, [24,66,3,3,23,65,3,3,24,66,3,2,24,69,3,3,23,65,3,3,19,61,3,3], [0,0,0,0,12,33,3,2,0,0,0,0,0,0,0,0,12,48,3,2,0,0,0,0]],
+      front: [[51,80,3,3,51,80,3,3,0,0,0,0,51,80,3,3,51,80,3,3,51,80,3,3], [65,90,3,3,0,0,0,0,0,0,0,0,65,91,3,3,0,0,0,0,0,0,0,0], [53,88,3,3,62,81,3,3,64,77,3,3,65,75,3,3,65,82,2,3,0,0,0,0]],
+      "front-left": [null, [70,91,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], [0,0,0,0,52,79,3,3,53,79,3,3,56,79,3,3,63,88,3,3,0,0,0,0]],
+      "front-right": [null, [25,91,3,3,26,90,3,3,26,90,3,3,26,90,3,3,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,44,76,3,3,41,76,3,3,42,75,3,3,0,0,0,0]],
+    },
+    "boss-05-matriarche-beni-tsuru": {
+      left: [[27,70,3,2,28,70,3,3,27,69,3,2,29,70,3,3,28,70,3,2,27,70,3,2], [10,71,3,2,64,75,3,3,14,74,3,2,13,70,3,3,69,67,2,3,18,75,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,52,3,3,10,55,3,3]],
+      side: [[36,69,3,3,36,69,3,3,33,68,3,2,36,69,3,3,36,69,3,3,34,69,3,2], [22,69,3,2,59,74,2,3,25,74,3,2,26,68,3,2,62,66,2,2,29,74,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,20,47,3,3,18,43,3,3]],
+      front: [[62,92,3,3,62,92,3,3,0,0,0,0,0,0,0,0,0,0,0,0,62,92,3,3], [0,0,0,0,0,0,0,0,66,89,3,3,67,89,3,3,0,0,0,0,0,0,0,0], [56,74,3,3,0,0,0,0,0,0,0,0,0,0,0,0,54,76,3,3,0,0,0,0]],
+      "front-left": [[56,90,3,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], null, null],
+      "front-right": [[37,90,3,2,38,91,3,3,36,90,2,3,0,0,0,0,35,89,2,3,35,91,3,2], null, null],
+    },
+    "boss-07-bourreau-lune-rouge": {
+      left: [null, null, [48,92,3,3,0,0,0,0,73,17,3,3,28,25,3,3,0,0,0,0,9,102,3,3]],
+      side: [null, null, [0,0,0,0,0,0,0,0,62,19,3,3,37,21,3,2,0,0,0,0,0,0,0,0]],
+      front: [null, null, [0,0,0,0,0,0,0,0,51,49,3,3,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-left": [null, null, [0,0,0,0,0,0,0,0,62,57,2,3,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-right": [null, null, [0,0,0,0,0,0,0,0,36,55,2,3,0,0,0,0,0,0,0,0,0,0,0,0]],
+    },
+    "boss-10-seigneur-riz-noir": {
+      left: [null, null, [0,0,0,0,85,73,3,2,0,0,0,0,19,95,3,3,0,0,0,0,0,0,0,0]],
+      side: [null, null, [0,0,0,0,79,46,3,2,0,0,0,0,24,74,3,3,0,0,0,0,0,0,0,0]],
+    },
+    "boss-11-brigadier-engeki": {
+      left: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,19,102,3,3]],
+      side: [null, null, [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,25,86,3,3]],
+    },
+    "boss-13-prieur-lotus-noir": {
+      left: [null, [10,69,3,3,13,81,3,3,8,80,3,3,8,79,3,3,8,80,3,3,8,80,3,3], [0,0,0,0,45,69,3,3,0,0,0,0,0,0,0,0,0,0,0,0,21,71,3,3]],
+      side: [null, [27,67,3,2,25,70,3,2,25,74,3,2,26,74,3,2,24,77,3,2,25,74,3,2], [0,0,0,0,45,49,3,3,0,0,0,0,0,0,0,0,0,0,0,0,24,34,3,2]],
+      front: [[51,80,3,3], null, [54,81,3,3,55,80,3,3,58,84,3,3,0,0,0,0,55,77,3,3,57,80,3,3]],
+      "front-left": [null, null, [50,90,3,3,44,80,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+      "front-right": [null, null, [0,0,0,0,56,79,3,3,0,0,0,0,0,0,0,0,0,0,0,0,53,87,3,3]],
+    },
+    "boss-15-cavalier-kurogoma": {
+      left: [[30,70,3,3,31,70,3,2,30,70,3,3,32,74,3,3,30,70,3,3,30,70,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,50,72,3,3,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,23,58,2,3,0,0,0,0,62,63,3,3]],
+      side: [[38,69,3,2,38,70,3,2,38,69,3,3,40,70,3,2,38,69,3,3,38,69,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,49,66,3,3,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,30,47,2,3,0,0,0,0,0,0,0,0]],
+      front: [[64,93,3,3,64,90,3,2,0,0,0,0,64,91,3,2,65,93,3,3,64,93,3,3], [0,0,0,0,65,83,3,3,0,0,0,0,66,84,3,2,63,81,3,3,64,77,3,2], [0,0,0,0,68,84,3,3,64,83,3,3,68,81,2,3,0,0,0,0,61,79,3,3]],
+    },
+    "boss-18-pretresse-cendres-suzaku": {
+      left: [[22,81,3,3,23,82,3,2,22,81,3,3,22,81,3,3,22,81,3,3,22,81,3,3], [14,82,3,3,12,76,3,2,12,78,3,3,12,79,3,3,11,78,3,3,13,81,3,3], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,48,2,2,0,0,0,0]],
+      side: [[34,79,3,3,36,80,3,2,34,79,3,3,34,79,3,3,34,79,3,3,34,79,3,3], [31,79,3,2,29,74,3,3,29,76,3,2,30,77,3,2,29,75,3,2,29,78,3,2], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,19,24,2,2,21,24,3,2]],
+      front: [[62,97,3,3], [65,97,3,3,66,98,3,3,65,94,3,3,64,97,3,3,64,95,3,3,66,93,3,3], null],
+      "front-left": [null, [65,93,3,3,69,93,3,3,66,91,3,3,65,96,2,3,64,94,3,3,67,90,3,3], null],
+      "front-right": [null, [31,95,3,3,32,95,3,3,31,91,3,3,35,96,3,3,31,94,3,2,30,92,3,3], null],
+    },
+    "boss-20-vaisseau-yomi": {
+      left: [null, null, [16,27,3,2,18,25,2,2,0,0,0,0,0,0,0,0,14,73,3,2,0,0,0,0]],
+      side: [null, null, [0,0,0,0,24,18,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]],
+    },
+  };
+
+  // Premier et dernier points utilisables du manche, en pixels dans
+  // le PNG complet. Ne jamais poser le gant sur la garde ou la lame.
+  const WEAPON_GRIP_SPANS = {
+    "su-yari": [26, 252, 210, 98],
+    naginata: [30, 260, 180, 148],
+    shakujo: [26, 246, 165, 104],
+    kanabo: [24, 229, 98, 170],
+    "kikuchi-yari": [32, 267, 176, 130],
+    ono: [24, 217, 181, 86],
+    sodegarami: [20, 253, 179, 126],
+    otsuchi: [21, 261, 137, 138],
+    "kama-yari": [26, 254, 183, 120],
+    bo: [31, 165, 326, 31],
+    jo: [24, 111, 216, 20],
+    odachi: [20, 292, 93, 245],
+    sasumata: [29, 255, 168, 140],
+    "jumonji-yari": [30, 253, 172, 133],
+    "tanegashima-teppo": [94, 38, 333, 37],
+    tetsubo: [26, 233, 154, 130],
+    nagamaki: [23, 249, 171, 132],
+    "holo-shakujo": [1846, 344, 833, 344],
+    "naginata-lourde": [27, 266, 153, 161],
+    masakari: [28, 224, 175, 99],
+    "nodachi-geant-yomi": [320, 27, 258, 96],
+  };
+
   function fighterHandRig(rig, entry, view, animation, frame) {
     const hands = FIGHTER_HANDS[entry.id];
     const mirror = view === "right" && !hands.right;
-    const poses = hands[mirror ? "left" : view];
-    const points = poses?.[["idle", "move", "attack", "hurt"].indexOf(animation)];
+    const bank = mirror ? "left" : view;
+    const poses = hands[bank];
+    const action = ["idle", "move", "attack", "hurt"].indexOf(animation);
+    const points = poses?.[action];
     if (!points) return rig;
     const offset = points.length === 2 ? 0 : frame * 2;
     const x = mirror ? 95 - points[offset] : points[offset];
     const y = points[offset + 1];
+    const support = FIGHTER_SUPPORT[entry.id]?.[bank]?.[action];
+    const index = support?.length === 4 ? 0 : frame * 4;
+    const supportHand = support?.[index]
+      ? [((mirror ? 95 - support[index] : support[index]) + 0.5) / 96, (support[index + 1] + 0.5) / 128]
+      : null;
     const axial = view === "front" || view === "back";
     const chain = ENEMY_WEAPON_GRIPS[entry.weaponId]?.hanging;
     const stature = view === "side" ? 0.87 : entry.fpsWeaponRig?.lateralRenderScales?.idle?.[0] ?? 0.67;
@@ -12080,6 +12756,8 @@
     return {
       ...rig,
       primaryHand: [(x + 0.5) / 96, (y + 0.5) / 128],
+      supportHand,
+      fingerRadii: supportHand && [support[index + 2], support[index + 3]],
       layer: view.startsWith("back") ? "behind-body" : "front-body",
       // Garder le sens au repos quand la main traverse l'axe du buste.
       facing: left !== (profile && reversedEnemyProfile(entry.id, animation)) ? -1 : 1,
@@ -12142,6 +12820,62 @@
     },
   };
 
+  // Centre de la prise d'appui par rapport au point de montage, dans le
+  // dessin rendu (96 × 80 et 280 × 188). Une case vide indique une main
+  // libre ou masquée. Les deux poings se rejoignent sur certaines poses.
+  const AKIO_SUPPORT = {
+    side: {
+      idle: Array(6).fill([1.5, 1]),
+      attack: [[-2, 1], [-1, -3], [2, -1], [-2, 0], null, [2, 0]],
+      guard: [[1.5, 1], [2, 0], [2, -0.5], [2, -0.5], [2, -0.5], [2, -0.5]],
+      dodge: [[1.5, 1], [7, 0], null, null, [9, 0.5], [1.5, 1]],
+      parry: [[1, 1.5], [1, -1.5], null, null, [2, 0], [1.5, 1]],
+      counter: [[0, 1.5], [1.5, 1], [1, -1.5], [-2, 0], null, [1.5, 1]],
+      heavy: [[0, 1.5], [1.5, 1], [-1, -1.5], [-2, 0], null, [2, 0]],
+      combo2: [[-3.5, 0], [2.5, 0], null, [1.5, -1], null, [3, -1]],
+      combo3: [[-2, -1], [-2, -0.5], [-2, 0], [-2, 0], null, [-2, -1]],
+      jump: [null, null, null, null, null, [1.5, 1]],
+      stow: [[-3, 0], [3, -0.5]],
+      draw: [null, null, null, null, [-4, 0], [-3, 0]],
+    },
+    fps: {
+      idle: [[-9, 13], [-8, 11], [-8, 11], [-8, 12], [-9, 13], [-9, 12]],
+      move: [[-8, 13], [-8, 12], [-9, 13], [-9, 13], [-8, 12], [-8, 13]],
+      attack: [[-10, 9], [-8, 12], [-10, 11], [-10, 8], [5, 10], [10, 9]],
+      hurt: [[-8, 13], [-5, 11], null, [-8, 13], [-8, 13], [-8, 13]],
+      guard: [[-8, 12], [-8, 12], [-8, 12], [-7, 12], [-7, 12], [-7, 12]],
+      dodge: [[-8, 12], [-8, 12], [-6, 12], [-6, 12], [-7, 12], [-8, 12]],
+      parry: [[-7, 12], [-7, 11], [-6, 10], [-5, 10], [-7, 11], [-8, 12]],
+      counter: [[-6, 11], [-7, 8], [-8, 11], [-8, 11], [-8, 11], [-8, 11]],
+      heavy: [[-8, 12], [-8, 12], [-7, 12], [-9, 10], [-9, 9], [-8, 12]],
+      combo2: [[-7, 9], [-7, 9], [-8, 10], [-7, 10], [-8, 10], [-8, 11]],
+      combo3: [[-5, 10], [-6, 15], [-3, 6], [-3, 5], [-9, 11], [-6, 10]],
+      stagger: [[-6, 10], null, null, null, null, [-7, 10]],
+      stow: [[-9, 13], [-6, 13]],
+      draw: [null, null, null, null, [-8, 12], [-8, 12]],
+    },
+  };
+  const AKIO_TWO_HANDED = new Set(["katana", "heavy", "polearm", "staff"]);
+  // Écart mesuré entre l'axe du manche et celui de la silhouette entière.
+  const AKIO_SHAFT_TILT = { masakari: -0.135, ono: -0.083, odachi: 0.12, tachi: 0.097 };
+
+  function akioGripCorrection(view, animation, frame, shaft) {
+    const support = AKIO_SUPPORT[view][animation]?.[frame];
+    if (!support) return 0;
+    const [dx, dy] = support;
+    // Le manche peut traverser la paume des deux côtés du point de
+    // montage. Ne tourner que de l'angle nécessaire pour toucher la prise.
+    const distance = Math.hypot(dx, dy);
+    // Pendant l'esquive de profil les poings sont bien séparés, le bois
+    // doit passer au creux du second poing et non longer ses jointures.
+    const radius = view === "fps" ? 5.5 : distance > 5 ? 0.6 : 2;
+    if (distance <= radius) return 0;
+    const limit = Math.asin(radius / distance);
+    const delta = Math.atan2(dy, dx) - shaft;
+    const turn = 0.5 * normalizeAngle(2 * delta);
+    return turn - clamp(turn, -limit, limit);
+  }
+
   function playerFrameWeaponRig(animation, frame, view = "side") {
     const playerEntry = playerRosterEntry();
     const action = playerEntry?.actions?.[view]?.[animation];
@@ -12156,13 +12890,16 @@
     const moving = view === "side" && ["move", "sprint", "jump"].includes(animation);
     const pose = moving && swap?.phase && timedPlayerPose(swap.phase, swap.remaining, WEAPON_PHASE_DURATION);
     const gesture = pose && playerEntry?.actions?.side?.[pose.animation]?.frames[pose.frame];
-    if (action) return gesture ? { ...gesture, primaryHand: rig.primaryHand } : rig;
-    const grip = AKIO_GRIPS[view]?.[animation]?.[frame];
-    if (!grip || !rig) return rig;
-    const primaryHand = view === "fps"
-      ? [grip[0] / FPS_VIEWMODEL_RECT.width, grip[1] / FPS_VIEWMODEL_RECT.height]
-      : [grip[0] / 96, grip[1] / 80];
-    return { ...(gesture || rig), primaryHand };
+    if (!rig) return rig;
+    const width = view === "fps" ? FPS_VIEWMODEL_RECT.width : 96;
+    const height = view === "fps" ? FPS_VIEWMODEL_RECT.height : 80;
+    const grip = !action && AKIO_GRIPS[view]?.[animation]?.[frame];
+    const primaryHand = grip ? [grip[0] / width, grip[1] / height] : rig.primaryHand;
+    const support = AKIO_SUPPORT[view][animation]?.[frame];
+    // L'ancien repère de la main libre appartient à une autre planche.
+    const secondaryHand = support
+      ? [primaryHand[0] + support[0] / width, primaryHand[1] + support[1] / height] : null;
+    return { ...(gesture || rig), primaryHand, secondaryHand };
   }
 
   function weaponLayerForFrame(entry, rig, view = "side") {
@@ -12350,6 +13087,38 @@
     ctx.restore();
   }
 
+  // Caler l'axe du manche sur les deux poignets une fois le cadre du
+  // corps arrondi. Le raccourci dépend de leur écart, sans étirer le PNG
+  // de profil ni retourner la lame quand la main avant change de côté.
+  function enemySupportPose(rig, id, weapon, anchor, size, dimensions) {
+    const span = WEAPON_GRIP_SPANS[id];
+    if (!span) return null;
+    const [x0, y0, x1, y1] = span;
+    const sx = x1 - x0, sy = y1 - y0;
+    const length = Math.hypot(sx, sy);
+    const bounds = opaqueBoundsForImage(weapon);
+    const available = length * size / Math.max(bounds.w, bounds.h);
+    const dx = (rig.supportHand[0] - rig.primaryHand[0]) * dimensions.width;
+    const dy = (rig.supportHand[1] - rig.primaryHand[1]) * dimensions.height;
+    const distance = Math.hypot(dx, dy);
+    const limit = rig.reach === 1 ? 1 : rig.reach < 0.8 ? 0.74 : 0.94;
+    if (distance > available * limit) return null;
+    const reach = Math.max(rig.reach, distance / available);
+    const separation = distance / (available * reach);
+    const forward = dx * rig.facing > 0;
+    // Glisser le manche entre les deux poings dans la seule zone de
+    // prise. Le point naturel du PNG reste prioritaire s'il convient.
+    const home = ((anchor[0] * weapon.naturalWidth - x0) * sx
+      + (anchor[1] * weapon.naturalHeight - y0) * sy) / (length * length);
+    const t = forward ? clamp(home, 0, 1 - separation) : clamp(home, separation, 1);
+    return {
+      dx, dy, reach, sourceFacing: Math.sign(sx),
+      pitch: Math.atan2(forward ? dy : -dy, Math.abs(dx)),
+      angle: Math.atan2(sx > 0 ? sy : -sy, Math.abs(sx)),
+      anchor: [(x0 + t * sx) / weapon.naturalWidth, (y0 + t * sy) / weapon.naturalHeight],
+    };
+  }
+
   function drawEnemyWeapon(enemy, animation, spriteDimensions, fps = false, frame = 0, behind = false) {
     const detachablePart = enemy.massiveProfile?.detachableParts
       ?.find((part) => part.separateSprite);
@@ -12433,9 +13202,13 @@
     // distance de caméra égale, avant la correction du cadre latéral.
     let maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * mountScale
       * (fixed ? 1 : grip?.scale ?? presentation.scale);
-    const anchor = enemyWeaponAnchor(weapon, enemy, kind);
+    let anchor = enemyWeaponAnchor(weapon, enemy, kind);
     const fighterGrip = !fixed && rig?.fighterSize;
     if (fighterGrip) maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * fighterGrip;
+    const support = fighterGrip && rig.supportHand
+      ? enemySupportPose(rig, enemy.weaponAsset.id, weapon, anchor, maxDimension, dimensions)
+      : null;
+    if (support) anchor = support.anchor;
     const giantGrip = !fixed && !fighterGrip && rig?.reach && grip?.size;
     if (giantGrip) {
       maxDimension = spriteSize * Math.min(grip.size, Math.max(0.01, -mountY) / grip.below);
@@ -12462,7 +13235,7 @@
       ? enemy.weaponAsset.defaultRotation * Math.PI / 180
       : 0;
     const upright = grip?.upright || grip?.hanging || kind === "fan";
-    const sourceRotation = grip?.angle ?? (upright ? 0 : weaponVisualMetrics(weapon).sourceRotation);
+    const sourceRotation = support?.angle ?? grip?.angle ?? (upright ? 0 : weaponVisualMetrics(weapon).sourceRotation);
     if (!fixed && rig?.cuffs) {
       drawNunoCuffs(weapon, dimensions, rigPrimary, rigSecondary, fps ? enemy.viewDirection : "side", animation, frame);
       ctx.restore();
@@ -12484,30 +13257,42 @@
       const facing = rig.facing ?? (direction.endsWith("left") ? -1 : 1);
       const dx = (rigPrimary[0] - rigSecondary[0]) * dimensions.width;
       const dy = (rigPrimary[1] - rigSecondary[1]) * dimensions.height;
-      const pitch = rig.pitch ?? Math.atan2(
+      const pitch = support?.pitch ?? rig.pitch ?? Math.atan2(
         dy * (dx * facing < 0 ? -1 : 1),
         Math.max(Math.abs(dx), spriteSize * 0.14),
       );
-      const sourceFacing = !grip?.upright && anchor[0] > 0.6 ? -1 : 1;
+      const sourceFacing = support?.sourceFacing ?? (!grip?.upright && anchor[0] > 0.6 ? -1 : 1);
       if ((giantGrip || fighterGrip) && rig.layer === "front-body" && !upright) {
         // Le gant de la planche recouvre le manche. Laisser visible sa
         // partie centrale, sans déplacer le point de contact de l'arme.
         ctx.beginPath();
         ctx.rect(-spriteSize, -spriteSize, 2 * spriteSize, 2 * spriteSize);
-        const radius = spriteSize * (fighterGrip ? (fps ? 0.014 : 0.019) : 0.028);
-        ctx.ellipse(0, 0, radius, radius * 1.18, 0, 0, Math.PI * 2);
+        if (support) {
+          // Chaque zone est mesurée dans la partie opaque du gant.
+          // Deux sous-chemins distincts gardent le bois entre les poings.
+          const unitX = dimensions.width / 96, unitY = dimensions.height / 128;
+          const [near, far] = rig.fingerRadii;
+          ctx.moveTo(near * unitX, 0);
+          ctx.ellipse(0, 0, near * unitX, near * unitY, 0, 0, Math.PI * 2);
+          ctx.moveTo(support.dx + far * unitX, support.dy);
+          ctx.ellipse(support.dx, support.dy, far * unitX, far * unitY, 0, 0, Math.PI * 2);
+        } else {
+          const radius = spriteSize * (fighterGrip ? (fps ? 0.014 : 0.019) : 0.028);
+          ctx.moveTo(radius, 0);
+          ctx.ellipse(0, 0, radius, radius * 1.18, 0, 0, Math.PI * 2);
+        }
         ctx.clip("evenodd");
       }
       ctx.scale(facing, 1);
       if (fighterGrip) {
-        if (grip?.floorDepth) {
+        if (grip?.floorDepth && !support) {
           // En glissade, la chaîne et le fer transversal de la lance se
           // couchent au sol. Conserver la portée et le contact du poing.
           const clearance = (-mountY - (fps ? 0 : 0.06)) * spriteSize;
           ctx.scale(1, clamp(clearance / (maxDimension * grip.floorDepth), 0.04, 1));
         }
         ctx.rotate(pitch);
-        ctx.scale(rig.reach, 1);
+        ctx.scale(support?.reach ?? rig.reach, 1);
       } else if (giantGrip) {
         const swing = attacking && !upright && mountY < -0.36 ? [-0.08, -0.32, -0.44, 0.09, 0.1, 0][frame % 6] : 0;
         ctx.rotate(grip.guard + swing);
@@ -12649,7 +13434,7 @@
 
   // Balayage entre les deux prises dessinées. Le poignet se déplace avec
   // la lame, même pendant la fente. Aucun historique lié au débit d'images.
-  function drawBladeTrail(view, animation, frame, rotation, length) {
+  function drawBladeTrail(view, animation, frame, rotation, length, shaft, correction) {
     if (game.settings?.reducedMotion || !game.attackTimer || frame < 2 || frame > 4
         || !ATTACK_POSES.includes(animation)) return;
     const current = playerFrameWeaponRig(animation, frame, view);
@@ -12658,7 +13443,9 @@
     const fps = view === "fps";
     const dx = (previous.primaryHand[0] - current.primaryHand[0]) * (fps ? FPS_VIEWMODEL_RECT.width : 96);
     const dy = (previous.primaryHand[1] - current.primaryHand[1]) * (fps ? FPS_VIEWMODEL_RECT.height : 80);
-    const arc = normalizeAngle(previous.angle - current.angle);
+    const sweep = normalizeAngle(previous.angle - current.angle);
+    const arc = correction === null ? sweep
+      : sweep + akioGripCorrection(view, animation, frame - 1, shaft + sweep) - correction;
     const thrust = animation === "combo3";
     if (Math.hypot(dx, dy) + Math.abs(arc) * length < length * 0.14) return;
     ctx.save();
@@ -12687,15 +13474,15 @@
     ctx.restore();
   }
 
-  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY, frame = 0) {
+  function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY, frame = 0, redrawHand = false) {
     const fps = view === "fps";
     const meta = playerWeaponMeta(weapon);
     const family = weaponFamilyKey(weapon);
     const rotation = angle + (fps ? meta.fpsRotation : meta.sideRotation);
     const renderScale = scale * (fps ? meta.profile.fpsScale : meta.profile.sideScale);
     ctx.translate(mountX, mountY);
-    if (!fps) {
-      // De profil, laisser les quelques pixels du poing devant la poignée.
+    if (!fps && !redrawHand) {
+      // Pendant le clignotement, éviter un second passage translucide.
       ctx.beginPath();
       ctx.rect(-W, -H, 2 * W, 2 * H);
       ctx.moveTo(2.2, 0);
@@ -12717,6 +13504,10 @@
     }
     // Une lame diagonale est plus longue que son rectangle englobant.
     const axis = weaponVisualMetrics(image).sourceRotation;
+    const shaft = orientation + axis + (AKIO_SHAFT_TILT[weapon.id] || 0);
+    const correction = AKIO_TWO_HANDED.has(family)
+      ? akioGripCorrection(view, animation, frame, shaft) : null;
+    if (correction) orientation += correction;
     let length = (fps ? 268 : 49) * renderScale;
     if (family === "throwing") length = fps ? 75 : 14;
     if (family === "fan") length = fps ? 137 : 27;
@@ -12724,7 +13515,7 @@
     if (weapon.id === "yumi-hankyu") length = fps ? 201 : 42;
     if (fps && family === "firearm") length = Math.min(length, 166);
     if (["katana", "blade", "shortBlade", "polearm"].includes(family)) {
-      drawBladeTrail(view, animation, frame, orientation + axis, length);
+      drawBladeTrail(view, animation, frame, orientation + axis, length, shaft, correction);
     }
     ctx.rotate(orientation);
     drawWeaponImage(image, {
@@ -12754,7 +13545,7 @@
     ctx.restore();
   }
 
-  function drawPlayerWeapon(animation, frame) {
+  function drawPlayerWeapon(animation, frame, drawBody) {
     const firing = game.rangedViewTimer > 0;
     const weapon = firing ? arsenalWeaponById(game.lastRangedWeaponId) : heldMeleeWeapon();
     if (!weapon || (firing && !["bow", "firearm"].includes(weaponFamilyKey(weapon)))) return false;
@@ -12768,9 +13559,28 @@
       rig?.angle ?? fallback[2], rig?.scale ?? fallback[3],
       rig ? (rig.primaryHand[0] - 0.5) * 96 : fallback[0],
       rig ? (rig.primaryHand[1] - 1) * 80 : fallback[1],
-      frame,
+      frame, Boolean(drawBody),
     );
     ctx.restore();
+    if (drawn && drawBody && rig) {
+      // Reprendre les vrais pixels des doigts sans combler les vides
+      // entre les phalanges. Le corps et l'arme ont le même miroir.
+      const x = (rig.primaryHand[0] - 0.5) * 96;
+      const y = (rig.primaryHand[1] - 1) * 80;
+      const support = rig.secondaryHand && AKIO_TWO_HANDED.has(weaponFamilyKey(weapon));
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+      if (support) {
+        const sx = (rig.secondaryHand[0] - 0.5) * 96;
+        const sy = (rig.secondaryHand[1] - 1) * 80;
+        ctx.moveTo(sx + 2.8, sy);
+        ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
+      }
+      ctx.clip();
+      drawBody();
+      ctx.restore();
+    }
     return drawn;
   }
 
@@ -12893,7 +13703,7 @@
     return true;
   }
 
-  function drawFpsWeaponSprite(image, animation, frame, weapon) {
+  function drawFpsWeaponSprite(image, animation, frame, weapon, behind = false) {
     const rig = playerFrameWeaponRig(animation, frame, "fps");
     if (rig?.layer === "hidden" || rig?.scale <= 0) return true;
     const fallback = FPS_PLAYER_WEAPON_MOUNTS[animation]?.[frame]
@@ -12913,7 +13723,7 @@
     ctx.restore();
     // En gros plan, seules les parties opaques des poings recouvrent le
     // manche. Il reste visible entre les doigts et au-delà des poignets.
-    if (drawn && rig?.layer !== "behind-body") {
+    if (drawn && !behind && rig?.layer !== "behind-body") {
       ctx.save();
       ctx.beginPath();
       ctx.arc(mountX, mountY, 28, 0, Math.PI * 2);
@@ -12941,16 +13751,21 @@
     ) {
       const rig = playerFrameWeaponRig(pose.animation, pose.frame, "fps");
       const layer = weaponLayerForFrame(playerRosterEntry(), rig, "fps");
+      // À deux mains, les manches passent devant le pommeau. En fin
+      // de taille, la lame repasse devant le bras qui vient de pivoter.
+      const behind = layer === "behind-body" || (rig?.secondaryHand && AKIO_TWO_HANDED.has(weaponFamilyKey(weapon))
+        && !(pose.animation === "attack" && pose.frame >= 4));
       const drawBody = () => drawFpsPlayerBody(pose);
       const drawWeapon = () => drawFpsWeaponSprite(
           selectedFpsWeapon,
           pose.animation,
           pose.frame,
           weapon,
+          behind,
         );
       if (requested.animation === "death") {
         drawBody();
-      } else if (layer === "behind-body") {
+      } else if (behind) {
         drawWeapon();
         drawBody();
       } else {
@@ -13065,7 +13880,7 @@
         drawBody();
       } else {
         drawBody();
-        if (!dying && layer !== "hidden") drawPlayerWeapon(animation, frame);
+        if (!dying && layer !== "hidden") drawPlayerWeapon(animation, frame, blink ? null : drawBody);
       }
       if (animation === "parry") drawParrySparks(rig, false);
       ctx.restore();
@@ -14355,6 +15170,11 @@
     const cos = Math.cos(player.angle), sin = Math.sin(player.angle);
     const focal = W / (2 * Math.tan(FOV / 2));
     const visible = [];
+    if (mission && !game.settings?.reducedMotion) {
+      for (const flight of game.sceneryFlights) {
+        if (flight.mission === mission) sceneryTrail(flight, player, visible);
+      }
+    }
     for (const e of objects) {
       const dx = e.x - player.x, dy = e.y - player.y;
       const depth = dx * cos + dy * sin;
@@ -14374,6 +15194,10 @@
     }
     visible.sort((a, b) => b.depth - a.depth);
     for (let i = 0; i < visible.length; i++) {
+      if (visible[i].trail) {
+        drawSceneryMote(visible[i].trail);
+        continue;
+      }
       const { prop, depth, center, w, e, dist, angle } = visible[i];
       if (!prop) {
         if (e === mission.altar) drawFpsAltar(mission, dist, angle);
@@ -14411,6 +15235,9 @@
           ctx.strokeStyle = burst?.color || "#ffe6b4";
           ctx.lineWidth = 1;
           ctx.strokeRect(-4.5, -4.5, 9, 9);
+          if (nextSceneryFlight(prop, mission, burst ? SCENERY_MATERIAL[prop.file] : "impact")) {
+            ctx.strokeRect(-7.5, -7.5, 15, 15);
+          }
           if (burst) {
             ctx.fillStyle = burst.core;
             ctx.fillRect(-2, -2, 4, 4);

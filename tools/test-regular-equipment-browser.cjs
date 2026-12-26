@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
 async function audit(elites) {
   const { ctx, game, currentMission, modularRoster, equipRosterEntry, weaponBitmapForEnemy,
     requestBitmap, fpsAnimationSetForRosterEntry, animationSetForRosterEntry, drawZombie2d,
-    drawFpsEnemy, ENEMY_HURT_DURATION } = window.regularProbe;
+    drawFpsEnemy, enemyWeaponRig, ENEMY_HURT_DURATION } = window.regularProbe;
   const player = currentMission().player;
   const rows = modularRoster.characters.filter(c => elites
     ? ["special", "miniboss", "boss", "legacy"].includes(c.category) && c.id !== "new-modern-metro-colossus"
@@ -115,6 +115,24 @@ async function audit(elites) {
     "new-cyber-shogun-zero back attack 3": [84, 103],
     "new-cyber-shogun-zero front-right attack 5": [77, 78],
   };
+  // Paumes de soutien relevées sur les planches, indépendamment des
+  // calculs de portée et d'angle du moteur. Coordonnées locales 96 × 128.
+  const supportContacts = {
+    "02-ashigaru-revenant left move 0": [12, 46],
+    "02-ashigaru-revenant right move 1": [75, 51],
+    "r01-nureta-fisher front move 1": [63, 92],
+    "r09-haka-digger left attack 2": [25, 83],
+    "r12-miya-porter front-left move 0": [67, 88],
+    "r19-kago-bearer left move 1": [15, 70],
+    "s06-oni-men-executioner front attack 2": [53, 50],
+    "s15-teppo-corpsman left move 3": [26, 73],
+    "s15-teppo-corpsman left attack 1": [10, 75],
+    "mb-03-sohei-cent-prieres left attack 0": [10, 75],
+    "mb-04-miko-tsukikage left attack 3": [10, 60],
+    "mb-10-forgeron-hibana left attack 1": [44, 23],
+    "mb-12-gardien-masque-fer left attack 0": [12, 63],
+    "boss-20-vaisseau-yomi left attack 1": [18, 25],
+  };
   const defects = [], mask = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const imageMasks = new WeakMap();
   function bitmap(image) {
@@ -128,6 +146,19 @@ async function audit(elites) {
     return visible;
   }
   let poses = 0, profiles = 0, gestures = 0, body, weapon, part, behind;
+  // Observer les deux trous de la découpe réellement appliquée sur le
+  // Canvas. Une simple intersection au niveau de la main ne suffit pas.
+  const clip = ctx.clip.bind(ctx), ellipse = ctx.ellipse.bind(ctx);
+  let fingers = [], clipping;
+  ctx.ellipse = (x, y, ...args) => {
+    fingers.push(ctx.getTransform().transformPoint({ x, y }));
+    ellipse(x, y, ...args);
+  };
+  ctx.clip = (...args) => {
+    if (args[0] === "evenodd") clipping = fingers.filter(p => !ctx.isPointInPath(p.x, p.y, "evenodd"));
+    clip(...args);
+  };
+  const supported = { side: 0, fps: 0, idle: 0, move: 0, attack: 0 };
   const draw = ctx.drawImage.bind(ctx);
   ctx.resetTransform();
   ctx.drawImage = (image, sx, sy, sw, sh, dx, dy, dw, dh) => {
@@ -178,6 +209,8 @@ async function audit(elites) {
           enemy.hurtTimer = action === "hurt" ? rest * ENEMY_HURT_DURATION : 0;
           enemy.attack = action === "attack" ? rest : 0;
           game.elapsed = (frame + 0.5) * (action === "move" ? fps ? 0.105 : 0.110 : fps ? 0.155 : 0.175);
+          fingers = [];
+          clipping = [];
           body = null;
           part = null;
           if (fps) drawFpsEnemy(enemy, 2, 0);
@@ -222,6 +255,36 @@ async function audit(elites) {
           }
           if (row.id === "r17-umaya-groom" && view === "front" && action === "attack" && !frame &&
               Math.hypot(px - 17, py - 72) > 4) defects.push(tag + " fléau au genou");
+          const support = enemyWeaponRig(enemy, action, frame, fps)?.supportHand;
+          if (supportContacts[tag]) {
+            const [x, y] = supportContacts[tag];
+            if (!support || Math.hypot(support[0] * 96 - 0.5 - x, support[1] * 128 - 0.5 - y) > 2) {
+              defects.push(tag + " poignet d’appui déplacé");
+            }
+          }
+          if (support) {
+            supported[fps ? "fps" : "side"]++;
+            supported[action]++;
+            const [u, v] = support;
+            const hand = body.matrix.transformPoint({ x: body.dx + body.dw * u, y: body.dy + body.dh * v });
+            const point = m.inverse().transformPoint(hand);
+            const sx = Math.floor(part.sx + (point.x - part.dx) * part.sw / part.dw);
+            const sy = Math.floor(part.sy + (point.y - part.dy) * part.sh / part.dh);
+            const mainX = Math.floor(part.sx - part.dx * part.sw / part.dw);
+            const mainY = Math.floor(part.sy - part.dy * part.sh / part.dh);
+            if (!bitmap(weapon)(mainX, mainY)) defects.push(tag + " prise principale transparente");
+            if (!bitmap(body.image)(body.sx + Math.floor(body.sw * u), body.sy + Math.floor(body.sh * v))) {
+              defects.push(tag + " appui hors de la silhouette");
+            }
+            if (sx < 0 || sx >= weapon.naturalWidth || sy < 0 || sy >= weapon.naturalHeight || !bitmap(weapon)(sx, sy)) {
+              defects.push(tag + " manche hors du gant");
+            }
+            for (const target of [hand, { x: m.e, y: m.f }]) {
+              if (!clipping.some(p => Math.hypot(p.x - target.x, p.y - target.y) < 0.01)) {
+                defects.push(tag + " doigts recouverts");
+              }
+            }
+          }
           const points = outline(part);
           let bottom = -Infinity;
           for (const [x, y] of points) {
@@ -248,7 +311,7 @@ async function audit(elites) {
       }
     }
   }
-  return { fighters: rows.length, poses, profiles, gestures, defects };
+  return { fighters: rows.length, poses, profiles, gestures, supported, defects };
 }
 
 (async () => {
@@ -264,7 +327,7 @@ async function audit(elites) {
       const body = (await response.text()).replace("window.KageGame =", `
         window.regularProbe = { ctx, game, currentMission, modularRoster, equipRosterEntry,
           weaponBitmapForEnemy, requestBitmap, fpsAnimationSetForRosterEntry, animationSetForRosterEntry,
-          drawZombie2d, drawFpsEnemy, ENEMY_HURT_DURATION };
+          drawZombie2d, drawFpsEnemy, enemyWeaponRig, ENEMY_HURT_DURATION };
         window.KageGame =`);
       await route.fulfill({ response, body });
     });
@@ -277,6 +340,9 @@ async function audit(elites) {
     assert.equal(output.fighters, elites ? 72 : 22);
     assert.equal(output.profiles, output.fighters * 2);
     assert.equal(output.gestures, elites ? 11 : 0);
+    assert.deepEqual(output.supported, elites
+      ? { side: 486, fps: 1046, idle: 536, move: 544, attack: 452 }
+      : { side: 210, fps: 562, idle: 275, move: 281, attack: 216 });
     assert.equal(output.poses, output.fighters * 10 * 4 * 6);
     console.log(elites ? "Équipements des élites et boss 2D et FPS OK" : "Équipements des ordinaires 2D et FPS OK", output);
   } finally {

@@ -46,11 +46,14 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | [Décors placés en 2D](docs/raccords-seuils.jpg) | 830, avec 120 modèles |
-| [Objets réactifs](docs/decors-reactifs.jpg) | 119 en 2D et 183 en FPS, hors réserves |
+| [Objets réactifs](docs/decors-reactifs.jpg) | 178 en 2D et 244 en FPS, hors réserves |
+| [Réactions en chaîne](docs/chaines.jpg) | 28 zones et 17 intérieurs, jusqu’à trois relais après l’impact |
+| [Armes à deux mains d’Akio](docs/akio-prises.jpg) | 30 armes, 5 070 projections de la main d’appui |
 | [Réserves facultatives](docs/reserves.jpg) | 14 soins et 14 recharges |
 | [Accessoires FPS](docs/lumieres-fps.jpg) | 525, dont 217 éclairés et 25 bassins animés |
 | [Prises des ennemis ordinaires](docs/armes-ordinaires.png) | 22 personnages, 5 280 poses vérifiées |
 | [Prises des élites et boss](docs/armes-elites.png) | 72 personnages, 17 280 poses vérifiées |
+| [Mains d’appui des ennemis](docs/appuis-ennemis.png) | Le manche rejoint la seconde main sur 2 304 des 2 304 prises doubles, contre 176 avant correction |
 | Plateformes | 264 |
 | Parcours facultatifs en hauteur | 14 vers des fragments, 5 vers des sauvetages |
 | Fragments du Yomi | 21, trois par acte |
@@ -145,8 +148,23 @@ Une frappe ou un projectile peut interrompre les attaques proches pendant
 0,8 à 1,15 seconde. Les murs et les portes fermées protègent les ennemis.
 Les boss et les géants résistent. En FPS, un losange plein signale un effet
 de zone. Un losange creux indique un objet qui se brise sans étourdir.
-Les débris restent après sauvegarde. Ces destructions sont facultatives et
-ne rapportent ni points ni butin. Les réserves scellées gardent leur contenu.
+Un double contour indique une [réaction en chaîne](docs/chaines.jpg).
+Les flammes gagnent les objets inflammables. Les racines libèrent des spores.
+Une fuite peut mettre un générateur en court-circuit. Chaque choc peut
+atteindre le prochain objet compatible, jusqu’à trois fois. Une porte qui
+se ferme coupe la propagation.
+
+Sur un objet sans effet de zone, utilise **l’attaque lourde** (`L` par défaut)
+pour projeter les débris dans la direction du coup. En 2D, le couvercle d’un
+tonneau peut rouler au sol, bousculer un garde et heurter des paniers.
+Les objets déjà brisés le restent après sauvegarde. Quitter les lieux arrête
+les projections en cours. Ces destructions sont facultatives et ne rapportent
+ni points ni butin. Les réserves scellées gardent leur contenu.
+
+Les [gardes en groupe](docs/tactiques.jpg) peuvent avertir un voisin proche.
+Pour interrompre un tir, place un autre ennemi entre le tireur et toi.
+En 2D, le tireur attend une ouverture. En FPS, il peut te contourner.
+Surveille le deuxième adversaire dès l’impact du premier.
 
 Dans **Paramètres → Campagne**, change de difficulté à tout moment.
 Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
@@ -435,6 +453,8 @@ node --check level-data.js
 node --check save.js
 node tools/audit-completion.mjs --json
 node tools/test-side-walkthrough.cjs --damage
+node tools/test-enemy-tactics.cjs
+node tools/test-reactive-scenery-browser.cjs
 node tools/test-side-walkthrough.cjs --damage --difficulty=veteran --60hz
 node tools/test-fps-campaign-combat.cjs
 node tools/test-fps-campaign-combat.cjs --60hz

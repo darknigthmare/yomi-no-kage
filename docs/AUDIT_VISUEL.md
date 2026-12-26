@@ -37,7 +37,15 @@ Les [comparaisons FPS](lumieres-fps.jpg) montrent les nouvelles ombres de contac
 
 Les trois colonnes montrent le même cadrage avant le choc, 170 ms après et une seconde après. Les cônes debout basculent séparément sur leur base et le troisième glisse au sol. En FPS, l’extinction d’un brasero ou d’un relais modifie aussi les murs et le sol. En mouvement réduit et à la reprise de partie, seul le résultat final apparaît.
 
-Les tests déclenchent les 119 objets de la route et les 183 des intérieurs. Sur les 148 sources d’étourdissement, la portée maximale est de 112 px en 2D et de 2,25 cases en FPS. Les tests de visée incluent 160 angles bloqués par des murs. Les arènes du refuge conservent leur mobilier intact.
+Les tests déclenchent les 178 objets de la route et les 244 des intérieurs. Les 228 sources d’étourdissement direct ont une portée maximale de 112 px en 2D et de 2,25 cases en FPS. Les tests de visée incluent 215 angles bloqués par des murs. Les arènes du refuge conservent leur mobilier intact.
+
+### [Propagation d’un choc](chaines.jpg)
+
+Les captures isolent le trajet entre deux objets du jeu. Un couvercle roule à partir du bord d’un fût ou d’un bac. Sa rotation suit la distance parcourue. Il fait reculer un garde au sol une seule fois pendant son passage et laisse les boss et les ennemis en hauteur tranquilles. Les deux autres exemples 2D montrent des lanternes mettant le feu à un tonneau et une batterie provoquant un arc vers une borne.
+
+En FPS, chaque point de la trajectoire est projeté à sa propre profondeur. Le conduit du bassin cède au-dessus de la cuve, les spores gagnent d’autres racines et les surtensions éteignent les sources touchées. La simulation vérifie à nouveau les obstacles pendant le trajet. Chaque impact choisit au plus une cible encore intacte, jusqu’à trois relais après le choc initial.
+
+À 60 Hz puis à 33 ms avec mouvement réduit, le test place le personnage à portée d’une cible de chaque lieu, retire les ennemis et commande la frappe. Les 45 départs déclenchent 58 impacts supplémentaires par série. Les mêmes objets restent brisés après rechargement. Un essai avec un témoin au sol, un autre en hauteur et un boss contrôle séparément le passage du couvercle.
 
 ### Appuis et passages
 
@@ -90,6 +98,18 @@ Les neuf exemples comparent le même instant en 2D et en FPS. Sur 17 280 poses �
 
 Les 144 profils et les 11 gestes de référence complètent le contrôle d’opacité. Celui-ci ne distingue pas chaque doigt d’une manche. Le test de l’artbook compare aussi 60 vues de la miko, du Daimyō, du Kabuto et du Sumotori. L’affichage de la planche entière conserve les fichiers sources, la lecture animée reprend l’orientation du jeu.
 
+### [La main d’appui des ennemis](appuis-ennemis.png)
+
+Le comparatif montre huit adversaires au même instant en 2D et en FPS. Le contrôle porte sur 44 ennemis et 21 armes. Avant correction, la partie saisissable du manche rejoignait la seconde main sur 176 des 2 304 prises doubles (7,64 %). Les 2 304 prises satisfont maintenant ce critère, dont 811 au repos, 825 en marche et 668 en attaque.
+
+Les doigts visibles passent devant le manche. Les poses où le personnage libère la main ou la cache derrière le corps conservent une prise simple. Le contrôle de projection ne permet pas de vérifier la position des doigts cachés.
+
+### [La main d’appui d’Akio](akio-prises.jpg)
+
+Sur 30 armes à deux mains, le contrôle mesure la distance entre le centre de la prise d’appui et le pixel opaque le plus proche du manche après recadrage, rotation et retournement. Sur 5 070 projections, 72 dépassaient les limites de 2 px en 2D et de 5 px en FPS. Toutes sont désormais dans les limites. Le maximum passe de 3,81 à 1,41 px en 2D et de 8,06 à 3 px en FPS.
+
+Les tests couvrent 1 020 zones de doigts après superposition, 636 cas d’armes masquées à la chute et 318 au rangement ou au dégainage. Lorsqu’Akio libère une main ou qu’elle disparaît derrière le corps, l’animation conserve le geste dessiné.
+
 ### Prises d’armes des boss
 
 Les corrections portent sur **216 poses et 432 points de prise**. Les 96 premières couvrent le Maître Nō quand il est touché et le Brigadier pendant l’attaque, avec six images sous huit angles pour chacun. Les 120 suivantes couvrent les dix boss des alliances vus de face, au repos et en marche. La reconstruction vérifie que les deux points de chaque pose se trouvent sur des pixels du personnage. Les points cachés derrière le corps sont estimés à partir du poignet ou de la sortie de manche. Le contrôle dans Chromium à 128 px a vérifié les pivots et le dégagement au sol. Le moteur applique la correction de taille du profil au point d’attache et conserve la taille projetée de l’arme.
@@ -110,6 +130,14 @@ Le détecteur de silhouettes confondait la main levée de Nuno-Kyojin avec une s
 Le contrôle du détourage lit la couleur déclarée par chaque import. Trois personnages de Neo-Edo utilisent un fond vert. Sur les planches de Shōgun Zéro, les 14 pixels roses signalés par le contrôle précédent se trouvaient à l’intérieur de l’armure. Les deux profils historiques conservent le contrôle du fond magenta.
 
 ## Combat et lisibilité en mouvement
+
+### [Relève et tir en groupe](tactiques.jpg)
+
+Dans la cour basse, l’arquebusier attend que le forgeron libère sa ligne de tir. Dans la Matrice du Yomi, le porteur de drone est immobilisé pour isoler la manœuvre du kannushi. Le tir est contrôlé au départ et à l’impact. Si un allié traverse, le joueur reste indemne. Les tests vérifient ensuite que le tireur recommence à tirer dès qu’il a une ouverture.
+
+Le premier témoin avertit au plus un voisin à portée de vue, dans les 144 px en 2D ou les trois cases en FPS. Ce voisin mémorise la dernière position aperçue pendant 1,5 s au plus. Les gardes ordinaires attendent l’impact de leur partenaire avant de préparer le coup suivant. Les épreuves du refuge gardent leurs propres règles.
+
+### Lisibilité des actions et des commandes
 
 [Comparer les commandes tactiles en portrait et en paysage](commandes-tactiles.jpg) · [Voir la première image du pas et de la frappe](chargement-poses.jpg)
 
@@ -158,6 +186,7 @@ Depuis la racine du dépôt, servir le jeu avec `python3 -m http.server 8765 --b
 set -e
 python3 tools/validate-2d-spatial.py
 node campaign-objective-runtime-smoke-test.js
+node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
