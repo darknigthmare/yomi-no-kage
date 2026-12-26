@@ -24,6 +24,16 @@ les changements de perspective. Les [seize nouveaux accessoires](docs/objets-du-
 rejoignent les rues et les chemins. Voir les [huit comparatifs 2D](docs/decors-2d.jpg)
 et les [sept comparatifs FPS](docs/decors-fps.jpg).
 
+Dans chaque zone, cherchez un [sceau rouge et or](docs/reserves.jpg) sur un
+panier, un tonneau, un casier, un distributeur ou un robot. Frappez-le ou
+tirez dessus pour libérer un soin ou des projectiles. Le contenu vous attend
+si votre jauge est pleine. Le journal du refuge indique les réserves ouvertes
+par acte.
+
+Au [marché de Kurokawa](docs/arene-aka-ushi.jpg), attirez le taureau près
+d’une palissade et esquivez sa charge pour exposer les sangles du joug.
+Une fois le joug détaché, frappez par derrière après la ruade.
+
 ## État actuel
 
 | Système | Contenu présent |
@@ -35,8 +45,10 @@ et les [sept comparatifs FPS](docs/decors-fps.jpg).
 | Portails de campagne | 62 |
 | Objectifs | 28 |
 | Checkpoints | 28 |
-| Décors placés en 2D | 793, avec 120 modèles |
-| Accessoires FPS | 320 dans les intérieurs et 205 dans les arènes |
+| [Décors placés en 2D](docs/seuils-2d.jpg) | 817, avec 120 modèles |
+| [Réserves facultatives](docs/reserves.jpg) | 14 soins et 14 recharges |
+| [Accessoires FPS](docs/lumieres-fps.jpg) | 525, dont 217 éclairés et 25 bassins animés |
+| [Prises des ennemis ordinaires](docs/armes-ordinaires.png) | 22 personnages, 5 280 poses vérifiées |
 | Plateformes | 264 |
 | Parcours facultatifs en hauteur | 14 vers des fragments, 5 vers des sauvetages |
 | Fragments du Yomi | 21, trois par acte |

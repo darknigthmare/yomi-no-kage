@@ -17,8 +17,9 @@ route complète de la forêt de Kai au Shogun Zero :
 | Portails de campagne | 62 |
 | Objectifs | 28 |
 | Checkpoints | 28 |
-| Décors 2D | 793 placements, 120 modèles |
-| Accessoires FPS | 525 placements, 23 modèles, 38 lieux |
+| Décors 2D | 817 placements, 120 modèles |
+| Réserves facultatives | 28 zones sur 28, 14 soins et 14 recharges |
+| Accessoires FPS | 525 placements, 23 modèles, 38 lieux, 217 sources lumineuses et 25 bassins |
 | Plateformes | 264 |
 | Parcours en hauteur | 14 pour les fragments et 5 pour les sauvetages |
 | Caches FPS | 7 |
@@ -117,6 +118,13 @@ montre les corrections de la miko et du Fossoyeur de Haka. Un point de prise
 sur un pixel opaque peut encore correspondre à une manche ou à la ceinture.
 Une inspection en mouvement reste nécessaire pour chaque famille.
 
+Le [contrôle des 22 ennemis ordinaires](docs/armes-ordinaires.png) couvre
+5 280 poses équipées, dans les deux sens en 2D et sous huit angles en FPS.
+Les 44 profils au repos ont une référence de paume indépendante du test
+d’opacité. Les vues de trois quarts et les mains cachées restent à examiner
+en mouvement. Les [charges d’Aka-Ushi](docs/arene-aka-ushi.jpg) sont testées
+avec destruction du décor, esquive et contre-attaque.
+
 Travail restant :
 
 - générer une matrice de rendu corps + arme pour chaque animation utilisée ;
@@ -167,6 +175,12 @@ En FPS, les captures montrent l’entrée, une rencontre et l’autel de chacun
 des 17 intérieurs, ainsi qu’une lanterne pour chacun des cinq sauvetages.
 Les tests vérifient les sept coffres et les dix lanternes, la reprise après
 un repli ou une défaite et le retour à l’exploration après les sauvetages.
+
+Les [24 ajouts près des seuils](docs/seuils-2d.jpg) laissent quatre
+intervalles libres de 128 px ou plus quand on compte la largeur des entrées
+visibles. Les [13 portillons secondaires](docs/portillons-2d.jpg) préservent
+les accès des anciennes parties. Vérifier en partie libre la lisibilité des
+quatre intervalles et le rythme des soins sur la route entière.
 
 Travail restant :
 

@@ -14,16 +14,24 @@ Les colonnes reprennent la même caméra et la même pose. À gauche, les ajouts
 
 | Mesure sur les 28 zones 2D | Avant | Après |
 |---|---:|---:|
-| Placements | 552 | 793 |
+| Placements | 552 | 817 |
 | Modèles distincts | 104 | 120 |
-| Objets hors fonds | 336 | 577 |
-| Longueur de route couverte hors fonds | 51,44 % | 65,71 % |
-| Intervalles libres de 128 px ou plus | 151 | 63 |
-| Intervalle libre maximal | 784 px | 396 px |
+| Objets hors fonds | 336 | 601 |
+| Longueur de route couverte hors fonds | 51,44 % | 66,69 % |
+| Intervalles libres de 128 px ou plus | 151 | 61 |
+| Intervalle libre maximal | 784 px | 282 px |
 
-`node tools/audit-completion.mjs` mesure l’union des largeurs sur les 84 690 px praticables. Il exclut les murs et les façades lointaines selon leur profondeur (`depthBias` ≤ −35). Les intervalles libres comprennent aussi les aires de combat, les réceptions de saut et les abords des portes. Sur les 241 nouveaux placements, 184 utilisent les nouveaux dessins et 57 réemploient les objets du lieu.
+`node tools/audit-completion.mjs` mesure l’union des largeurs sur les 84 690 px praticables. Il exclut les murs et les façades lointaines selon leur profondeur (`depthBias` ≤ −35). Les intervalles libres comprennent aussi les aires de combat, les réceptions de saut et les abords des portes. Sur les 265 ajouts, 204 utilisent les seize nouveaux dessins et 61 réemploient les objets du lieu.
+
+La [dernière passe](seuils-2d.jpg) ajoute 24 accessoires dans 15 zones. En comptant aussi les entrées visibles, le test Chromium mesure une couverture de 75,70 % contre 74,73 % avant cette passe. Les intervalles de 128 px ou plus passent de 12 à 4, le plus large de 184 à 155 px. Le test porte sur les rectangles projetés et inclut les seuils dans ce second calcul.
+
+En mode de compatibilité, 20 accessoires s’effacent pour dégager 17 anciens accès. Sur les 13 paires trop proches, un [portillon en bois ou en métal](portillons-2d.jpg) conserve le centre du passage historique. Les points d’interaction restent aux mêmes coordonnées.
+
+Les [six types de réserves](reserves.jpg) portent leur attache sur la face du contenant. L’ouverture casse les paniers et les fûts. Une trappe s’ouvre sur les équipements modernes. La simulation vérifie les 28 emplacements, les obstacles, la sauvegarde du contenu en attente et l’arrêt des éclats en mouvement réduit.
 
 En FPS, les huit ensembles de mobilier emploient 23 modèles. Les 320 placements des 17 intérieurs et les 205 des 21 arènes restent à distance des entrées, des objectifs et des raccourcis. Le jeu projette l’ombre au pied de l’objet et découpe le dessin colonne par colonne derrière les murs. Au premier plan, un meuble qui recouvre une cible s’atténue. Le mobilier reste décoratif et laisse passer les personnages et les tirs.
+
+Les [comparaisons FPS](lumieres-fps.jpg) montrent les nouvelles ombres de contact, les ouvertures des lanternes et les reflets. Les 217 décors lumineux emploient la même teinte pour le verre, le sol et la lumière indirecte. Les 25 bassins ont un filet d’eau et des rides. Le test vérifie l’occultation, le mouvement réduit et l’atténuation devant une cible.
 
 ### Appuis et passages
 
@@ -59,6 +67,16 @@ Le bélier de Take-Mori pointe dans le sens de l’attaque. La carapace de Shiro
 [Comparer les six arènes des Serments de minuit et les silhouettes sous six angles](serments-de-minuit.jpg)
 
 Les contrôles à 33 et 16,67 ms vérifient que le premier tir de Murasaki touche Akio immobile après la protection d’entrée et qu’un pas de côté permet de l’éviter. Les trois tireurs peuvent riposter après une demi-seconde de pression continue au contact. Les captures montrent les poses au repos.
+
+### [Les deux phases du combat d’Aka-Ushi](arene-aka-ushi.jpg)
+
+Les deux premières paires isolent la charrette et la paille à caméra fixe, le taureau décalé pour dégager la vue sur les débris. Une charge les brise une fois. Leurs identifiants sont enregistrés avec l’état du boss. Les deux palissades restent en place pendant le combat.
+
+Si une charge manque Akio et percute une palissade, les sangles sont exposées pendant 1,15 s. Le multiplicateur de dégâts vaut 1,7 et celui de posture 2,2. Après la ruade en deuxième phase, une frappe par derrière bénéficie d’un multiplicateur de 1,4 pendant 0,82 s. Le cartouche de la cloche s’efface pendant ces annonces puis réapparaît.
+
+### [Prises des 22 ennemis ordinaires](armes-ordinaires.png)
+
+Le contrôle examine quatre animations de six poses, à gauche et à droite en 2D et sous huit angles FPS. Sur 5 280 poses, 3 986 satisfaisaient les critères de contact, de sens, de perspective et de dégagement du sol avant recalage. Les 5 280 les satisfont désormais. Au repos, 44 profils sur 44 visent le centre relevé de la paume à trois pixels près, contre 2 sur 44 auparavant. L’opacité seule ne permet pas de confirmer la prise anatomique des mains masquées.
 
 ### Prises d’armes des boss
 
