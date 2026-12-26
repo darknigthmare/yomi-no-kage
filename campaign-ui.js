@@ -191,7 +191,7 @@
           const found = pages.filter((page) => page.found);
           const report = progress.route.find((entry) => entry.id === act.id);
           const heading = `<h4 tabindex="-1" id="journal-act-${Number(act.order)}">Acte ${roman(act.order)} · ${report.completion.percent} %</h4>
-            <small>Étapes ${ratio(report.completion)} · Fragments ${found.length}/${pages.length}</small>`;
+            <small>Étapes ${ratio(report.completion)} · Fragments ${found.length}/${pages.length} · Réserves ${ratio(report.supplies)}</small>`;
           const resolved = act.completed && report && report.seals.done === report.seals.total;
           const archive = resolved && act.id !== snapshot.area.actId
             ? `<p><b>Bilan</b> — ${escapeHtml(journal[act.order - 1]?.[1])}</p>` : "";

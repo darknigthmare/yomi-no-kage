@@ -91,6 +91,16 @@ global.fetch = async (url) => {
 require("./level-data.js");
 require("./game.js");
 
+function checkShortcutProps(world, hiddenIds) {
+  const authored = global.KageLevels.areas[world.areaId].props.map(prop => prop.id);
+  const visible = world.props.map(prop => prop.id);
+  assert.deepEqual(authored.filter(id => !visible.includes(id)), hiddenIds);
+  assert.deepEqual(visible, authored.filter(id => !hiddenIds.includes(id)));
+  global.KageGame.debug.setCampaignCompatibility(false);
+  assert.deepEqual(global.KageGame.debug.worldSnapshot().props.map(prop => prop.id), authored);
+  global.KageGame.debug.setCampaignCompatibility(true);
+}
+
 (async () => {
   await global.KageGame.start();
   await new Promise((resolve) => setImmediate(resolve));
@@ -106,11 +116,8 @@ require("./game.js");
   assert.equal(initialWorld.propSource, "kage-levels");
   assert.equal(initialWorld.levelSchema, 2);
   assert.equal(initialWorld.levelBuildId, "20260719-complete-campaign-v2");
-  assert.equal(
-    initialWorld.props.length,
-    global.KageLevels.areas["kai-forest-pass"].props.length,
-    "Le smoke test doit valider le niveau authored, jamais le fallback legacy",
-  );
+  assert.equal(state.campaignCompatibilityMode, true);
+  checkShortcutProps(initialWorld, ["kai-forest-pass-detail-3153", "kai-forest-pass-detail-3196"]);
   assert.equal(
     global.KageLevels.areas["kai-forest-pass"].environmentIndex,
     5,
@@ -122,10 +129,7 @@ require("./game.js");
   global.KageGame.debug.setSideArea("kurokawa-main-street", "prologue");
   const mainStreetWorld = global.KageGame.debug.worldSnapshot();
   assert.equal(mainStreetWorld.areaId, "kurokawa-main-street");
-  assert.equal(
-    mainStreetWorld.props.length,
-    global.KageLevels.areas["kurokawa-main-street"].props.length,
-  );
+  checkShortcutProps(mainStreetWorld, ["kurokawa-main-street-detail-1493", "kurokawa-main-street-detail-2098"]);
   assert.ok(
     mainStreetWorld.props.filter((prop) =>
       prop.compositionRole === "second-plane-building").length >= 8,

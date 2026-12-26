@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { game, levels, debug, tap } = require("./combat-harness.cjs");
 const arenas = levels.campaignRuntime.linearRoute.filter(id => levels.areas[id].enemies.some(e => e.boss));
 
-async function encounter(id, dt, gap) {
+async function encounter(id, dt, gap, startX) {
   global.KageSave.clear();
   await game.start();
   debug.setSideArea(id, "campaignWest");
@@ -19,7 +19,7 @@ async function encounter(id, dt, gap) {
   boss({ attackCooldown: 10 });
   tap("d"); // Fin de la protection d'entrée.
   for (let i = 0; i < 5; i++) debug.step(0.2);
-  const enemy = boss({ facing: -1, attackCooldown: 0 });
+  const enemy = boss({ facing: -1, attackCooldown: 0, ...(startX ? { x: startX } : {}) });
   const center = enemy.x + enemy.w / 2;
   const player = game.getState().player2d;
   const place = offset => debug.setPlayer2d({
@@ -54,6 +54,7 @@ async function check(dt) {
   }
   const ram = await encounter("kurokawa-market-east", dt, 110);
   assert.ok(ram.boss().bossStrike.travel > 0);
+  assert.ok(!ram.boss().brokenPropIds?.length, "Charrette détruite pendant l'armé");
   const initialX = ram.boss().x;
   const gate = ram.boss().bossStrike.end;
   const hp = game.getState().health;
@@ -65,6 +66,45 @@ async function check(dt) {
   }
   assert.ok(ram.boss().x < initialX - 40);
   assert.equal(game.getState().health, hp, "Charge dans le dos du taureau");
+  assert.deepEqual(ram.boss().brokenPropIds, ["arena-cart"]);
+  assert.ok(!ram.boss().weakPointTimer, "Aucune palissade percutée");
+  await game.start({ continue: true });
+  debug.setSideArea("kurokawa-market-east", "bossCheckpoint");
+  assert.deepEqual(ram.boss().brokenPropIds, ["arena-cart"], "Charrette réapparue à la reprise");
+
+  const hay = await encounter("kurokawa-market-east", dt, 110, 1580);
+  for (let i = 0; i < 0.75 / dt; i++) debug.step(dt);
+  assert.deepEqual(hay.boss().brokenPropIds, ["arena-hay"]);
+  assert.ok(game.getState().health < hp, "Le foin ne doit pas bloquer l'impact");
+
+  const charge = async avoid => {
+    const wall = await encounter("kurokawa-market-east", dt, 110, 1260);
+    if (avoid) wall.place(40);
+    for (let i = 0; i < 0.75 / dt; i++) debug.step(dt);
+    assert.ok(wall.boss().bossStrike.barrier);
+    assert.ok(!wall.boss().brokenPropIds?.length, "Palissade encore debout");
+    return wall;
+  };
+  const collision = await charge(false);
+  assert.ok(game.getState().health < hp && !collision.boss().weakPointTimer);
+  const wall = await charge(true);
+  assert.equal(game.getState().health, hp);
+  assert.equal(wall.boss().weakPoint.id, "yoke-straps");
+  assert.ok(wall.boss().hurtTimer > 0 && wall.boss().weakPointTimer > 0.9);
+  wall.place(30);
+  const before = wall.boss().hp;
+  assert.ok(game.attack());
+  for (let i = 0; i < 0.32 / dt; i++) debug.step(dt);
+  const exposedDamage = before - wall.boss().hp;
+  assert.ok(exposedDamage > 0);
+  for (let i = 0; i < 1 / dt; i++) debug.step(dt);
+  assert.equal(wall.boss().weakPointTimer, 0, "Fin de la fenêtre sur les sangles");
+  const control = await charge(true);
+  control.boss({ weakPointTimer: 0 });
+  control.place(30);
+  assert.ok(game.attack());
+  for (let i = 0; i < 0.32 / dt; i++) debug.step(dt);
+  assert.equal(exposedDamage, Math.round((before - control.boss().hp) * 1.7));
 
   const sweep = await encounter("fields-burning-granary", dt, 80);
   assert.ok(sweep.boss().bossStrike.low);
@@ -89,6 +129,10 @@ async function check(dt) {
     assert.ok(game.guard());
     for (let i = 0; i < 0.16 / dt; i++) debug.step(dt);
     game.releaseGuard();
+    if (kind === "kick") {
+      assert.equal(phase.boss().weakPoint.id, "hind-legs");
+      assert.ok(phase.boss().weakPointTimer > 0);
+    }
   }
   assert.equal(game.getState().perfectParries, 2);
   assert.equal(game.getState().health, hp);

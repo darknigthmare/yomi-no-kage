@@ -1189,6 +1189,24 @@
       const noise = (delay, frequency, duration, gain, voice) =>
         this._noiseBurst({ start: now + delay, frequency, duration, gain, destination: this.sfxGain, ...voice });
       switch (cue) {
+        case "supply-wood":
+          noise(0, 1720, 0.075, 0.17, { endFrequency: 560, pan: -0.12 });
+          tone(0.008, 272, 81, 0.134, 0.16, "triangle");
+          noise(0.055, 3560, 0.11, 0.086, { pan: 0.21 });
+          noise(0.158, 1110, 0.076, 0.078, { pan: -0.24 });
+          break;
+        case "supply-metal":
+          noise(0, 3140, 0.058, 0.18, { pan: -0.16 });
+          tone(0.014, 748, 694, 0.25, 0.082, "triangle", -0.11);
+          tone(0.018, 1314, 1300, 0.158, 0.043, "sine", 0.13);
+          noise(0.127, 612, 0.104, 0.14, { pan: 0.23 });
+          break;
+        case "supply-tech":
+          noise(0, 2580, 0.082, 0.125, { pan: 0.17 });
+          tone(0.025, 2290, 512, 0.152, 0.061, "triangle", -0.18);
+          noise(0.083, 4730, 0.038, 0.062, { pan: -0.24 });
+          tone(0.128, 313, 96, 0.186, 0.102, "triangle", 0.11);
+          break;
         case "shortcut": {
           // Verrou, coulissement puis butée. La matière module aussi le retour grave.
           const surface = footfallProfile(options.surface || "wood");

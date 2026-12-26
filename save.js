@@ -103,6 +103,7 @@
         phase: number(state.phase, 1, 1, 12),
         dead: Boolean(state.dead),
         detachablePartAttached: state.detachablePartAttached !== false,
+        brokenPropIds: uniqueStrings(state.brokenPropIds).slice(0, 16),
         detachedEquipment: normalizeDetachedEquipment(state.detachedEquipment),
         updatedAt: number(state.updatedAt, 0, 0),
       };
@@ -154,6 +155,7 @@
         bossRush: { cleared: 0, bestMs: 0 },
         visitedAreas: [],
         takenPickupIds: [],
+        openedSupplyIds: [],
         consumedCheckpointIds: [],
         defeatedEnemyIds: [],
         legacySealIds: [],
@@ -356,6 +358,7 @@
         bossRush: normalizeBossRush(source.progress?.bossRush),
         visitedAreas: uniqueStrings(source.progress?.visitedAreas).slice(0, 64),
         takenPickupIds: uniqueStrings(source.progress?.takenPickupIds).slice(0, 512),
+        openedSupplyIds: uniqueStrings(source.progress?.openedSupplyIds).slice(0, 64),
         consumedCheckpointIds: uniqueStrings(source.progress?.consumedCheckpointIds).slice(0, 128),
         defeatedEnemyIds: uniqueStrings(source.progress?.defeatedEnemyIds).slice(0, 1024),
         legacySealIds: uniqueStrings(source.progress?.legacySealIds).slice(0, 2),

@@ -15,7 +15,7 @@ const effects = {
   playLanding: surfaces, playFootstep: surfaces, playDuel: ["start", "won", "lost"],
   playCombatCue: ["guard", "block", "guard-break", "dodge", "perfect-parry", "riposte"],
   playObjectiveCue: ["bell", "sluice", "generator", "overload", "snap", "embers", "memory", "sample",
-    "rescue", "blessing", "lantern", "echo", "shortcut"],
+    "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 
@@ -171,7 +171,7 @@ assert.ok(drawVoices("bokuto")[0].endFrequency < drawVoices("01-kurokage")[0].en
 assert.ok(drawVoices("otsuchi")[1].frequency < drawVoices("bo")[1].frequency);
 assert.equal(drawVoices("chigiriki").filter(e => e.resonant).length, 3);
 assert.ok(drawVoices("tessen-ouvert").length > drawVoices("tessen-ferme").length);
-console.log("Effets audio OK — 8 ambiances, 8 surfaces, 3 sons de duel, 6 gestes, 13 interactions, 11 familles et "
+console.log(`Effets audio OK — 8 ambiances, 8 surfaces, 3 sons de duel, 6 gestes, ${effects.playObjectiveCue.length} interactions, 11 familles et `
   + melee.length + " armes de mêlée, rangement et dégainage compris.");
 
 // Avec --render, contrôler aussi le signal en sortie du compresseur sans
@@ -245,7 +245,8 @@ async function renderEffects() {
       if (method === "swap") {
         assert.ok(stereo > 0 && mono > 0.01 && mono > peak * 0.7 && end < 0.25, JSON.stringify(cue));
       }
-      if (method === "combo" || method === "shortcut" || ["lantern", "echo", "shortcut"].includes(cue)) {
+      if (method === "combo" || method === "shortcut" || String(cue).startsWith("supply-")
+          || ["lantern", "echo", "shortcut"].includes(cue)) {
         assert.ok(stereo > 0 && mono > 0.01 && end < 1, JSON.stringify(cue));
       }
       if (cue === "dodge") assert.ok(stereo > 0);
