@@ -247,6 +247,7 @@ async function run() {
   const browser = await chromium.launch({ executablePath });
   try {
     const page = await browser.newPage();
+    await require("./original-sheets.cjs")(page);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     // Exposer les fonctions privées uniquement dans cette page de test.
@@ -274,7 +275,7 @@ async function run() {
     assert.equal(result.hidden, result.weapons * 3 * 2);
     assert.equal(result.deathHidden, result.weapons * 2 * 6);
     assert.equal(result.contacts, result.weapons * projections);
-    assert.ok(result.weapons >= 53 && result.chains >= 6 * projections && result.shots >= 10 * 18);
+    assert.ok(result.weapons >= 61 && result.chains >= 6 * projections && result.shots >= 10 * 18);
     assert.ok(result.longWeapons >= 30 && result.supports >= 5070, "Prises à deux mains manquantes");
     assert.equal(result.fingers, result.longWeapons * (11 * 2 + 12), "Doigts visibles pendant la taille");
     console.log(JSON.stringify(result));

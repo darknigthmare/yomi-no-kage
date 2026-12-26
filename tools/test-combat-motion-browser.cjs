@@ -203,11 +203,11 @@ async function audit(dt) {
       }
       const result = await page.evaluate(audit, dt);
       assert.deepEqual(errors, []);
-      assert.equal(result.frames, 440);
-      assert.equal(result.rebounds, 88);
-      assert.equal(result.contacts, 44);
-      assert.equal(result.counters, 88);
-      assert.equal(result.releases, 88);
+      assert.equal(result.frames, 520);
+      assert.equal(result.rebounds, 104);
+      assert.equal(result.contacts, 52);
+      assert.equal(result.counters, 104);
+      assert.equal(result.releases, 104);
       assert.equal(result.margins, 96);
       console.log("Appuis et mouvements de combat", result);
     }

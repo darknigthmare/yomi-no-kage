@@ -288,11 +288,11 @@ async function measureSideAttack(weaponId, targetDistance) {
   global.KageSave.reset();
 
   const playableWeapons = global.KageArsenal.weapons.filter((weapon) => weapon.playable);
-  assert.equal(playableWeapons.length, 53, "L'arsenal joueur doit contenir 53 armes");
+  assert.equal(playableWeapons.length, 61, "L'arsenal joueur doit contenir 61 armes");
   assert.deepEqual(
     [...global.KageArsenal.defaultUnlockedWeapons].sort(),
     ["01-kurokage", "kunai", "wakizashi"].sort(),
-    "Une nouvelle chronique doit commencer avec trois armes lisibles, pas 53",
+    "Une nouvelle chronique doit commencer avec trois armes lisibles, pas 61",
   );
   const indexSource = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   for (const action of ["attack", "heavy", "guard", "dodge", "ranged"]) {

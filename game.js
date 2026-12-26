@@ -319,6 +319,8 @@
       secondary: normalizeWeaponSlot(requested.secondary, requested.primary),
       ranged: arsenalWeaponById(requested.ranged)?.id || requested.ranged || "ofuda-purification",
       armor: requested.armor || FALLBACK_LOADOUT.armor,
+      outfit: requested.outfit || "voyage",
+      finish: requested.finish || "origine",
       charm: requested.charm || requested.omamori?.[0] || FALLBACK_LOADOUT.charm,
       omamori: Array.isArray(requested.omamori)
         ? requested.omamori.slice(0, 2)
@@ -941,10 +943,20 @@
     return playerWeaponBitmapCache.get(path);
   }
 
+  // La poignée est toujours à gauche dans l'image renvoyée, et la finition
+  // choisie au dōjō est déjà appliquée au métal et à la prise.
   function playerWeaponBitmap(weapon, view = "side") {
-    return playerWeaponBitmapByPath(
+    const image = playerWeaponBitmapByPath(
       weaponSpritePath(weapon, view) || weaponSpritePath(weapon, "side"),
     );
+    if (!wardrobe || !bitmapLoaded(image)) return image;
+    return wardrobe.weaponBitmap(image, wardrobe.finish(game?.loadout?.finish), Boolean(weapon?.mirror), view === "fps" ? 900 : 360);
+  }
+
+  const wardrobe = window.KageWardrobe && typeof document.createElement === "function" ? window.KageWardrobe : null;
+  function currentOutfit() {
+    const style = wardrobe?.outfit(game?.loadout?.outfit);
+    return style?.cloth ? style : null;
   }
 
   function componentEntriesForWeapon(weapon, view = "side") {
@@ -970,6 +982,12 @@
   }
 
   function playerComponentBitmap(component) {
+    const image = playerComponentSource(component);
+    if (!wardrobe || !bitmapLoaded(image)) return image;
+    return wardrobe.weaponBitmap(image, wardrobe.finish(game?.loadout?.finish), false);
+  }
+
+  function playerComponentSource(component) {
     const path = component?.file || component?.sprite;
     if (!path) return null;
     if (!playerComponentBitmapCache.has(path)) {
@@ -11160,8 +11178,7 @@
     ctx.translate(x, dialogue ? 214 : 252);
     ctx.scale(scale, scale);
     if (travel) {
-      const pose = { animation: "move", frame: Math.floor(t * 8) % 6 };
-      drawAnimationSprite(bitmapAssets.akioModular, pose.animation, pose.frame, -48, -80, 96, 80);
+      drawOutfitBody("move", Math.floor(t * 8) % 6);
     } else {
       const bow = victory ? Math.sin(Math.PI * clamp((t - 1.15) / 2.24, 0, 1))
         : dialogue ? Math.sin(Math.PI * Math.min(1, t)) * 0.49 : 0;
@@ -11315,6 +11332,9 @@
     }
     const cam = Math.floor(side.cameraX);
     const scene = previewEnvironmentIndex == null ? currentSideArea()?.scenery : null;
+    const post = scene && currentAtmosphere() ? activePostfx() : null;
+    skySource = null;
+    post?.begin(true);
     drawSideBackdrop(cam, scene);
     if (scene && !game.duel && window.KageAtmosphere) {
       const weather = currentAtmosphere();
@@ -11347,6 +11367,7 @@
         drawStreetLight(cam, props, scene);
       }
       if (sideEmitters) drawSideLight(cam, scene);
+      if (post) finishSide(post, cam);
       ctx.translate(-cam, 0);
     }
     const rescue = currentSideArea()?.portals?.find(p => p.rescue);
@@ -12630,11 +12651,13 @@
 
   // Le palier « auto » exige un GPU et s'ajuste au temps d'image mesuré.
   // Un choix explicite dans les paramètres n'est jamais modifié.
-  const rendering = { module: window.KageRendering, engine: null, quality: "auto", tier: "low", governor: null };
+  const rendering = { module: window.KageRendering, engine: null, post: null, quality: "auto", tier: "low", governor: null };
 
   function applyRenderTier(tier) {
     rendering.tier = tier;
-    if (tier !== "low") rendering.engine?.setTier(tier);
+    if (tier === "low") return;
+    rendering.engine?.setTier(tier);
+    rendering.post?.setTier(tier);
   }
 
   function setRenderQuality(quality) {
@@ -12644,6 +12667,7 @@
     const auto = next === "auto";
     if (next !== "low" && (!rendering.engine || rendering.engine.lost)) {
       rendering.engine = rendering.module?.create?.("high", !auto) || null;
+      rendering.post = rendering.engine && window.KagePostfx?.create("high", !auto) || null;
     }
     applyRenderTier(!rendering.engine ? "low" : auto ? "high" : next);
     rendering.governor = auto && rendering.engine
@@ -12657,6 +12681,66 @@
     rendering.engine.enter(currentSideArea()?.id);
     return rendering.engine;
   }
+
+  // Finition de l'image. Les sprites dessinés après begin() laissent leur
+  // silhouette, relue ensuite pour les normales, les ombres et les contours.
+  function activePostfx() {
+    return activeRenderer() && rendering.post && !rendering.post.lost ? rendering.post : null;
+  }
+
+  function paintSprite(target, ...args) {
+    target.drawImage(...args);
+    if (rendering.post?.recording && target === ctx) rendering.post.echo(ctx, "drawImage", args);
+  }
+
+  function withMatte(slot, paint) {
+    const post = rendering.post?.recording ? rendering.post : null;
+    const before = post?.select(slot);
+    const result = paint();
+    post?.select(before);
+    return result;
+  }
+
+  // Astre ou horizon clair du dernier ciel dessiné, en coordonnées d'écran.
+  let skySource = null;
+  function finishSide(post, cam) {
+    const climate = sideClimate();
+    const day = window.KageAtmosphere.daylight(game.elapsed);
+    const still = Boolean(game.settings?.reducedMotion);
+    const { sun, color } = skySource || { sun: [430, -60], color: [0.5, 0.5, 0.5] };
+    const force = skySource ? (1 - climate.cover * 0.55) * (day.sun > 0 ? 0.45 + 0.55 * day.sun : 0.3) : 0;
+    const env = SKY_LIGHTS[currentSideEnvironmentIndex()] || SKY_LIGHTS[0];
+    post.side(ctx, {
+      lightmap: rendering.engine.lightmap, lightX: rendering.engine.lightX(cam), cam,
+      sun, sunTint: color.map(c => c * force * 0.8), outdoor: force,
+      ground: SIDE_GROUND_Y, wet: Math.min(1, climate.puddle), time: climate.time, still: still ? 1 : 0,
+      pools: currentAtmosphere().pools(cam).slice(0, window.KagePostfx.MAX_POOLS),
+      poolCount: Math.min(window.KagePostfx.MAX_POOLS, currentAtmosphere().pools(cam).length),
+      fogTint: env.tint.map((c, i) => c * 0.22 + color[i] * force * 0.07),
+      fogDensity: 0.4 + 0.35 * climate.cover * (skySource ? 1 : 0.4),
+    });
+  }
+
+  function finishFps(post, interior) {
+    const p = interior.mission.player;
+    const still = Boolean(game.settings?.reducedMotion);
+    const { MAX_LAMPS, MAX_ACTORS } = window.KagePostfx;
+    const lamps = interior.sources
+      .map(s => ({ s, d: Math.hypot(s.x - p.x, s.y - p.y) }))
+      .sort((a, b) => a.d - b.d).slice(0, MAX_LAMPS).map(({ s }) => s);
+    const actors = fpsActors.sort((a, b) => a[2] - b[2]).slice(0, MAX_ACTORS);
+    const wet = interior.air === "drip" ? 1 : 0;
+    post.fps(ctx, {
+      depths: Float32Array.from(game.fps.zBuffer), baked: interior.light,
+      eye: [p.x, p.y, Math.cos(p.angle), Math.sin(p.angle)],
+      room: [interior.mission.map[0].length, interior.mission.map.length], plane: Math.tan(FOV / 2),
+      gloss: interior.gloss, wet, exposure: 1.1, carried: [0.42, 0.34, 0.24],
+      lamps: lamps.map(s => [s.x, s.y, s.z, s.power]), lampTints: lamps.map(s => s.color), lampCount: lamps.length,
+      actors, actorCount: actors.length, time: still ? 0 : game.elapsed, still: still ? 1 : 0,
+      fogTint: interior.lamp.map(c => c / 255 * 0.05), fogDensity: wet ? 0.03 : 0.013,
+    });
+  }
+  let fpsActors = [];
 
   // En mouvement réduit, le ciel et les lampes restent éclairés mais figés.
   function sideClimate() {
@@ -12673,6 +12757,7 @@
     const moon = day?.sun > 0 ? window.KageAtmosphere.sunPosition(day, sky) : light.moon && sky
       ? [Math.round(sky.x + sky.width * light.moon[0]), Math.round(sky.y + sky.height * light.moon[1])]
       : [430, -60];
+    skySource = { sun: moon, color: day?.sun > 0 ? [1, 0.91 - 0.36 * day.twilight, 0.76 - 0.45 * day.twilight] : light.color };
     renderer.sky(ctx, {
       moon, moonColor: day?.sun > 0 ? [1, 0.91 - 0.36 * day.twilight, 0.76 - 0.45 * day.twilight] : light.color,
       skyTint: day?.sun > 0 ? light.tint.map(c => c + day.sun * 0.32) : light.tint, glowTint: light.glow,
@@ -13821,7 +13906,8 @@
   function drawOpaqueBitmap(image, x, y, width, height, sourceBounds = null) {
     const bounds = sourceBounds || opaqueBoundsForImage(image);
     if (!bounds) return false;
-    ctx.drawImage(
+    paintSprite(
+      ctx,
       scenerySurface(image),
       bounds.x,
       bounds.y,
@@ -13840,14 +13926,14 @@
     if (!bounds) return false;
     visibleWidth = Math.max(1, Math.round(visibleWidth));
     const visibleHeight = Math.max(1, Math.round(visibleWidth * bounds.h / bounds.w));
-    drawOpaqueBitmap(
+    withMatte(1, () => drawOpaqueBitmap(
       image,
       x,
       groundY - visibleHeight,
       visibleWidth,
       visibleHeight,
       bounds,
-    );
+    ));
     sideEmitters?.push({ image, x: Math.round(x), y: Math.round(groundY - visibleHeight), w: visibleWidth, h: visibleHeight });
     return { width: visibleWidth, height: visibleHeight };
   }
@@ -16086,7 +16172,8 @@
           (image.naturalWidth * anchor[0] - sx) / Math.max(1, sw),
           (image.naturalHeight * anchor[1] - sy) / Math.max(1, sh),
         ];
-    ctx.drawImage(
+    paintSprite(
+      ctx,
       image,
       sx,
       sy,
@@ -17714,7 +17801,8 @@
   };
   const AKIO_TWO_HANDED = new Set(["katana", "heavy", "polearm", "staff"]);
   // Écart mesuré entre l'axe du manche et celui de la silhouette entière.
-  const AKIO_SHAFT_TILT = { masakari: -0.135, ono: -0.083, odachi: 0.12, tachi: 0.097 };
+  const AKIO_SHAFT_TILT = { masakari: -0.135, ono: -0.083, odachi: 0.12, tachi: 0.097,
+    "maillet-tambour": -0.17, "marteau-ganseki": -0.108, "ancre-numa": 0.149 };
 
   // Après le lâcher de la main d'appui, passer les hampes par-dessus
   // l'épaule, rabattre les armes courtes au poignet et ramener les chaînes.
@@ -18359,6 +18447,9 @@
     ctx.restore();
   }
 
+  // Têtes larges : réduites pour ne pas traverser le sol en fin de coup.
+  const WEAPON_BULK = { "maillet-tambour": 0.8, "marteau-ganseki": 0.8, "ancre-numa": 0.84, "porte-metro": 0.78 };
+
   function drawHeldWeapon(weapon, image, view, animation, angle, scale, mountX, mountY, frame = 0, redrawHand = false, motion) {
     const fps = view === "fps";
     const meta = playerWeaponMeta(weapon);
@@ -18404,6 +18495,7 @@
     if (weapon.id === "tanto" || weapon.id === "bajozutsu") length = fps ? 115 : 21;
     if (weapon.id === "yumi-hankyu") length = fps ? 201 : 42;
     if (fps && family === "firearm") length = Math.min(length, 166);
+    length *= WEAPON_BULK[weapon.id] || 1;
     if (["katana", "blade", "shortBlade", "polearm"].includes(family)) {
       drawBladeTrail(view, animation, frame, orientation + axis, length, shaft, correction, motion);
     }
@@ -19076,9 +19168,15 @@
     return [(x + u) / 2 - dy * h, (y + v) / 2 + dx * h];
   }
 
-  function akioStripe(ctx, color, x, y, w, h) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
+  function akioStripe(target, color, x, y, w, h) {
+    akioMark(target, wardrobe ? wardrobe.tint(color, currentOutfit()) : color, x, y, w, h);
+  }
+
+  // Trait sans teinture : chair des mains, flammes et étincelles.
+  function akioMark(target, color, x, y, w, h) {
+    target.fillStyle = color;
+    target.fillRect(x, y, w, h);
+    if (rendering.post?.recording && target === ctx) rendering.post.echo(ctx, "fillRect", [x, y, w, h]);
   }
 
   function akioSleeve(ctx, a, b, width, greave = false, dark = false) {
@@ -19126,34 +19224,47 @@
   }
 
   function akioFist(ctx, [x, y], angle, size, gripping = true) {
+    const style = currentOutfit();
+    const skinMark = (c, color, ...rect) => akioMark(c, style?.skin ? wardrobe.tintSkin(color, style) : color, ...rect);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.scale(size, size);
-    akioStripe(ctx, "#140e17", -3.2, -2.3, 6.4, 4.5);
-    akioStripe(ctx, "#140e17", -2.4, -3, 4.8, 5.8);
-    akioStripe(ctx, "#773821", -2.8, -2, 5.6, 4.1);
+    skinMark(ctx, "#140e17", -3.2, -2.3, 6.4, 4.5);
+    skinMark(ctx, "#140e17", -2.4, -3, 4.8, 5.8);
+    skinMark(ctx, "#773821", -2.8, -2, 5.6, 4.1);
     for (let n = 0; n < 4; n++) {
       const px = -2.4 + n * 1.25;
       const top = n === 0 || n === 3 ? -1.95 : -2.55;
       const len = gripping ? 3.5 : 4.1 + (n === 1 ? 1 : 0);
-      akioStripe(ctx, "#411718", px-0.1, top-0.16, 1.34, len+0.6);
-      akioStripe(ctx, "#d77b35", px, top, 1, len);
-      akioStripe(ctx, "#ffe099", px, top, 0.85, 1.35);
+      skinMark(ctx, "#411718", px-0.1, top-0.16, 1.34, len+0.6);
+      skinMark(ctx, "#d77b35", px, top, 1, len);
+      skinMark(ctx, "#ffe099", px, top, 0.85, 1.35);
       if (size > 2) {
-        akioStripe(ctx, "#ffbc6c", px, top+1.6, 0.75, 1.2);
-        akioStripe(ctx, "#fff3c2", px+0.22, top-0.09, 0.56, 0.43);
+        skinMark(ctx, "#ffbc6c", px, top+1.6, 0.75, 1.2);
+        skinMark(ctx, "#fff3c2", px+0.22, top-0.09, 0.56, 0.43);
       }
     }
     ctx.rotate(-0.31);
-    akioStripe(ctx, "#411718", -2.8, 0.1, 4, 1.75);
-    akioStripe(ctx, "#ffba62", -2.7, 0.2, 3.3, 1.2);
-    akioStripe(ctx, "#fff0b2", -0.6, 0.2, 1, 0.8);
+    skinMark(ctx, "#411718", -2.8, 0.1, 4, 1.75);
+    skinMark(ctx, "#ffba62", -2.7, 0.2, 3.3, 1.2);
+    skinMark(ctx, "#fff0b2", -0.6, 0.2, 1, 0.8);
     ctx.restore();
   }
 
   function drawAkioProfile(r, target = ctx) {
     const { hip, shoulder, fist, support, front, back, climbing } = r;
+    // Le casque de la case de repos est neuf pixels au-dessus de l'épaule.
+    const headgear = behind => {
+      if (!currentOutfit()) return;
+      target.save();
+      target.translate(...shoulder);
+      target.rotate(Math.atan2(shoulder[0] - hip[0], hip[1] - shoulder[1]) * 0.46);
+      target.translate(1, -9);
+      drawOutfitExtra(target, behind);
+      target.restore();
+    };
+    headgear(true);
     target.save();
     if (!climbing) {
       // Les pans des jambières s'arrêtent aux semelles même en grande fente.
@@ -19209,6 +19320,7 @@
     target.clip();
     drawAnimationSprite(bitmapAssets.akioModular, "idle", 0, -48, -34, 96, 80, target);
     target.restore();
+    headgear(false);
     arm(fist, false);
     if (climbing) {
       akioFist(target, support, 0, 0.85, false);
@@ -19237,7 +19349,7 @@
     const w = Math.min(62, length * 0.19);
     const silk = ctx.createLinearGradient(-w, 0, w, 0);
     for (const [stop, color] of [[0, "#0a0a13"], [0.26, "#293347"], [0.38, "#383d51"],
-      [0.52, "#202536"], [0.79, "#0f131f"], [1, "#282037"]]) silk.addColorStop(stop, color);
+      [0.52, "#202536"], [0.79, "#0f131f"], [1, "#282037"]]) silk.addColorStop(stop, wardrobe ? wardrobe.tint(color, currentOutfit()) : color);
     ctx.beginPath();
     ctx.moveTo(-10, 1);
     ctx.quadraticCurveTo(-24, cuff * 1.12, -w, length);
@@ -19385,10 +19497,10 @@
       ctx.scale(scale, scale);
       ctx.globalCompositeOperation = "screen";
       fpsPropGlow(4, 0, 17, "#ff8420");
-      akioStripe(ctx, "#ff9233", 0, -2, 8, 4);
-      akioStripe(ctx, "#fff4b1", 0, -1, 13, 2);
-      akioStripe(ctx, "#ffbe6e", 9, -4, 3, 1);
-      akioStripe(ctx, "#ffbe6e", 6, 3, 4, 1);
+      akioMark(ctx, "#ff9233", 0, -2, 8, 4);
+      akioMark(ctx, "#fff4b1", 0, -1, 13, 2);
+      akioMark(ctx, "#ffbe6e", 9, -4, 3, 1);
+      akioMark(ctx, "#ffbe6e", 6, 3, 4, 1);
       ctx.restore();
     }
     return true;
@@ -19482,6 +19594,15 @@
     return { animation: "attack", frame };
   }
 
+  // Case nettoyée de son liseré de détourage, reteinte pour Akio, et
+  // agrandie par diagonales quand elle occupe beaucoup de pixels d'écran.
+  function refinedFrame(set, image, frame, height) {
+    if (!wardrobe) return null;
+    const akio = set === bitmapAssets.akioModular || set === bitmapAssets.akioFpsBody;
+    const close = !akio && image.naturalHeight <= 256 && height * RENDER_SCALE_Y > image.naturalHeight * 1.5;
+    return wardrobe.frame(image, frame, akio ? currentOutfit() : null, close ? 2 : 1, !akio);
+  }
+
   function drawAnimationSprite(animationSet, animation, frame, x, y, width, height, target = ctx) {
     const image = animationSet && animationSet[animation];
     if (!bitmapReady(image)) return false;
@@ -19489,7 +19610,13 @@
     const sourceX = Math.round(normalizedFrame * image.naturalWidth / 6);
     const sourceRight = Math.round((normalizedFrame + 1) * image.naturalWidth / 6);
     const frameWidth = sourceRight - sourceX;
-    target.drawImage(
+    const refined = refinedFrame(animationSet, image, normalizedFrame, height);
+    if (refined) {
+      paintSprite(target, refined, 0, 0, refined.width, refined.height, x, y, width, height);
+      return true;
+    }
+    paintSprite(
+      target,
       image,
       sourceX,
       0,
@@ -19507,7 +19634,15 @@
     const image = animationSet && animationSet[animation];
     const bounds = opaqueAnimationFrameBounds(animationSet, animation, frame);
     if (!bitmapReady(image) || !bounds) return false;
-    ctx.drawImage(
+    const refined = refinedFrame(animationSet, image, Math.floor(frame % 6), height);
+    if (refined) {
+      const left = Math.round(Math.floor(frame % 6) * image.naturalWidth / 6);
+      const k = refined.height / image.naturalHeight;
+      paintSprite(ctx, refined, (bounds.x - left) * k, bounds.y * k, bounds.w * k, bounds.h * k, x, y, width, height);
+      return true;
+    }
+    paintSprite(
+      ctx,
       image,
       bounds.x,
       bounds.y,
@@ -19665,6 +19800,32 @@
     ctx.restore();
   }
 
+  // Parure de la tenue autour du casque, relief compris.
+  function drawOutfitExtra(target, behind) {
+    const style = currentOutfit();
+    if (!style) return;
+    const still = game.settings?.reducedMotion;
+    const speed = Math.min(1, Math.abs(game.side.player?.vx || 0) / 150);
+    wardrobe.drawExtra((color, ...rect) => akioMark(target, color, ...rect), style, behind,
+      still ? 0 : game.elapsed || 0, still ? 0 : 0.15 + speed * 0.85);
+  }
+
+  function drawOutfitBody(animation, frame) {
+    const style = currentOutfit();
+    const [x, y, tilt = 0] = wardrobe?.headFor(animation, frame) || [0, 0];
+    const extra = behind => {
+      if (!style) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt * Math.PI / 180);
+      drawOutfitExtra(ctx, behind);
+      ctx.restore();
+    };
+    extra(true);
+    drawAnimationSprite(bitmapAssets.akioModular, animation, frame, -48, -80, 96, 80);
+    extra(false);
+  }
+
   function drawSamurai2d(p) {
     const x = Math.round(p.x);
     const y = Math.round(p.y);
@@ -19683,8 +19844,12 @@
       if (animation === "hurt") applyHitRecoil(false);
       const rig = playerFrameWeaponRig(animation, frame, "side");
       const layer = weaponLayerForFrame(playerRosterEntry(), rig, "side");
-      const drawBody = () =>
-        drawAnimationSprite(bitmapAssets.akioModular, animation, frame, -48, -80, 96, 80);
+      const drawBody = () => drawOutfitBody(animation, frame);
+      const style = currentOutfit();
+      if (style) {
+        ctx.globalAlpha *= style.alpha || 1;
+        if (!dying) wardrobe.drawAura(ctx, style, game.settings?.reducedMotion ? 0.4 : game.elapsed || 0);
+      }
       if (!game.side.room && game.interactionTimer > 0 && (animation === "interact" || game.interaction.carry)) {
         drawSideContact(p, frame);
       }
@@ -21376,9 +21541,9 @@
       const mean = (r + g + b) / 3;
       return [r, g, b].map(c => 0.45 + 0.55 * c / mean);
     };
-    const sources = cells.filter(c => c.lit).map(c => ({ x: c.x, y: c.y, color: unit(lamp), power: 0.85 }));
+    const sources = cells.filter(c => c.lit).map(c => ({ x: c.x, y: c.y, color: unit(lamp), power: 0.85, z: 0.93 }));
     const extra = (item, color, power) => {
-      if (item) sources.push({ x: item.x, y: item.y, color: unit(color), power });
+      if (item) sources.push({ x: item.x, y: item.y, color: unit(color), power, z: 0.42 });
     };
     if (!game.duel) extra(mission.altar, [255, 196, 92], 0.5);
     for (const lantern of mission.lanterns || []) {
@@ -21392,6 +21557,7 @@
       const rgb = Number.parseInt(source.color.slice(1), 16);
       extra(prop, [rgb >> 16, rgb >> 8 & 255, rgb & 255], Math.min(0.45, source.radius * 0.8));
     }
+    interior.sources = sources;
     return rendering.module.bakeInterior({
       width: mission.map[0].length, height: mission.map.length,
       previous: interior.light,
@@ -21534,7 +21700,8 @@
       ctx.globalAlpha = opacity;
     }
     const mip = mipFor(scenerySurface(prop.image), bounds, w);
-    if (mip) ctx.drawImage(mip, 0, 0, mip.width, mip.height, left, top, w, h);
+    fpsActors.push([left, left + w, depth, ground]);
+    if (mip) paintSprite(ctx, mip, 0, 0, mip.width, mip.height, left, top, w, h);
     else drawOpaqueBitmap(prop.image, left, top, w, h, bounds);
     if (prop.file === "bassin-purification" && !still && depth < 4) {
       const t = time * 1.8 % 1;
@@ -22738,6 +22905,9 @@
       drawFpsGeometry(mission, scheme, interior, ctx);
     }
 
+    const post = interior?.light ? activePostfx() : null;
+    post?.begin(false);
+    fpsActors = [];
     // Les personnages et objets occultent le voile, les armes et le HUD
     // conservent leur contraste, même sous la source la plus proche.
     drawCarriedLight(interior);
@@ -22760,6 +22930,7 @@
     drawFpsSceneObjects(interior, p, objects, mission);
 
     drawFpsParticles(mission.particles);
+    post?.select(1);
     if (game.rangedViewTimer > 0) {
       const weapon = arsenalWeaponById(game.lastRangedWeaponId);
       const pose = displayFpsPose(playerShotPose(weapon, "fps"));
@@ -22772,6 +22943,7 @@
     } else {
       drawFpsWeapon();
     }
+    if (post) finishFps(post, interior);
     drawHitConfirm();
     drawCrosshair();
     drawRearThreat(mission);
@@ -22958,6 +23130,7 @@
       ctx.fillRect(Math.round(shadowCenter - w / 2), Math.round(projection.groundY - h / 2), w, h);
     }
 
+    fpsActors.push([clipLeft, clipLeft + clipWidth, projection.corrected, projection.groundY]);
     if (requested !== "death") drawBossMantle(enemy, projection.screenX, projection.groundY, actorHeight);
     if (enemy.flash > 0) ctx.filter = "brightness(2.25) saturate(.28)";
     if (requested === "death" && animation !== "death") {
@@ -24462,6 +24635,7 @@
         tier: rendering.tier,
         accelerated: Boolean(rendering.engine && !rendering.engine.lost),
         interiorLight: Boolean(fpsInterior?.light),
+        postfx: Boolean(activePostfx()),
       }),
       assetLoadMetrics: () => ({
         ...bitmapLoadMetrics,

@@ -15,7 +15,7 @@ async function testJournal(page) {
   const counters = page.locator("#campaign-completion");
   assert.match(await counters.innerText(), /0 %/);
   assert.equal(await page.innerText("[data-total]"), "0 %");
-  assert.match(await counters.innerText(), /3\/53/);
+  assert.match(await counters.innerText(), /3\/61/);
   assert.match(await counters.innerText(), /Sauvetages bonus\s*0\/5/);
   assert.match(await counters.innerText(), /Lanternes recueillies\s*0\/10/);
   assert.match(await counters.innerText(), /Réserves ouvertes\s*0\/28/);

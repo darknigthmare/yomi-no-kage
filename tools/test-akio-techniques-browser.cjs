@@ -176,6 +176,7 @@ async function audit() {
     || (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) });
   try {
     const page = await browser.newPage();
+    await require("./original-sheets.cjs")(page);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.addInitScript(() => {
@@ -196,9 +197,9 @@ async function audit() {
     await page.evaluate(() => KageGame.start());
     const report = await page.evaluate(audit);
     assert.deepEqual(errors, []);
-    assert.equal(report.poses, 8712);
+    assert.equal(report.poses, 10296);
     assert.equal(report.shots, 180);
-    assert.equal(report.hidden, 354);
+    assert.equal(report.hidden, 402);
     assert.equal(report.muzzles, 54);
     assert.equal(report.climbs, 70);
     console.log("Techniques articulées", report);

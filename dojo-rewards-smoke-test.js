@@ -47,7 +47,7 @@ function boot() {
 
 const { KageArsenal: catalog, KageSave: save, KageLoadout: dojo, KageLevels: levels, dom } = boot();
 const route = catalog.dojoRewards(save.load());
-assert.equal(route.length, 50);
+assert.equal(route.length, 58);
 assert.deepEqual(
   [...catalog.defaultUnlockedWeapons, ...route.map((item) => item.id)].sort(),
   [...catalog.weapons].map((item) => item.id).sort(),
@@ -119,7 +119,7 @@ for (const act of Object.values(levels.campaignActs).sort((a, b) => a.order - b.
   ui.close();
 }
 
-assert.deepEqual(totals, [9, 15, 22, 30, 39, 45, 53]);
+assert.deepEqual(totals, [9, 15, 23, 32, 44, 51, 61]);
 const resumed = boot();
 resumed.KageLoadout.open();
 assert.ok(resumed.KageLoadout.selectWeapon("10-mujo"));

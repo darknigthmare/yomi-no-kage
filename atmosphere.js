@@ -1297,6 +1297,9 @@
       surfaceAt, footprint, drawTracks, coverAt, haze, runoff, drawVines, sunbeams,
       kindle, spread, splashAt, spill,
       get hasWater() { return water.some(w => w.half); },
+      // Nappes visibles : centre à l'écran, demi-largeur, intensité.
+      pools: cam => water.filter(w => w.half && Math.abs(w.x - cam - width / 2) < width / 2 + w.half)
+        .map(w => [w.x - cam, w.half, w.permanent ? 1 : Math.min(1, 0.35 + puddle)]),
       get wet() { return rainZone && puddle > 0.23; },
       // État commun du ciel, des nuages et de l'éclairage.
       get climate() {
