@@ -62,6 +62,10 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Attaques à deux](docs/combats-coordonnes.jpg) | Balayage, estoc et tir croisé, armures qui se détachent en combat |
 | [Métiers de rue](docs/vie-quotidienne.jpg) | 28 services de jour et 28 du soir, 14 gestes différents |
 | [Du soleil aux lanternes](docs/lumiere.jpg) | 28 zones traversées par le cycle solaire et 17 intérieurs FPS éclairés à la première personne |
+| [Passages secrets](docs/etages.jpg) | 28 plans de relais distincts et 28 ailes ouest à découvrir |
+| [Contres et projections](docs/contre-attaques.jpg) | 12 chefs qui anticipent les coups, cinq ripostes et des collisions en 2D et FPS |
+| [Vie des rues](docs/rues-vivantes.jpg) | 28 abris à consolider, 89 attaches et 12 phénomènes locaux |
+| [Au-dessus des rues](docs/hauteurs.jpg) | Deux plans de parallaxe supplémentaires dans les 28 zones |
 | [Chroniques en scène](docs/chroniques.jpg) | 12 face-à-face, 12 victoires, 6 traversées, 38 dialogues |
 | [Métamorphoses des boss](docs/phases-boss.jpg) | 12 combats de campagne, 3 formes chacun et 12 attaques de rupture |
 | [Herbes et lumière](docs/sillage.jpg) | 124 touffes dans 10 zones, projections au sol dans les 17 intérieurs FPS |
@@ -143,9 +147,10 @@ Dans chaque acte, deux chemins en hauteur mènent chacun à un fragment et
 rejoignent la rue. [Voir les sept nouveaux parcours](docs/parcours-hauts.jpg).
 Les sauts se font sans sprint. Le plan en bas de l’écran montre les appuis
 et la prochaine cible. Les chevrons des portes distinguent l’aller du retour.
-La caméra anticipe les changements de direction. Vingt zones combinent huit
-plans de parallaxe et les huit zones panoramiques en ont sept. Branches,
-cordes et câbles défilent au-dessus du chemin. Les herbes et les garde-corps
+La caméra anticipe les changements de direction. Vingt zones combinent dix
+plans de parallaxe et les huit zones panoramiques en ont neuf. Les grues
+passent derrière les saules. Les drones survolent les toits de l’hôpital.
+Les lanternes oscillent au bout de leur chaîne. Les herbes et les garde-corps
 restent sous les pieds d’Akio. Les orages des rizières, de Tokyo et du marché
 aux néons s’accompagnent de rafales et de tonnerre retardé. Les gouttes
 rebondissent sur les plateformes. Les touffes d’herbe plient sous le vent
@@ -165,6 +170,14 @@ quand le curseur entre dans la cible. Le losange vert indique à qui remettre
 le travail. Parle à cette personne pour recevoir **12 mon**. Le service change
 à 5 h et à 17 h. Si tu as déjà réussi le geste, tu peux encore te faire payer
 après la relève ou la reprise au foyer. Chaque service rapporte une seule fois.
+
+**[Mettre un atelier à l’abri](docs/rues-vivantes.jpg).** Reviens pendant
+la même relève après avoir rendu un service. Par mauvais temps, un losange
+orange signale les réparations. Rejoins chaque attache au sol et appuie
+sur **E** ou **RB**. Il y en a trois par poste, quatre à Neo-Edo. Tu peux
+partir et reprendre à la dernière étape. L’abri consolidé reste visible,
+les voisins en parlent et tu gagnes une provision si ta réserve a de la place.
+Le journal **Vie des rues** indique les services et les abris terminés.
 
 Approche-toi d’un [voyageur](docs/rencontres.jpg) au sol, hors combat,
 puis appuie sur **E**. Une porte à portée garde la priorité. Chaque acte
@@ -203,6 +216,13 @@ devant le seuil, utilise **V**. Termine d’abord toute escorte en cours.
 Le comptoir propose un repas, un achat de yomogi, des mon ou du tamahagane.
 Chaque service est disponible une seule fois.
 
+**[Trouver l’aile ouest](docs/etages.jpg).** Lis le plan au pupitre rose
+avec **E**. Marche pour le refermer. Rejoins le losange rose à l’étage en
+sautant entre les paliers, puis tire le loquet avec **E**. Redescends et
+continue à gauche de la porte de rue sans l’emprunter. Grimpe jusqu’à la
+cache. Selon le relais, tu y trouveras du yomogi, 16 mon, du tamahagane
+ou une cendre. Chaque cache attend que tu aies assez de place.
+
 À l’étage, active les signes dans l’ordre indiqué. À Tokyo, chaque interrupteur
 inverse son voyant et ceux de ses voisins. Allume les trois pour ouvrir le
 passage. Saute la brèche à droite pour atteindre le coffre et la sortie
@@ -240,6 +260,15 @@ restent au sol. Le repos coûte une provision et reste désactivé quand la vie,
 le ki, la posture et la souillure ne demandent aucun soin.
 
 ## Combat et difficulté
+
+**[Déjouer un contre](docs/contre-attaques.jpg).** Après une fracture, le
+chef retient pendant **2,2 secondes** le type de coup qui vient de le toucher.
+Si le message « Léger anticipé » apparaît, passe à une frappe lourde ou au
+tir pour ouvrir sa garde. Si tu répètes le coup, sors de la trajectoire
+annoncée ou pare au signal turquoise avec **U**. Une parade parfaite
+laisse **1,12 seconde** pour riposter. Contre les adversaires ordinaires,
+une charge avec **L** ou une riposte avec **J** les projette en arrière.
+Un choc contre un obstacle prolonge leur étourdissement.
 
 Quand le signal **1/2** apparaît, [deux ennemis se coordonnent](docs/combats-coordonnes.jpg).
 Frappe l’assaillant ou pare au signal turquoise avec **U** pour interrompre

@@ -1216,6 +1216,17 @@
           noise(0.25, 122, 0.61, 0.16, { endFrequency: 590, attack: 0.15 });
           tone(0.71, 154, 53, 0.3, 0.12, "triangle");
           break;
+        case "boss-counter":
+          // La tension métallique monte avant la réponse du boss.
+          noise(0, 420, 0.21, 0.14, { endFrequency: 3560, attack: 0.073, pan });
+          tone(0.06, 170, 785, 0.19, 0.071, "triangle", pan);
+          tone(0.196, 1630, 1420, 0.22, 0.052, "sine", pan);
+          break;
+        case "body-fall":
+          noise(0, 1520, 0.23, 0.12, { endFrequency: 280, pan });
+          tone(0.018, 146, 43, 0.21, 0.17, "sine", pan);
+          noise(0.076, 342, 0.32, 0.17, { endFrequency: 78, pan });
+          break;
         case "duo-call":
           noise(0, 2400, 0.13, 0.11, { endFrequency: 570, pan });
           tone(0.013, 650, 540, 0.16, 0.064, "triangle", pan);
@@ -1228,6 +1239,18 @@
             noise(delay, 1670, 0.082, 0.096 * weight, { endFrequency: 320, pan });
             tone(delay, 821, 778, 0.21, 0.03 * weight, "triangle", pan);
           }
+          break;
+        case "street-alarm":
+          // Deux coups secs sur la cloche de guet pendant la rafale.
+          for (const delay of [0, 0.19]) {
+            noise(delay, 2730, 0.067, 0.093, { endFrequency: 580, pan });
+            for (const f of [621, 1109, 1563]) tone(delay, f, f * 0.985, 0.46, 0.036, "sine", pan);
+          }
+          break;
+        case "street-safe":
+          noise(0, 1330, 0.39, 0.066, { endFrequency: 320, attack: 0.065, pan });
+          tone(0.124, 452, 435, 0.5, 0.046, "triangle", pan);
+          tone(0.124, 903, 868, 0.37, 0.022, "sine", pan);
           break;
         case "street-call":
           noise(0, 1150, 0.37, 0.043, { endFrequency: 2160, attack: 0.12, pan });

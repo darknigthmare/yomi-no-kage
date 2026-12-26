@@ -6,6 +6,35 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Au-dessus des rues](hauteurs.jpg)
+
+Les deux colonnes montrent le haut du cadre à 176 pixels et 3,2 secondes
+d’intervalle. Les oiseaux et les drones traversent les lointains. Dans les
+salles couvertes, ce plan porte les veilleuses. La façade de l’hôpital
+donne sur le ciel, elle reçoit les drones. Les branches et suspensions
+proches tournent autour de leur point d’accroche. La feuille la plus basse
+sert de départ à la chute des gouttes.
+
+Le contrôle examine les deux plans dans les 28 zones, dont 12 avec feuillage.
+Il vérifie 84 cadrages, l’ordre de dessin, le retour au même cadrage, le
+balancement, le mode réduit et la réutilisation des dessins en mémoire.
+Les deux plans restent derrière les plateformes et les personnages.
+
+### [Les passages secrets des relais](etages.jpg)
+
+Les plans des 28 bâtiments ont des paliers, des écarts et des emplacements
+de pupitre distincts. La marque rose du plan correspond au loquet de l’étage.
+Le passage débouche à l’ouest du seuil. Les essais suivent les 111 appuis
+jusqu’aux 28 caches. Une ancienne partie avec coffre et reliquaire déjà
+ouverts peut découvrir l’aile tout en conservant ses trouvailles.
+
+### [Ateliers et abris](rues-vivantes.jpg)
+
+Chaque ligne reprend un atelier avant le premier service, pendant une alerte
+et après les travaux. L’attache active se lit au sol et sur le toit.
+Les essais vérifient les 89 positions, la reprise des 28 interventions,
+les dialogues, le retour des porteurs et le versement unique de la provision.
+
 ### [Sous les relais, les voies oubliées](souterrains.jpg)
 
 Les sept premières vues montrent un mécanisme par acte. Il faut porter
@@ -39,10 +68,10 @@ la portée de la lumière. Le contrôle parcourt les 17 intérieurs FPS,
 dont sept avec sol réfléchissant. Les images prises dans Chromium ne
 mesurent ni le contraste en plein soleil ni la fluidité sur téléphone.
 
-### [Les deux étages des relais](interieurs-2d.jpg)
+### [Premiers aménagements des relais](interieurs-2d.jpg)
 
-Les huit vues montrent le comptoir, la montée et la réserve. Les 28 pièces
-partagent deux dispositions. La position des signes change avec le relais.
+Les huit vues historiques montrent le comptoir, la montée et la réserve
+avant la diversification des deux plans initiaux.
 L’échelle, l’ascenseur et le portique rejoignent la galerie. Le test ouvre
 les 28 cloisons et contrôle la réception du saut, la chute à l’étage inférieur,
 les deux sorties, la persistance du coffre et le débit unique du comptoir.
@@ -243,6 +272,15 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Contre-attaques et projections](contre-attaques.jpg)
+
+À gauche, le bandeau donne le coup mémorisé. Au centre, la zone visée
+reste fixe une fois le contre annoncé. À droite, la garde est ouverte.
+Les lignes de projection montrent aussi l’arme et l’ombre de l’adversaire
+pendant sa chute. Le test isole les seuils de PV pour provoquer les cinq
+formes de contre. À chaque cadence, il vérifie 12 impacts, 12 parades,
+12 sorties de zone, 24 interruptions, 12 formes finales et quatre projections.
+
 ### [Attaques en duo et armures brisées](combats-coordonnes.jpg)
 
 Lire de gauche à droite pour suivre l’annonce, la frappe et la réaction.
@@ -335,6 +373,14 @@ Deux mesures ciblées comparent la révision `6062668f` et les corrections. Pour
 
 ## Mesures de rendu tactile
 
+La lampe FPS utilise 160 × 90 échantillons. Le moteur calcule la distance
+du sol et du plafond une fois par ligne et conserve la pente des 160 rayons.
+Quand la teinte reste identique, la mise à jour écrit uniquement les 14 400
+valeurs d’intensité, contre 57 600 composantes auparavant. Le test compare
+les quatre canaux au calcul direct pour cinq angles et éclairages par salle.
+Les 85 cartes coïncident sur 1 224 000 pixels. Ce contrôle mesure la fidélité
+du rendu et les écritures évitées, sans extrapoler une cadence sur téléphone.
+
 Sur trois orientations dans chacun des 17 intérieurs, les 51 images du décor et de l’air correspondent pixel par pixel au calcul sans sélection des cases ni copie partielle. Pour cette série, le jeu transfère 5 604 lignes de sol et de plafond au lieu de 9 180, soit 39 % de moins. À caméra fixe, il ne parcourt que les 477 cases candidates aux effets atmosphériques sur 10 341. Ce relevé mesure le volume de travail évité. Il ne prédit pas la cadence sur téléphone.
 
 Mesures locales en mode Économe sous Chromium avec écran tactile émulé de 812 × 375 et rapport de pixels de 2. Chaque valeur est la médiane de 11 séries alternées de 25 images. Elle mesure le temps de rendu dans ce banc d’essai. La fréquence réellement affichée sur téléphone dépend aussi du matériel et de la charge du navigateur.
@@ -364,7 +410,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles underground coordinated-combat daily-life lighting-cycle; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles underground coordinated-combat daily-life lighting-cycle relay-wings boss-counters living-streets landscape; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

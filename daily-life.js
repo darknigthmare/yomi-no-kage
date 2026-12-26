@@ -49,13 +49,116 @@
   const key = e => "street:" + e.id + ":" + e.shift;
   const night = phase => phase === "dusk" || phase === "night";
 
+  // La décision de chaque équipe existe déjà dans les anciennes chroniques.
+  // Une alerte mémorise uniquement le prochain point d'ancrage à protéger.
+  const fronts = {
+    rain: ["Pluie battante", "Fixer la bâche"], storm: ["Orage", "Arrimer la toiture"],
+    leak: ["Infiltration", "Colmater la fuite"], motes: ["Vent du col", "Lester le toit"],
+    leaves: ["Rafale", "Nouer les cordes"], ash: ["Cendres", "Balayer les dépôts"],
+    embers: ["Escarbilles", "Étouffer les braises"], sparks: ["Arc électrique", "Isoler les fils"],
+    spores: ["Spores", "Fermer les volets"], data: ["Interférences", "Protéger les relais"],
+    snow: ["Neige", "Dégager la toiture"], dust: ["Poussière", "Fermer les évents"],
+  };
+  const repairs = [
+    null, [-1, 0, 1], [1, -1, 0], [-1, 1, 0], [1, 0, -1], [0, -1, 1], [0, 1, -1], [-1, 1, 0, -1],
+  ];
+  const voices = [
+    null,
+    ["On suspend les feuilles par bottes. Elles ne moisissent plus.", "Les braises tiennent jusqu’à l’aube.", "Le premier baume est pour les bûcherons.", "L’auvent garde nos plantes au sec. Prends-en pour ta route."],
+    ["Le vent joue à nouveau dans les tubes.", "Chaque veilleur a sa propre note.", "On reconnaît même les enfants à leur manière de sonner.", "Sous le toit, le bois chante sans se fendre."],
+    ["Le premier sillon a retrouvé son reflet.", "La roue ralentit quand les vannes se ferment.", "Nous pourrons garder du riz pour les semis.", "Les sacs restent secs, même au plus fort des crues."],
+    ["J’entends les seaux cogner sur la margelle.", "Un tour de clef suffit à bloquer le treuil.", "Les cuisines servent deux repas par jour.", "Les jarres sont à l’abri. Nous pouvons rouvrir le puits."],
+    ["J’ai vu passer les premiers feuillets estampillés.", "Les gardes reconnaissent le sceau de la relève.", "Chaque famille a reçu un double de son acte.", "Même si le château brûle, nous garderons ces copies."],
+    ["La pompe ronronne. On avait oublié ce bruit.", "Les batteries alimentent la veilleuse de garde.", "L’équipe de relève peut enfin se reposer.", "Le groupe tourne à couvert. Voici les réserves du convoi."],
+    ["Les premières archives arrivent sur mon écran.", "Le canal de nuit répond sans retard.", "Nous avons retrouvé nos noms de famille.", "Les souvenirs sont à l’abri sous le blindage."],
+  ];
+
+  function district(id, decisions) {
+    const prefix = "street:" + id + ":";
+    const day = decisions[prefix + "day"], night = decisions[prefix + "night"];
+    const event = decisions[prefix + "weather"];
+    return { day: day === "done", night: night === "done", ready: day === "ready" || night === "ready",
+      protected: event === "safe", step: Number.isInteger(event) && event > 0 && event <= 4 ? event : 0 };
+  }
+
+  function journal(decisions) {
+    return Object.entries(posts).map(([id, [, host]]) => {
+      const area = window.KageLevels.areas[id];
+      return { id, host, name: area.label, act: area.actOrder, title: work[area.actOrder][0],
+        hazard: fronts[area.scenery.weather][0], anchors: repairs[area.actOrder].length, ...district(id, decisions) };
+    });
+  }
+
+  function memory(e, actor) {
+    if (e.alert) return fronts[e.weather][0] + " ! Les voisins t’attendent au poste. Suis les repères orange.";
+    if (!e.day && !e.night) return;
+    if (actor !== e.host) {
+      if (e.protected) return e.name + " a rouvert le poste. Je suis de transport aujourd’hui.";
+      return e.name + (e.day && e.night ? " organise les deux équipes. La rue ne dort plus."
+        : e.day ? " cherche du monde après le coucher du soleil." : " cherche des bras pour la journée.");
+    }
+    return voices[e.act][e.protected ? 3 : e.day && e.night ? 2 : e.day ? 0 : 1];
+  }
+
+  function target(e) {
+    return e.x + repairs[e.act][e.step - 1] * 24;
+  }
+
+  function adverse(e, climate, sway) {
+    if (!climate || climate.time < 1.5) return false;
+    if (e.weather === "storm" || e.weather === "rain") return climate.rainfall > 0.6;
+    if (e.weather === "leaves" || e.weather === "motes") return Math.abs(sway) > 0.5;
+    return climate.intensity > 0.5;
+  }
+
+  function forecast(e, climate, sway, player, notify, cue) {
+    e.player = player;
+    if (e.protected) return;
+    if (!e.alert) {
+      if (e.state !== "done" || !adverse(e, climate, sway)) return;
+      const profile = window.KageSave.load();
+      const id = "street:" + e.id + ":weather";
+      if (profile.decisions[id]) return refresh(e, e.phase);
+      e.step = 1;
+      e.alert = true;
+      profile.decisions[id] = 1;
+      window.KageSave.save(profile);
+    }
+    if (notify && !e.warned) {
+      e.warned = true;
+      cue("playObjectiveCue", "street-alarm");
+    }
+  }
+
+  function protect(e, cue, announce) {
+    if (Math.abs(target(e) - e.player) > 11) return;
+    const profile = window.KageSave.load();
+    const id = "street:" + e.id + ":weather";
+    if (profile.decisions[id] !== e.step) return refresh(e, e.phase);
+    if (e.step < repairs[e.act].length) {
+      profile.decisions[id] = ++e.step;
+      cue("playObjectiveCue", "street-call");
+    } else {
+      profile.decisions[id] = "safe";
+      e.protected = true;
+      e.step = 0;
+      e.alert = false;
+      e.cheer = 3.5;
+      const full = profile.hub.supplies >= 9999;
+      if (!full) profile.hub.supplies++;
+      announce(full ? "Poste à l’abri · Réserve pleine" : "Poste à l’abri · +1 provision");
+      cue("playObjectiveCue", "street-safe");
+    }
+    window.KageSave.save(profile);
+  }
+
   function create(area, actors, elapsed) {
     const post = posts[area?.id];
     if (!post) return;
     const [x, name, thanks] = post;
     const host = actors.find(a => a.person?.[0] === name);
     if (!host) return;
-    const e = { x, name, host, thanks, id: area.id, act: area.actOrder,
+    const e = { x, name, host, thanks, id: area.id, act: area.actOrder, weather: area.scenery.weather,
       time: 0, called: false, cheer: 0, misses: 0 };
     refresh(e, phaseAt(elapsed));
     return e;
@@ -65,10 +168,13 @@
   function refresh(e, phase) {
     const decisions = window.KageSave?.load?.()?.decisions || {};
     const prefix = "street:" + e.id + ":";
+    Object.assign(e, district(e.id, decisions));
     e.phase = phase;
     e.shift = decisions[prefix + "day"] === "ready" ? "day"
       : decisions[prefix + "night"] === "ready" ? "night" : night(phase) ? "night" : "day";
     e.state = decisions[key(e)] || "idle";
+    // L'autre équipe doit pouvoir travailler même si la réparation attend.
+    e.alert = e.state === "done" && e.step > 0 && e.step <= repairs[e.act].length;
     e.action = work[e.act][e.shift === "night" ? 2 : 1];
     e.called = false;
     e.misses = 0;
@@ -83,6 +189,7 @@
     if (!still) e.time += dt;
     e.cheer = Math.max(0, e.cheer - dt);
     e.warn = Math.max(0, (e.warn || 0) - dt);
+    if (e.alert) return;
     if (e.state === "adjust") {
       if (!clear || !near) {
         e.state = "idle";
@@ -108,12 +215,18 @@
   }
 
   function prompt(e) {
+    if (e.alert) {
+      const delta = target(e) - e.player;
+      return Math.abs(delta) <= 11 ? "E · " + fronts[e.weather][1]
+        : delta < 0 ? "◂ Vers la gauche" : "Vers la droite ▸";
+    }
     if (e.state !== "adjust") return "E · " + e.action;
     if (e.warn > 0) return "Raté · Réessayer avec E";
     return Math.abs(e.needle - e.goal) <= e.tolerance ? "E · Maintenant !" : "E dans le cadre";
   }
 
   function help(e, still, cue, announce) {
+    if (e.alert) return protect(e, cue, announce);
     if (e.state === "idle") {
       e.state = "adjust";
       e.progress = 0;
@@ -158,6 +271,9 @@
     profile.currencies.mon += 12;
     profile.decisions[id] = "done";
     e.state = "done";
+    e[e.shift] = true;
+    e.ready = false;
+    e.alert = e.step > 0 && e.step <= repairs[e.act].length;
     e.cheer = 3.5;
     cue("playObjectiveCue", "street-thanks");
     return { line: reply, note: title + " · Service rendu · +12 mon", changed: true };
@@ -198,12 +314,110 @@
     for (let j = -4; j <= 5; j += 4) b(x - 4, y + j, 9, 1, "#793c2f");
   }
 
+  // La claie de jour et la traverse des lampes sont indépendantes. Les deux
+  // restent en place à la relève. La couverture n'arrive qu'après la réparation.
+  function pavilion(e, box, post, line, steel, ink, edge, glow) {
+    if (!e.day && !e.night) return;
+    const t = e.time;
+    const cloth = ["", "#426554", "#635094", "#457891", "#923f44", "#613654", "#20536a", "#784797"][e.act];
+    post(-34, -72, 5, 72);
+    post(29, -72, 5, 72);
+    for (const sign of [-1, 1]) {
+      const x = sign * 31;
+      post(x - 4, -5, 9, 5);
+      line(x - 1, -52, sign * 17, -66, ink, 4);
+      line(x, -52, sign * 17 + 1, -66, edge, 2);
+    }
+    post(-37, -71, 74, 6);
+    if (e.day) {
+      // Tablette de production différente dans chaque acte.
+      box(-19, -68, 38, 14, ink);
+      box(-18, -67, 36, 12, cloth);
+      box(-19, -55, 38, 1, edge);
+      for (let x = -12; x <= 12; x += 8) {
+        if (e.act === 1) {
+          line(x, -57, x - 2, -63, "#d4ba68");
+          box(x - 3, -64, 3, 5, "#a2ca72");
+          box(x + 1, -65, 2, 6, "#68af72");
+          box(x - 2, -59, 5, 1, "#ffb552");
+        } else if (e.act === 2) {
+          post(x - 2, -67, 5, 7);
+          box(x, -61, 1, 5, "#ff7752");
+          box(x - 1, -59, 3, 2, "#fcb65a");
+        } else if (e.act === 3) {
+          box(x - 3, -62, 7, 6, "#d39a45");
+          for (let y = -61; y <= -57; y += 2) box(x - 2, y, 5, 1, "#ffe492");
+          box(x, -63, 2, 7, "#b54b2b");
+        } else if (e.act === 4) {
+          box(x - 3, -61, 6, 5, "#79b8cb");
+          box(x - 2, -64, 4, 8, "#c4e5e9");
+          box(x - 3, -64, 6, 1, "#8c3c39");
+        } else if (e.act === 5) {
+          box(x - 3, -66, 6, 9, "#ffebb4");
+          box(x - 1, -65, 1, 4, ink);
+          box(x, -60, 2, 2, "#c63828");
+        } else {
+          post(x - 3, -66, 7, 10);
+          const bars = e.act === 6 ? 3 : 1 + Math.round(1.5 * (1 + Math.sin(x + t * 2)));
+          for (let i = 0; i < bars; i++) box(x - 1, -59 - 2 * i, 3, 1, "#acfff6");
+        }
+      }
+    }
+    if (e.night) {
+      for (const x of [-25, 25]) {
+        if (steel) {
+          box(x - 3, -65, 7, 19, ink);
+          box(x - 2, -63, 5, 16, "#4eb8d4");
+          box(x - 1, -62, 3, 14, "#b5f9ff");
+        } else lantern(box, x, -54);
+      }
+      if (!e.day) {
+        box(-15, -65, 30, 8, cloth);
+        for (let x = -13; x <= 13; x += 6) box(x, -64, 2, 6, "#ffd781");
+      }
+    }
+    if (e.protected || e.alert) {
+      for (let i = 0; i < 10; i++) {
+        const half = steel ? 33 + Math.floor(i / 2) : 22 + Math.round((i / 9) ** 2 * 17);
+        const y = -81 + i;
+        box(-half - 1, y, 2 * half + 2, 2, ink);
+        box(-half, y, 2 * half, 1, i % 4 ? cloth : "#8e849a");
+        for (let x = -4; x <= 4; x++) box(x * half / 4.5, y, 1, 1, i % 3 ? ink : edge);
+      }
+      box(-39, -72, 78, 2, e.alert ? "#f98b62" : steel ? "#8de9f7" : "#ffd485");
+      if (e.protected) {
+        // Les franges et le fanion brodé restent après la tempête.
+        for (let x = -36; x <= 36; x += 8) {
+          const h = Math.round(5 + Math.sin(t * 3 + x) * 1.4);
+          box(x - 3, -71, 7, h, cloth);
+          box(x - 3, -72 + h, 7, 1, edge);
+        }
+        box(-1, -101, 2, 20, ink);
+        for (let x = 0; x < 17; x++) {
+          const y = -101 + Math.round(x * Math.sin(t * 3 - x * 0.4) / 8);
+          box(x, y, 1, 11, ink);
+          box(x, y + 1, 1, 9, "#ce4937");
+          const d = Math.abs(x - 9);
+          if (d <= 3) box(x, y + 2 + d, 1, 7 - 2 * d, "#ffefa8");
+        }
+      } else {
+        const sparks = e.weather === "embers" || e.weather === "sparks";
+        for (let i = 0; i < 14; i++) {
+          const travel = (i * 13 + t * 37) % 46;
+          const x = Math.sin(i * 7) * 31 + travel * 0.2;
+          box(x, -83 - (sparks ? travel : 46 - travel), 2, sparks ? 2 : 4,
+            sparks ? "#ffac54" : steel ? "#82e7f6" : glow);
+        }
+      }
+    }
+  }
+
   function draw(e, ctx, box, passerby, era, ground, quiet) {
     const { act, time: t } = e;
-    const active = e.state === "ready" || e.state === "done";
+    const active = !e.alert && (e.state === "ready" || e.day || e.night);
     const p = e.state === "adjust" ? e.needle : active ? (1 + Math.sin(t * 3)) / 2 : 0;
     const steel = act >= 6;
-    const glow = active ? color : night(e.phase) ? "#c8acff" : "#ffd87a";
+    const glow = e.alert ? "#ffa26a" : active ? color : night(e.phase) ? "#c8acff" : "#ffd87a";
     const ink = "#171324", edge = steel ? "#989dc0" : "#e0af64";
     const mid = steel ? "#575576" : "#a15c32", dark = steel ? "#2a324f" : "#522839";
     const line = (x, y, X, Y, c, size = 1) => {
@@ -223,6 +437,7 @@
     ctx.beginPath();
     ctx.ellipse(0, -0.5, 35, 2.5, 0, 0, Math.PI * 2);
     ctx.fill();
+    pavilion(e, box, post, line, steel, ink, edge, glow);
     // L'aide travaille au bord du poste, face au mécanisme. Il se baisse
     // au passage des lames, lève le bras une fois le service rendu.
     const flip = e.host.x > e.x ? 1 : -1;
@@ -230,7 +445,7 @@
     ctx.save();
     ctx.translate(-24, 0);
     passerby({ kind: steel ? "commuter" : "farmer", time: t, stride: 0,
-      lift: quiet ? 0 : 1, task: quiet ? (e.cheer ? "salute" : active ? "work" : "call") : null }, era);
+      lift: quiet ? 0 : 1, task: quiet ? (e.cheer ? "salute" : e.alert ? "call" : e.protected ? "carry" : active ? "work" : "call") : null }, era);
     ctx.restore();
     ctx.translate(9, 0);
 
@@ -378,27 +593,46 @@
   }
 
   function banner(e, ctx, ground, cam, hint, control) {
-    const target = e.state === "ready" ? e.host : e;
-    const start = target.x - cam;
-    if (start < -12 || start > 652 || e.state === "done") return;
-    const y = (target.y || ground) - (target.kind === "drone" ? 114 : target === e ? 74 : 94);
+    const marker = e.state === "ready" ? e.host : e;
+    const start = marker.x - cam;
+    if (start < -12 || start > 652 || (e.state === "done" && !e.alert)) return;
+    const y = (marker.y || ground) - (marker.kind === "drone" ? 114 : marker === e ? (e.day || e.night ? 99 : 74) : 94);
     const x = Math.max(92, Math.min(548, Math.round(start)));
     ctx.save();
+    const accent = e.alert ? "#ffae6c" : e.shift === "night" ? "#d7afff" : "#ffe097";
+    if (e.alert) {
+      const anchor = target(e) - cam;
+      for (let i = -1; i <= 1; i++) {
+        const xx = Math.round(start) + 24 * i;
+        ctx.fillStyle = "#191326";
+        ctx.fillRect(xx - 5, ground - 84, 11, 12);
+        ctx.fillStyle = Math.abs(xx - anchor) < 1 ? accent : "#c2a789";
+        ctx.fillRect(xx - 3, ground - 82, 7, 8);
+        ctx.fillStyle = "#191326";
+        ctx.fillRect(xx - 1, ground - 80, 3, 4);
+      }
+      ctx.fillStyle = accent;
+      ctx.fillRect(anchor - 1, ground - 72, 2, 69);
+      ctx.fillRect(anchor - 11, ground - 3, 23, 3);
+      ctx.fillStyle = "#fff2bc";
+      ctx.fillRect(anchor - 7, ground - 5, 14, 2);
+    }
     ctx.translate(start, y);
-    const accent = e.shift === "night" ? "#d7afff" : "#ffe097";
+
     ctx.fillStyle = "#110e21";
     ctx.fillRect(-6, -7, 13, 14);
     ctx.fillStyle = e.state === "ready" ? color : accent;
     ctx.fillRect(-1, -5, 3, 6);
     ctx.fillRect(-1, 3, 3, 2);
-    if (hint && target === e) {
+    if (hint && marker === e) {
       ctx.translate(x - start, -31);
       ctx.fillStyle = "#111228f5";
       ctx.fillRect(-91, -15, 182, 36);
       ctx.fillStyle = accent;
       ctx.textAlign = "center";
       ctx.font = "bold 10px monospace";
-      ctx.fillText(work[e.act][0].toUpperCase(), 0, -3);
+      const title = e.alert ? fronts[e.weather][0] + " · " + e.step + "/" + repairs[e.act].length : work[e.act][0];
+      ctx.fillText(title.toUpperCase(), 0, -3, 174);
       ctx.fillStyle = "#fff6e2";
       ctx.fillText(control(prompt(e)), 0, 12, 174);
       if (e.state === "adjust") {
@@ -419,5 +653,5 @@
     ctx.restore();
   }
 
-  window.KageDailyLife = Object.freeze({ create, tick, prompt, help, settle, carry, draw, banner });
+  window.KageDailyLife = Object.freeze({ create, tick, prompt, help, settle, carry, draw, banner, forecast, target, memory, journal });
 })();

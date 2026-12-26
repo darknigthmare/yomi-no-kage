@@ -23,6 +23,9 @@ route complète de la forêt de Kai au Shogun Zero :
 | [Galeries](docs/souterrains.jpg) | 28 souterrains, sept architectures et sept familles de mécanismes |
 | [Combats en duo](docs/combats-coordonnes.jpg) | Trois attaques combinées, parade et rupture physique des plaques |
 | [Activités de rue](docs/vie-quotidienne.jpg) | 56 services, deux horaires dans chacune des 28 zones |
+| [Ailes ouest](docs/etages.jpg) | 28 plans, 28 passages par loquet et 111 appuis vers les caches |
+| [Contres](docs/contre-attaques.jpg) | 12 chefs, cinq ripostes, projection des combattants ordinaires |
+| [Abris](docs/rues-vivantes.jpg) | 28 transformations persistantes et 89 attaches à remettre en état |
 | [Éclairage](docs/lumiere.jpg) | Cycle de 12 minutes, ombres de contact et lumière portée dans les 17 intérieurs FPS |
 | [Manœuvres](docs/manoeuvres.jpg) | Six manœuvres et une protection commune aux deux vues |
 | [Terrain](docs/terrain.jpg) | 13 sources, cinq fuites et des traces dans les deux vues |
@@ -45,7 +48,7 @@ route complète de la forêt de Kai au Shogun Zero :
 | Serments de minuit | 6 arènes avec objectifs de combat et records séparés |
 | Les cinq alliances | 5 duos avec deux jauges et deux repères sur la carte |
 | Chasse aux géants | 10 combats et 21 phases dans 10 arènes réutilisées |
-| Parallaxe et météo | 7 à 8 plans par zone, 12 ambiances 2D, alternance pluie et éclaircies dans 13 zones |
+| [Parallaxe et météo](docs/hauteurs.jpg) | 9 à 10 plans par zone, 12 ambiances 2D, alternance pluie et éclaircies dans 13 zones |
 | Rencontres facultatives | 7 escortes, 7 embuscades et 7 héritages |
 | Arènes avec renfort du scribe | 10 en 2D et 2 en FPS |
 | [Formes des boss](docs/phases-boss.jpg) | 36 formes, 12 attaques de rupture du sol |
@@ -437,7 +440,7 @@ Critères de sortie :
 
 Sur les douze essais sans répétition de zone, les quatre installations et
 le katana atteignent le niveau 5. Les vingt recharges facultatives du profil
-qui tire en 2D coûtent 2 310 mon. Les 14 provisions sont consommées dans
+qui tire en 2D coûtent 2 295 mon. Les 14 provisions sont consommées dans
 chaque essai. Il reste à comparer ce budget à celui de joueurs qui changent
 souvent d’arme ou manquent des contrats.
 
@@ -484,9 +487,9 @@ Les [28 relais](docs/villages.jpg) changent d’état avec les foyers,
 les zones sécurisées et les sauvetages. Dix habitants reviennent après
 les cinq sauvetages. Deux fanions matérialisent chaque héritage.
 
-- varier les deux plans des étages et mesurer le temps de découverte de la trappe et des puits de sortie
+- mesurer le temps de découverte du pupitre, du loquet et des deux puits de sortie
 - observer les parades et les dégâts des trois attaques en duo auprès de joueurs de chaque difficulté
-- suivre les achats après les 56 services facultatifs et donner aux habitants des répliques liées aux travaux terminés
+- suivre les achats et la consommation de provisions après les 56 services et les 28 réparations
 - mesurer la fluidité en soirée avec pluie, reflets, feux et ombres sur téléphone physique
 - relire les répliques des gardiens et vérifier la durée des sous-titres avec des joueurs ;
 - ajouter dialogues de refuge, survivants et antagonistes ;

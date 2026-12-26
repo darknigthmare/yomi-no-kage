@@ -93,14 +93,19 @@ async function run() {
     await tick();
     assert.equal((await state()).activeWeaponSlot, "secondary");
     await hold(5, false);
-    await hold(6, true);
-    assert.equal((await state()).guarding, true);
-    await page.evaluate(() => {
+    // Produire l'impact sur la première image de garde. Les allers-retours
+    // Playwright ne doivent pas consommer les 180 ms de parade parfaite.
+    const parry = await page.evaluate(async () => {
+      pad.buttons[6].pressed = true;
+      await new Promise(requestAnimationFrame);
+      const { guarding, parryTimer } = KageGame.getState();
       KageGame.debug.setPlayerCombat({ invulnerable: 0 });
       KageGame.debug.damagePlayer(12, { mode: "side" });
       KageGame.debug.step(0);
+      return { guarding, parryTimer, slot: document.getElementById("hud-weapon-slot").textContent };
     });
-    assert.equal(await page.textContent("#hud-weapon-slot"), "X · RIPOSTE");
+    assert.ok(parry.guarding && parry.parryTimer > 0);
+    assert.equal(parry.slot, "X · RIPOSTE");
     assert.equal(await page.evaluate(() => KageControls.prompt("J · Étourdir les ennemis")), "X · Étourdir les ennemis");
     assert.equal(await page.evaluate(() => KageControls.prompt("L · Projeter les débris")), "Y · Projeter les débris");
     await hold(2, true);

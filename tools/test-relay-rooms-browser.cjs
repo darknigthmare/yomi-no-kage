@@ -20,7 +20,45 @@ function install() {
     side.cameraX = Math.max(0, p.x - 320);
     street.drawSide();
   };
-  Object.assign(window, { atDoor, tap, send });
+  function driver(dt) {
+    const { game, update, drawSide } = street;
+    const { player: p, levels } = game.side.room;
+    const center = () => game.side.room.player.x + p.w / 2;
+    const advance = n => { for (let j = 0; j < n; j++) update(dt); };
+    const check = (v, msg) => { if (!v) throw Error(game.side.areaId + " · " + msg); };
+    const walk = x => {
+      const right = x > center();
+      const key = right ? "ArrowRight" : "ArrowLeft";
+      send("keydown", key);
+      for (let n = 0; n < 800 && (right ? center() < x : center() > x); n++) advance(1);
+      send("keyup", key);
+      advance(1);
+      check(Math.abs(center() - x) <= 6, "destination " + x + " · " + center());
+    };
+    function lift(up) {
+      walk(game.side.room.lift);
+      tap("e");
+      advance(Math.ceil(1.05 / dt));
+      check(p.grounded && p.y + p.h === (up ? game.side.room.liftY : 292), "niveau");
+      drawSide();
+    }
+    function gallery(x) {
+      const from = levels.findIndex(d => center() >= d.left && center() < d.right && d.y === p.y + p.h);
+      const to = levels.findIndex(d => d.x === x);
+      const step = Math.sign(to - from);
+      check(from >= 0 && to >= 0, "palier initial");
+      for (let n = from; n !== to; n += step) {
+        const a = levels[n], b = levels[n + step];
+        walk(a.x + 29 * step);
+        tap(" ");
+        walk(b.x);
+        advance(Math.ceil(0.16 / dt));
+        check(p.grounded && p.y + p.h === b.y, "palier " + n + " vers " + (n + step) + " · " + (p.y + p.h) + " / " + b.y);
+      }
+    }
+    return { advance, walk, lift, gallery, check };
+  }
+  Object.assign(window, { atDoor, tap, send, driver });
 }
 
 async function audit() {
@@ -57,25 +95,7 @@ async function audit() {
     KageGame.pause();
     check(game.status === "paused", "pause");
     KageGame.pause();
-    const walk = x => {
-      const p = side.room.player;
-      const center = () => p.x + p.w / 2;
-      const right = x > center();
-      const key = right ? "ArrowRight" : "ArrowLeft";
-      send("keydown", key);
-      for (let n = 0; n < 370 && (right ? center() < x : center() > x); n++) advance(1);
-      send("keyup", key);
-      advance(1);
-      check(Math.abs(center() - x) <= 6, "destination " + x + " · " + center());
-    };
-    function lift(up) {
-      walk(side.room.lift);
-      tap("e");
-      advance(Math.ceil(1.05 / dt));
-      const p = side.room.player;
-      check(p.grounded && p.y + p.h === (up ? 173 : 292), "niveau");
-      drawSide();
-    }
+    const { walk, lift, gallery } = driver(dt);
     const r = side.room;
     walk(r.desk);
     const purse = KageSave.load().currencies;
@@ -86,6 +106,11 @@ async function audit() {
       tap("e");
       check(!r.service && KageSave.load().currencies.yomogi === purse.yomogi, "crédit");
       poor.currencies.mon = purse.mon;
+      poor.currencies.yomogi = KageSave.currencyLimits.yomogi;
+      KageSave.save(poor);
+      tap("e");
+      check(!r.service && KageSave.load().currencies.mon === purse.mon, "débit alors que le sac est plein");
+      poor.currencies = purse;
       KageSave.save(poor);
     }
     tap("e"); tap("e");
@@ -101,7 +126,7 @@ async function audit() {
     lift(false);
     lift(true);
     const press = n => {
-      walk(r.glyphs[n]);
+      gallery(r.glyphs[n]);
       tap("e");
       drawSide();
     };
@@ -117,19 +142,19 @@ async function audit() {
     advance(29);
     check(r.open && r.panel === 1, "cloison");
     result.puzzles[r.type]++;
-    walk(710);
-    advance(45);
+    // Marcher dans la brèche puis refaire le parcours en sautant.
+    gallery(r.levels[r.reserve - 1].x);
+    walk(r.partition);
+    advance(Math.ceil(0.9 / dt));
     check(r.player.y + r.player.h === 292, "retour après une chute");
     lift(true);
-    walk(661);
-    tap(" ");
-    walk(861);
-    check(r.player.y + r.player.h === 173, "franchissement");
+    gallery(r.treasure.x);
+    check(r.player.y + r.player.h === r.treasure.y, "franchissement");
     result.jumps++;
     drawSide();
     tap("e"); tap("e");
     check(r.prize && KageSave.load().currencies.mon === afterwards.mon + 12, "coffret");
-    walk(973);
+    gallery(r.escape.x);
     tap("e");
     check(!side.room, "sortie de la réserve");
     result.shortcuts++;
@@ -154,7 +179,7 @@ async function audit() {
   return result;
 }
 
-(async () => {
+async function run(test) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH
     || (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) });
   try {
@@ -174,6 +199,11 @@ async function audit() {
     await page.waitForFunction(() => window.KageGame?.debug.assetStatus().roster.ready, null, { polling: 100 });
     await page.evaluate(() => KageGame.start());
     await page.evaluate(install);
+    if (test) {
+      await test(page);
+      assert.deepEqual(errors, []);
+      return;
+    }
     const report = await page.evaluate(audit);
     assert.deepEqual(report, { exits: 28, jumps: 28, services: 28, puzzles: [19, 4, 5], seals: 28, shortcuts: 28 });
     for (const [width, height] of [[390, 844], [844, 390]]) {
@@ -214,4 +244,7 @@ async function audit() {
     assert.deepEqual(errors, []);
     console.log("Relais 2D · clavier, tactile et manette virtuelle", report);
   } finally { await browser.close(); }
-})().catch(err => { console.error(err); process.exitCode = 1; });
+}
+
+module.exports = { run };
+if (require.main === module) run().catch(err => { console.error(err); process.exitCode = 1; });

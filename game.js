@@ -4803,6 +4803,7 @@
       duels: duelRoster(profile),
       travel: linkedCheckpoints(profile),
       mail: travelJournal(profile.decisions || {}),
+      streets: window.KageDailyLife?.journal(profile.decisions || {}),
       escorts: escortJournal(profile.decisions || {}),
       // Le suivi des chemins facultatifs ne modifie pas les points de la chronique.
       passages: {
@@ -5572,14 +5573,23 @@
         actor.wait = Math.max(0, actor.wait - dt);
         continue;
       }
-      const speed = alarm ? (pet ? 85 : 46) : pet ? 23 : kind === "drone" ? 36
+      // Une équipe rétablie relaie le matériel entre les deux bouts de sa
+      // rue. En cas d'alerte, le messager rejoint l'extrémité côté atelier.
+      const post = actor.person && side.post;
+      if (post?.alert && !alarm) {
+        actor.facing = Math.sign(post.x - x) || actor.facing;
+        if (actor.facing > 0 ? x >= right : x <= left) continue;
+      }
+      const speed = alarm ? (pet ? 85 : 46) : post?.alert ? 32 : pet ? 23 : kind === "drone" ? 36
+        : post?.protected ? 23 : post?.day && post.night ? 21
         : shift === "night" ? (guard ? 27 : 12) : shift === "dusk" ? 24 : 17;
       actor.x = approach(x, actor.facing > 0 ? right : left, speed * dt);
       actor.stride += Math.abs(actor.x - x);
       actor.walking = actor.x !== x;
       if (!alarm && (actor.x === left || actor.x === right)) {
         actor.facing *= -1;
-        actor.wait = shift === "night" ? (guard ? 0.8 : 4.5) : guard ? 1.25 : 2.4;
+        actor.wait = post?.alert ? 0 : post?.protected ? 1.7
+          : shift === "night" ? (guard ? 0.8 : 4.5) : guard ? 1.25 : 2.4;
       }
     }
   }
@@ -6254,6 +6264,8 @@
     area.duo = null;
     area.duoDelay = 0;
     for (const e of area.enemies) {
+      if (e.reversal) e.attack = 0;
+      e.reversal = e.read = e.flight = null;
       if (e.duoStrike) e.attack = 0;
       e.duoStrike = null;
       if (e.order?.kind === "vault") e.y = e.order.floor;
@@ -6738,6 +6750,7 @@
       }
     }
     enemy.form = form;
+    enemy.reversal = enemy.read = null;
     enemy.attack = 0;
     enemy.bossStrike = null;
     enemy.signature = null;
@@ -6747,7 +6760,7 @@
       else transitionEnemyAi(enemy, "pursue", "phase-change");
     }
     if (marks.length) {
-      enemy.rupture = { spec, marks, elapsed: 0, hit: false };
+      enemy.rupture = { spec, marks, elapsed: 0, hit: false, watched: enemy.lastTechnique };
       enemy.attackCooldown = marks.at(-1).impact + 0.56;
       const pan = mission ? Math.sin(Math.atan2(-dy, -dx) - p.angle) : clamp(-dx / 260, -1, 1);
       playAudio("playObjectiveCue", "phase-shift", { pan });
@@ -6802,12 +6815,150 @@
     persistBossRuntime(enemy);
   }
 
+  // Après une fracture, le chef mémorise une seule technique. Varier
+  // le prochain coup ouvre sa garde. Répéter déclenche une riposte
+  // dirigée vers la position d'Akio à l'instant de l'avertissement.
+  const READ_NAMES = { light: "LÉGER", heavy: "LOURD", shot: "TIR" };
+
+  function lowerBossGuard(e, mission, delay) {
+    e.read = e.reversal = null;
+    e.attack = 0;
+    e.attackCooldown = delay + 0.32;
+    e.hurtTimer = Math.max(e.hurtTimer, delay);
+    if (mission) transitionFpsEnemyAi(e, "hurt", "counter-open");
+    else transitionEnemyAi(e, "hurt", "counter-open");
+    e.guardNotice = { label: "GARDE OUVERTE", end: game.elapsed + delay };
+  }
+
+  function prepareReversal(e, mission) {
+    const p = (mission || game.side).player;
+    const spec = BOSS_FORMS[e.banner.area];
+    const x = mission ? e.x : e.x + e.w / 2;
+    const tx = mission ? p.x : p.x + p.w / 2;
+    const dx = tx - x, dy = mission ? p.y - e.y : 0;
+    const distance = Math.hypot(dx, dy), direction = Math.sign(dx) || 1;
+    e.read = null;
+    if (mission ? distance > 4.5 || !lineOfSight(mission, x, e.y, tx, p.y)
+      : distance > 225 || sideStrikeBlocked(x, tx)) return;
+    const duration = (e.form === 3 ? 0.86 : 1.03) + (e.armGuard === 2 ? 0.16 : 0);
+    const r = e.reversal = { x, tx, y: e.y, direction, duration, left: duration, color: spec.color };
+    if (mission) {
+      const fan = spec.shape === "tail";
+      r.label = fan ? "ÉVENTAIL" : "PERCÉE";
+      r.heading = Math.atan2(dy, dx);
+      r.rays = fan ? [-0.49, 0, 0.49] : [0];
+      r.width = fan ? 0.135 : 0.26;
+      r.reach = fan ? 4.7 : 3.1;
+      e.ai.heading = r.heading;
+      transitionFpsEnemyAi(e, "attack", "reversal");
+    } else {
+      const rush = spec.shape === "horn" || spec.shape === "rail";
+      const spin = spec.shape === "blade";
+      r.label = rush ? "RUÉE BASSE" : spin ? "REVERS" : "ÉTREINTE";
+      r.low = rush;
+      const radius = spin ? Math.max(e.w * 0.55 + 34, 79) : 33;
+      const center = spin ? x : tx;
+      r.leftEdge = rush ? x + Math.min(0, direction * 192) : center - radius;
+      r.rightEdge = rush ? x + Math.max(0, direction * 192) : center + radius;
+      for (const portal of sideBlockedPortals()) {
+        const barrier = sidePortalBarrier(portal);
+        if (barrier.right <= x) r.leftEdge = Math.max(r.leftEdge, barrier.right);
+        if (barrier.left >= x) r.rightEdge = Math.min(r.rightEdge, barrier.left);
+      }
+      r.travel = rush ? clamp(distance - e.w / 2, 0, 64) : 0;
+      e.facing = direction;
+      transitionEnemyAi(e, "attack", "reversal");
+    }
+    e.signature = e.bossStrike = null;
+    e.hurtTimer = 0;
+    e.attackHitApplied = false;
+    e.attackDuration = e.attack = duration + 0.36;
+    e.attackCooldown = e.attackDuration + 0.5;
+    e.knockbackVx = e.knockbackX = e.knockbackY = 0;
+    e.guardNotice = null;
+    const pan = mission ? Math.sin(Math.atan2(-dy, -dx) - p.angle) : clamp(-dx / 155, -1, 1);
+    playAudio("playObjectiveCue", "boss-counter", { pan });
+  }
+
+  function reversalInReach(e, mission) {
+    const r = e.reversal;
+    const p = (mission || game.side).player;
+    if (!mission) {
+      const x = p.x + p.w / 2;
+      return x >= r.leftEdge && x <= r.rightEdge && !sideStrikeBlocked(r.x, x)
+        && Math.abs(SIDE_GROUND_Y - p.y - p.h) < (r.low ? 24 : 60);
+    }
+    if (!lineOfSight(mission, r.x, r.y, p.x, p.y)) return false;
+    const dx = p.x - r.x, dy = p.y - r.y;
+    return r.rays.some(offset => {
+      const ux = Math.cos(r.heading + offset), uy = Math.sin(r.heading + offset);
+      const along = dx * ux + dy * uy;
+      return along >= 0 && along <= r.reach && Math.abs(dy * ux - dx * uy) <= r.width;
+    });
+  }
+
+  function updateReversal(e, dt, mission) {
+    const r = e.reversal;
+    r.left -= dt;
+    e.attack = Math.max(0, r.left + 0.36);
+    if (r.travel && r.left < 0.22) {
+      const before = e.x + e.w / 2;
+      const goal = r.x + r.direction * r.travel * clamp(1 - r.left / 0.22, 0, 1);
+      if (dt && moveSideEnemyToward(e, goal, Math.abs(goal - before) / dt, dt)) sweepArenaProps(e, r, before);
+    }
+    if (r.left > 0) return;
+    e.attackHitApplied = true;
+    const contact = reversalInReach(e, mission);
+    const parries = game.perfectParries;
+    if (contact) damagePlayer(e.form === 3 ? 12 : 9, {
+      attacker: e, mode: mission ? "fps" : "side", attackKind: r.low ? "charge" : "counter",
+      sourceX: e.x, sourceY: e.y, direction: r.direction, postureDamage: e.armGuard === 2 ? 16 : 25,
+      material: e.impactMaterial, impactAge: -r.left,
+    });
+    const parried = parries !== game.perfectParries;
+    if (!game.settings.reducedMotion) game.shake = Math.max(game.shake, 4);
+    if (!parried) playAudio("playImpact", r.low ? "armor" : "spirit");
+    if (!contact || parried) lowerBossGuard(e, mission, parried ? 1.12 : 0.72);
+    else {
+      e.reversal = null;
+      e.attack = 0;
+      if (mission) transitionFpsEnemyAi(e, "pursue", "reversal-end");
+      else transitionEnemyAi(e, "pursue", "reversal-end");
+    }
+  }
+
+  function readBossHit(e, hit, postureBroken, mission) {
+    if (!e.banner || !isEnemyAlive(e) || game.duel) return;
+    const move = hit.ranged ? "shot" : hit.heavy ? "heavy" : "light";
+    e.lastTechnique = move;
+    const breaks = hit.counter || hit.charged || postureBroken;
+    if (e.rupture) {
+      if (e.rupture.watched) e.rupture.answer = !breaks && move === e.rupture.watched;
+    } else if (e.reversal) {
+      if (breaks) lowerBossGuard(e, mission, 0.96);
+      else {
+        e.hurtTimer = 0;
+        e.attack = e.reversal.left + 0.36;
+        e.knockbackVx = e.knockbackX = e.knockbackY = 0;
+        if (mission) transitionFpsEnemyAi(e, "attack", "reversal");
+      }
+    } else if (e.read) {
+      if (breaks || e.read.move !== move) lowerBossGuard(e, mission, 0.96);
+      else prepareReversal(e, mission);
+    }
+  }
+
   function updateBossForm(enemy, dt, mission = null) {
     if (!isEnemyAlive(enemy) || game.duel || !enemy.banner) return false;
     const ratio = enemy.hp / enemy.maxHp;
     const base = isMassiveEnemy(enemy) ? enemy.massivePhase || 1 : ratio <= 0.58 ? 2 : 1;
     const form = ratio <= 0.28 ? 3 : base;
     if (form > (enemy.form || 1)) beginRupture(enemy, mission, form);
+    if (enemy.reversal) {
+      updateReversal(enemy, dt, mission);
+      return true;
+    }
+    if (enemy.read && (enemy.read.left -= dt) <= 0) enemy.read = null;
     const wave = enemy.rupture;
     if (!wave) return false;
     wave.elapsed += dt;
@@ -6817,7 +6968,15 @@
         crackArena(enemy, mark, mission);
       }
     }
-    if (wave.elapsed >= wave.marks.at(-1).impact + 0.24) enemy.rupture = null;
+    if (wave.elapsed >= wave.marks.at(-1).impact + 0.24) {
+      enemy.rupture = null;
+      if (wave.answer && !enemy.hurtTimer) prepareReversal(enemy, mission);
+      else if (wave.answer === false) lowerBossGuard(enemy, mission, 0.8);
+      else if (wave.watched) {
+        enemy.read = { move: wave.watched, left: 2.2 };
+        enemy.attackCooldown = Math.max(enemy.attackCooldown, 2.25);
+      }
+    }
     return true;
   }
 
@@ -7005,6 +7164,7 @@
       enemy.knockbackVx = approach(enemy.knockbackVx, 0, 420 * dt);
       if (enemy.weakPointTimer > 0) enemy.weakPointTimer = Math.max(0, enemy.weakPointTimer - dt);
       if (advanceVault(enemy)) continue;
+      if (enemy.flight) advanceProjection(enemy, dt);
       if (Math.abs(enemy.knockbackVx) > 0.1) {
         const band = sideEnemyNavigationBand(enemy);
         const candidateX = clamp(
@@ -8340,6 +8500,7 @@
       updateMassiveEnemyPhase(enemy, mission.particles, "fps");
       if (updateBossForm(enemy, dt, mission)) continue;
       if (enemy.banner) updateBanner(enemy, dt, mission);
+      if (enemy.flight) advanceProjection(enemy, dt, mission);
       if (Math.hypot(enemy.knockbackX, enemy.knockbackY) > 0.01) {
         const nx = enemy.x + enemy.knockbackX * dt;
         const ny = enemy.y + enemy.knockbackY * dt;
@@ -9269,6 +9430,60 @@
     return { part, plate };
   }
 
+  function startProjection(e, hit, part, mission) {
+    if (game.duel || isMassiveEnemy(e) || e.flight || e.order?.kind === "vault") return;
+    const p = (mission || game.side).player;
+    const direction = mission ? Math.atan2(e.y - p.y, e.x - p.x) : 0;
+    const side = mission ? (Math.sin(direction - p.angle) < 0 ? -1 : 1)
+      : hit.direction || Math.sign(e.x - p.x) || 1;
+    if (part && e[part] === 2) e.reaction = { time: game.elapsed, leg: part === "legGuard", side };
+    if (e.boss || (!hit.charged && !hit.counter) || hit.finisher) return;
+    e.knockbackVx = e.knockbackX = e.knockbackY = 0;
+    const speed = (hit.charged ? 1 : 0.72) * (mission ? 2.5 : 164);
+    e.flight = { t: 0, duration: hit.charged ? 0.47 : 0.38, side, lift: 0,
+      vx: mission ? speed * Math.cos(direction) : speed * side, vy: speed * Math.sin(direction) };
+    if (e.hp > 0) e.hurtTimer = Math.max(e.hurtTimer, e.flight.duration + 0.14);
+  }
+
+  // Conserver au sol l'empreinte pendant toute la parabole. La destination
+  // ne peut donc pas empiéter sur une porte, une corniche ou un autre acteur.
+  function advanceProjection(e, dt, mission = null) {
+    const f = e.flight;
+    for (let left = dt; left > 0 && f.t < f.duration; left -= 1 / 120) {
+      const step = Math.min(left, 1 / 120, f.duration - f.t);
+      f.t += step;
+      if (f.blocked) continue;
+      const factor = step * (1 - 0.48 * f.t / f.duration);
+      const x = e.x + f.vx * factor, y = e.y + f.vy * factor;
+      if (mission ? canOccupyFps(mission, x, y, fpsEnemyRadius(e), e) : canOccupySideEnemy(e, x)) {
+        e.x = x;
+        if (mission) e.y = y;
+      } else {
+        f.blocked = true;
+        if (isEnemyAlive(e)) {
+          e.hurtTimer = Math.max(e.hurtTimer, f.duration - f.t + 0.48);
+          e.guardNotice = { label: "SONNÉ", end: game.elapsed + 0.82 };
+        }
+      }
+    }
+    const u = f.t / f.duration;
+    f.lift = 4 * u * (1 - u);
+    if (u < 1) return;
+    e.flight = null;
+    const p = (mission || game.side).player;
+    const pan = mission ? Math.sin(Math.atan2(e.y - p.y, e.x - p.x) - p.angle)
+      : clamp((e.x - p.x) / 180, -1, 1);
+    playAudio("playObjectiveCue", "body-fall", { pan });
+    if (game.settings.reducedMotion) return;
+    for (let i = -4; i <= 4; i++) {
+      const puff = { kind: "ash", color: i % 2 ? "#e5cb9a" : "#b19172", life: 0.28, max: 0.28, size: 3 };
+      if (mission) mission.particles.push({ ...puff, x: e.x, y: e.y, z: 0.03,
+        vx: i * 0.27, vy: Math.cos(i * 3) * 0.73, vz: 0.85 - Math.abs(i * 0.1), gravity: 3.2 });
+      else game.side.particles.push({ ...puff, x: e.x + e.w / 2, y: e.y + e.h - 2,
+        vx: i * 26, vy: -61 + Math.abs(i * 8), gravity: 205 });
+    }
+  }
+
   function hitEnemy(enemy, damage, options = {}) {
     if (!isEnemyAlive(enemy)) return false;
     const normalized = typeof options === "string" ? { mode: options } : options;
@@ -9344,6 +9559,8 @@
       enemy.ai.reason = "damage";
       enemy.ai.stateTime = 0;
     }
+    readBossHit(enemy, normalized, postureBroken, mode === "fps" ? currentMission() : null);
+    startProjection(enemy, normalized, part, mode === "fps" ? currentMission() : null);
     if (enemy.hp <= 0) {
       enemy.dying = true;
       enemy.deathTimer = ENEMY_DEATH_DURATION;
@@ -9881,11 +10098,18 @@
     const near = atStreetPost(post);
     window.KageDailyLife.tick(post, game.elapsed, dt, game.settings?.reducedMotion,
       near && clearAtPost(post), near, playAudio);
+    if (post.state === "done" || post.alert) {
+      const p = game.side.player;
+      const weather = currentAtmosphere();
+      const x = p.x + p.w / 2;
+      const notify = Math.abs(x - post.x) < 236 && clearAtPost(post);
+      window.KageDailyLife.forecast(post, weather?.climate, weather?.sway, x, notify, playAudio);
+    }
   }
 
   function nearbyStreetPost() {
     const post = streetPost();
-    if (post && (post.state === "idle" || post.state === "adjust")
+    if (post && (post.alert || post.state === "idle" || post.state === "adjust")
         && atStreetPost(post) && clearAtPost(post)) return post;
   }
 
@@ -10065,7 +10289,11 @@
         offers[1] = ["legacy", (choices[key] ? "Souvenir " : "Héritage ") + source];
       }
     }
-    const post = game.side.post;
+    const post = streetPost();
+    if (post && met && !action && (line === again || line === first)) {
+      const news = window.KageDailyLife.memory(post, actor);
+      if (news) line = line === first && offers[0]?.[0] === "take" ? news + " " + first : news;
+    }
     if (post?.host === actor && post.state === "ready" && (!action || action === "report")) {
       const report = window.KageDailyLife.settle(post, profile, action, offers, playAudio);
       if (report) {
@@ -10155,6 +10383,7 @@
         if (street) return enterRelay(street);
         const post = nearbyStreetPost();
         if (post) {
+          post.player = game.side.player.x + game.side.player.w / 2;
           window.KageDailyLife.help(post, game.settings?.reducedMotion, playAudio, announce);
           updateHud();
           return;
@@ -10858,7 +11087,7 @@
     const side = game.side;
     if (side.room) {
       window.KageRooms.draw(side.room, ctx, drawRoomProp,
-        drawSamurai2d, drawPasserby, controlPrompt);
+        drawSamurai2d, drawPasserby, controlPrompt, travel => chronicleLandscape(currentSideArea(), travel));
       return;
     }
     const cam = Math.floor(side.cameraX);
@@ -10899,15 +11128,16 @@
     // Les indicateurs d'interaction de la cloche du marché recouvraient
     // la charge d'Aka-Ushi, en particulier sur les écrans compacts.
     const bossWarning = side.enemies.some(e => e.boss && isEnemyAlive(e)
-      && ((e.attack > 0 && !e.attackHitApplied && e.bossStrike) || e.weakPointTimer > 0 || e.rupture)
+      && ((e.attack > 0 && !e.attackHitApplied && e.bossStrike) || e.weakPointTimer > 0 || e.rupture || e.read || e.reversal)
       && nearSideViewport(e.x, e.w));
     if (!bossWarning && !side.duo) drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
     for (const enemy of side.enemies) {
       if (enemy.order?.kind === "vault") drawVaultMark(enemy.order);
       if (enemy.rupture && isEnemyAlive(enemy)) drawRuptureWarning(enemy);
+      if (isEnemyAlive(enemy) && (enemy.read || enemy.reversal)) drawReversal(enemy);
       if (liveBanner(enemy)?.attack > 0) drawVolleyWarning(enemy.banner);
-      if (enemy.boss && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
+      if (enemy.boss && !enemy.reversal && enemy.attack > 0 && !enemy.attackHitApplied && isEnemyAlive(enemy)) {
         drawSideBossWindup(enemy);
       } else if (enemy.weakPointTimer > 0 && isEnemyAlive(enemy)) {
         drawSideWeakPoint(enemy);
@@ -11054,9 +11284,9 @@
     }
     if (side.guide?.target) mapDiamond(mapX(side.guide.target.x), 18, "#75efdf");
     const post = side.post;
-    if (post && post.state !== "done" && !side.escort && !side.activeEncounterId) {
+    if (post && (post.alert || post.state !== "done") && !side.escort && !side.activeEncounterId) {
       const ready = post.state === "ready";
-      mapDiamond(mapX(ready ? post.host.x : post.x), 18, ready ? "#82f6c6" : "#ffd87a");
+      mapDiamond(mapX(ready ? post.host.x : post.x), 18, post.alert ? "#ff8c53" : ready ? "#82f6c6" : "#ffd87a");
     }
     if (side.village) {
       const x = mapX(side.village.x);
@@ -12032,6 +12262,7 @@
     const view = bitmapAssets.panoramas[panorama];
     const weather = scene && !game.settings?.reducedMotion ? currentAtmosphere() : null;
     const day = scene && !game.duel && window.KageAtmosphere?.daylight(game.elapsed);
+    const landscape = day ? sideSceneryStrips(scene).landscape : null;
     const mistShift = weather?.mistShift ?? 0;
     const ambient = game.settings?.reducedMotion ? 0 : cam;
     ctx.save();
@@ -12051,6 +12282,7 @@
       ctx.fillRect(0, 0, W, H);
       drawSideMist(ctx, mist, mistPhase(mistShift - ambient * 0.17 * depth), 216);
       const { fittings, structure } = sideSceneryStrips(scene);
+      landscape?.far(ctx, cam, weather, day, game.settings?.reducedMotion);
       drawLightShafts(cam, scene, weather);
       if (panorama === "clinic") {
         paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.93, 320, 15));
@@ -12113,6 +12345,7 @@
         if (cache) { cache.scene = scene; cache.key = key; }
       }
       if (cache) ctx.drawImage(cache.canvas, 0, 0, W, H);
+      landscape?.far(ctx, cam, weather, day, game.settings?.reducedMotion);
       if (scene) drawLightShafts(cam, scene, weather);
       paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20));
     }
@@ -12120,6 +12353,7 @@
       const { bank, canopy } = sideSceneryStrips(scene);
       bank?.(cam);
       canopy?.(cam);
+      landscape?.near(ctx, cam, weather, day, game.settings?.reducedMotion);
     }
     ctx.restore();
   }
@@ -12503,6 +12737,7 @@
     const vegetation = index === 1 || index === 5 || index === 6;
     sceneryStrips = {
       scene,
+      landscape: window.KageLandscape?.create(currentSideArea()),
       fittings: scene.panorama && scene.panorama !== "clinic"
         ? paint(0.215 * scene.depth, 0, 124, paintCeilingFittings) : null,
       structure: scene.panorama === "clinic"
@@ -14222,6 +14457,75 @@
     }
   }
 
+  function drawReversal(e, mission = null, floorOnly = false) {
+    const r = e.reversal, p = (mission || game.side).player;
+    const progress = r ? 1 - r.left / r.duration : e.read.left / 2.2;
+    const inside = r && reversalInReach(e, mission);
+    const parry = inside && r.left <= combatRules().parry
+      && attackInsideGuardArc({ attacker: e, mode: mission ? "fps" : "side" });
+    const color = r ? parry || !inside ? "#98fff3" : "#ffd08e" : "#ecd39f";
+    const hint = !inside ? "ABRI" : parry ? "U PARADE" : mission ? "PAS DE CÔTÉ" : r.low ? "SAUT" : "RECUL";
+    const text = r ? "CONTRE · " + r.label + " · " + hint
+      : READ_NAMES[e.read.move] + " ANTICIPÉ · VARIER";
+    const x = mission ? W / 2 : clamp(p.x + p.w / 2, game.side.cameraX + 108, game.side.cameraX + W - 108);
+    ctx.save();
+    if (r && !mission) {
+      const a = Math.round(r.leftEdge), b = Math.round(r.rightEdge);
+      const floor = SIDE_GROUND_Y - 3;
+      ctx.fillStyle = r.color;
+      ctx.globalAlpha = 0.19;
+      ctx.fillRect(a, floor - 17, b - a, 17);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(a, floor - 1, b - a, 2);
+      for (const edge of [a, b]) ctx.fillRect(edge - 1, floor - 22, 3, 21);
+      const offset = game.settings.reducedMotion ? 0 : Math.round(progress * 34) % 17;
+      for (let i = a + 6 + offset; i < b - 5; i += 17) {
+        const sign = r.low ? r.direction : i < (a + b) / 2 ? 1 : -1;
+        for (let j = -4; j <= 4; j++) ctx.fillRect(i - sign * Math.abs(j), floor - 10 + j, 2, 1);
+      }
+    } else if (r && floorOnly) {
+      // Reprojeter les bords du faisceau au sol, même pendant une rotation.
+      // Arrêter chaque trait au premier mur et respecter la profondeur.
+      const focal = W / (2 * Math.tan(FOV / 2));
+      const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+      for (const offset of r.rays) {
+        const ux = Math.cos(r.heading + offset), uy = Math.sin(r.heading + offset);
+        for (let d = 0; d < r.reach; d += 0.045) {
+          const x = r.x + d * ux, y = r.y + d * uy;
+          if (!isFpsWalkableCell(mission.map[Math.floor(y)]?.[Math.floor(x)])) break;
+          for (const side of [-1, 0, 1]) {
+            const dx = x - p.x - uy * side * r.width, dy = y - p.y + ux * side * r.width;
+            const depth = dx * cos + dy * sin;
+            if (depth < 0.96) continue;
+            const sx = Math.round(W / 2 + (dy * cos - dx * sin) * focal / depth);
+            if (sx < 0 || sx >= W || game.fps.zBuffer[sx >> 1] + 0.02 < depth) continue;
+            ctx.fillStyle = side ? r.color : color;
+            ctx.fillRect(sx - 2, Math.round(H / 2 + H * 0.48 / depth), 4, side ? 5 : 2);
+          }
+        }
+      }
+    }
+    if (floorOnly) {
+      ctx.restore();
+      return;
+    }
+    ctx.translate(Math.round(x), mission ? 66 : SIDE_GROUND_Y - (isMassiveEnemy(e) ? 213 : 118));
+    ctx.fillStyle = "#100e19f5";
+    ctx.fillRect(-101, -11, 202, 24);
+    ctx.fillStyle = color;
+    ctx.font = "bold 11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(controlPrompt(text), 0, 3, 184);
+    if (r && inside) {
+      const width = Math.round(196 * combatRules().parry / r.duration);
+      ctx.fillStyle = "#297d73";
+      ctx.fillRect(98 - width, 8, width, 2);
+    }
+    ctx.fillStyle = parry ? color : r?.color || color;
+    ctx.fillRect(-98, 8, Math.round(196 * progress), 2);
+    ctx.restore();
+  }
+
   function drawRuptureWarning(enemy, mission = null) {
     const { spec, marks, elapsed } = enemy.rupture;
     const player = (mission || game.side).player;
@@ -14231,7 +14535,9 @@
       && (mission || Math.abs(SIDE_GROUND_Y - player.y - player.h) < (spec.low ? 21 : 47));
     const accent = atRisk ? "#ffd693" : "#88f1cf";
     const cue = enemy.rupture.hit ? "IMPACT" : !atRisk ? "ABRI" : spec.low ? "SAUT" : "ESQUIVE";
-    const label = spec.name + " · " + cue;
+    const reply = enemy.rupture.watched
+      ? enemy.rupture.answer ? " · CONTRE À VENIR" : " · VARIER" : "";
+    const label = spec.name + " · " + cue + reply;
     const half = label.length * 3.2 + 6;
     const x = mission ? W / 2 : clamp(player.x + player.w / 2,
       game.side.cameraX + half, game.side.cameraX + W - half);
@@ -14673,6 +14979,26 @@
       roadPixel(-6, -20, 2, 5, shade);
       roadPixel(-6, -15, 3, 2, skin);
     }
+    // Les porteurs transportent le produit du travail de jour et signalent
+    // leur route la nuit. Le chargement suit le balancement des épaules.
+    const street = person && game.side.post;
+    if (street?.day) {
+      const cargo = ["", "#7ca94d", "#b3c05b", "#e7ba6a", "#78bcdc", "#f7e3ba", "#68e9e9", "#f382d7"][street.act];
+      roadPixel(-14, -29, 10, 13, ink);
+      roadPixel(-13, -28, 8, 11, modern ? "#485977" : "#8a5033");
+      for (let i = 0; i < 3; i++) roadPixel(-12, -27 + i * 3, 6, 2, cargo);
+      roadPixel(-10, -29, 1, 13, shade);
+      if (street.protected) {
+        roadPixel(-14, -28, 4, 6, "#b6372e");
+        roadPixel(-13, -26, 2, 2, "#fce794");
+      }
+    }
+    if (street?.night) {
+      roadPixel(-12, -23, 1, 6, trim);
+      roadPixel(-15, -20, 7, 9, ink);
+      roadPixel(-14, -19, 5, 7, modern ? "#36b3b8" : "#df5f28");
+      roadPixel(-13, -18, 3, 5, modern ? "#abf7ff" : "#ffe689");
+    }
     // Profil, foulard et visage dans l'ombre du chapeau.
     roadPixel(-3, -39, 10, 9, ink);
     roadPixel(2, -36, 5, 5, skin);
@@ -14782,6 +15108,12 @@
     const accent = lift > 0.3 ? "#eb74c5" : person && game.side.post?.shift === "night" ? "#ffcc67" : "#63deeb";
     roadsideShadow(0, 11, 0.29);
     ctx.translate(0, -high);
+    if (person && game.side.post?.day) {
+      for (const x of [-5, 5]) roadPixel(x, 2, 1, 7, "#b8c2e9");
+      roadPixel(-7, 8, 15, 8, "#11192b");
+      roadPixel(-6, 9, 13, 6, "#534779");
+      for (const x of [-4, 0, 4]) roadPixel(x, 10, 2, 4, game.side.post.protected ? "#aaffc8" : accent);
+    }
     ctx.fillStyle = accent + "20";
     ctx.beginPath();
     ctx.moveTo(2, 3);
@@ -14868,7 +15200,7 @@
         const duty = post && !actor.alarm && !lift && actor.person && actor.kind !== "umbrella"
           && (actor.kind !== "watch" || post.phase === "day" || post.phase === "dawn");
         const task = actor.kind === "umbrella" && (post?.phase === "dusk" || post?.phase === "night") ? "shade"
-          : post?.host === actor && post.state === "ready" && !actor.alarm && actor.kind !== "umbrella"
+          : (post?.alert || (post?.host === actor && post.state === "ready")) && !actor.alarm && actor.kind !== "umbrella"
           ? "call" : duty ? "carry" : null;
         drawPasserby(task ? { ...actor, task } : actor, era);
       }
@@ -19359,6 +19691,23 @@
     ctx.restore();
   }
 
+  // Utiliser le même pivot pour le corps, l'armure et l'arme. L'ombre,
+  // dessinée avant cette rotation, indique la zone de réception.
+  function reactionPose(e, x, floor, height, fps) {
+    if (game.settings.reducedMotion) return;
+    const f = e.flight, reaction = e.reaction;
+    if (f) {
+      ctx.translate(x, floor - height * (0.4 + (fps ? 0.14 : 0.48) * f.lift));
+      ctx.rotate(f.side * f.lift * (fps ? 0.32 : 0.68));
+      ctx.translate(-x, -floor + height * 0.4);
+    } else if (reaction && game.elapsed - reaction.time < 0.4) {
+      const amount = Math.sin(Math.PI * (game.elapsed - reaction.time) / 0.4);
+      ctx.translate(x, floor);
+      ctx.rotate(reaction.side * amount * (reaction.leg ? -0.13 : 0.17));
+      ctx.translate(-x, -floor);
+    }
+  }
+
   function drawZombie2d(e) {
     const x = Math.round(e.x), y = Math.round(e.y);
     // Les bras et équipements dépassent la boîte physique, surtout chez
@@ -19435,6 +19784,7 @@
         (e.facing < 0) !== reversedEnemyProfile(e.modularEntry?.id, animation) ? 1 : -1, bottomMargin);
       ctx.save();
       ctx.translate(x + e.w / 2, y + e.h + bottomMargin);
+      reactionPose(e, 0, -bottomMargin, renderHeight, false);
       // Retourner la main et le corps ensemble autour du pivot des pieds.
       const reversed = reversedEnemyProfile(e.modularEntry?.id, animation);
       ctx.scale((e.facing < 0) !== reversed ? 1 : -1, 1);
@@ -19500,7 +19850,8 @@
         );
       }
       ctx.restore();
-      if (!dying) drawGuardNotice(e, x + e.w / 2, y + e.h - renderHeight);
+      if (!dying) drawGuardNotice(e, x + e.w / 2, y + e.h - renderHeight
+        - (game.settings.reducedMotion ? 0 : (e.flight?.lift || 0) * renderHeight * 0.48));
       return;
     }
 
@@ -21698,6 +22049,50 @@
   // Lumière portée par Akio. Dans le repère du regard, chaque échantillon
   // touche soit une paroi (profondeur du rayon), soit le sol, soit le plafond.
   // Un pas décale la source, un tir en change momentanément la couleur.
+  // La distance du plan horizontal ne dépend que de la ligne de l'écran.
+  // Même grille pour les 17 intérieurs, y compris au changement de lumière.
+  function lampProjection(width, height) {
+    const vertical = Float64Array.from({ length: height }, (_, y) => (y + 0.5) / height - 0.5);
+    const depths = vertical.map(v => 0.5 / Math.abs(v));
+    const slopes = Float64Array.from({ length: width }, (_, x) =>
+      ((x + 0.5) * 2 / width - 1) * Math.tan(FOV / 2));
+    return { vertical, depths, slopes };
+  }
+
+  function shadeLamp(layer, walls, color, power, sourceX, sourceZ, gloss) {
+    const { frame, vertical, depths, slopes } = layer;
+    const { data, width, height } = frame;
+    // Un mouvement de la lampe ne modifie que l'intensité, jamais la
+    // teinte. Ne réécrire les trois canaux qu'au changement de source.
+    if (data[0] !== color[0] || data[1] !== color[1] || data[2] !== color[2]) {
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = color[0];
+        data[i + 1] = color[1];
+        data[i + 2] = color[2];
+      }
+    }
+    let alpha = 3;
+    for (let y = 0; y < height; y++) {
+      const v = vertical[y], plane = depths[y];
+      const horizontal = v > 0 ? 0.64 : 0.31;
+      const reflection = v > 0 && gloss;
+      for (let x = 0; x < width; x++) {
+        const wall = walls[2 * x + 1];
+        const d = Math.min(wall, plane);
+        const dx = slopes[x] * d - sourceX, dz = 0.5 - v * d - sourceZ;
+        const distance2 = dx * dx + dz * dz + d * d;
+        let energy = (d === wall ? 0.83 : horizontal) / (1 + distance2 * 0.76);
+        if (reflection && d < wall) {
+          // Le reflet est étroit de face et s'étale à incidence rasante.
+          const axis = dx + sourceX * 0.61;
+          energy += gloss / (1 + 29 * axis * axis + d * d * 0.38);
+        }
+        data[alpha] = 255 * power * energy;
+        alpha += 4;
+      }
+    }
+  }
+
   let lampLayer;
   function drawCarriedLight(interior) {
     if (!interior || !document.createElement || game.duel) return;
@@ -21719,36 +22114,14 @@
       surface.height = H / 4;
       const c = surface.getContext("2d");
       if (!c?.createImageData) return;
-      lampLayer = { surface, c, frame: c.createImageData(surface.width, surface.height) };
+      lampLayer = { surface, c, frame: c.createImageData(surface.width, surface.height),
+        ...lampProjection(surface.width, surface.height) };
     }
     const { surface, c, frame } = lampLayer;
     const p = mission.player;
     const key = [p.x, p.y, p.angle, sourceX, power, lit, air, gloss, Boolean(shot)].join("/");
     if (lampLayer.key !== key || lampLayer.light !== interior.light) {
-      const { data, width, height } = frame;
-      const plane = Math.tan(FOV / 2);
-      for (let x = 0; x < width; x++) {
-        const wall = game.fps.zBuffer[2 * x + 1];
-        const slope = ((x + 0.5) * 2 / width - 1) * plane;
-        for (let y = 0; y < height; y++) {
-          const v = (y + 0.5) / height - 0.5;
-          const d = Math.min(wall, 0.5 / Math.abs(v));
-          const dx = slope * d - sourceX, dz = 0.5 - v * d - sourceZ;
-          const distance2 = dx * dx + dz * dz + d * d;
-          const incidence = d === wall ? 0.83 : v > 0 ? 0.64 : 0.31;
-          let energy = incidence / (1 + distance2 * 0.76);
-          if (gloss && v > 0 && d < wall) {
-            // Le reflet est étroit de face et s'étale à incidence rasante.
-            const axis = dx + sourceX * 0.61;
-            energy += gloss / (1 + 29 * axis * axis + d * d * 0.38);
-          }
-          const i = (y * width + x) * 4;
-          data[i] = color[0];
-          data[i + 1] = color[1];
-          data[i + 2] = color[2];
-          data[i + 3] = 255 * power * energy;
-        }
-      }
+      shadeLamp(lampLayer, game.fps.zBuffer, color, power, sourceX, sourceZ, gloss);
       c.putImageData(frame, 0, 0);
       lampLayer.key = key;
       lampLayer.light = interior.light;
@@ -21808,7 +22181,10 @@
     drawCarriedLight(interior);
     drawFpsTracks(mission);
     drawFpsAtmosphere(interior, room?.airCells);
-    for (const enemy of mission.enemies) drawCrackedGround(enemy, mission);
+    for (const enemy of mission.enemies) {
+      drawCrackedGround(enemy, mission);
+      if (enemy.reversal && isEnemyAlive(enemy)) drawReversal(enemy, mission, true);
+    }
     // Même profondeur perpendiculaire pour les objets, les acteurs et les
     // murs. La découpe par colonne conserve les bords encore visibles.
     const objects = mission.enemies.filter(isEnemyVisible);
@@ -21839,6 +22215,7 @@
     drawWatchCover(true);
     const owner = mission.enemies.find(e => e.banner);
     if (owner?.rupture && isEnemyAlive(owner)) drawRuptureWarning(owner, mission);
+    if (isEnemyAlive(owner) && (owner.read || owner.reversal)) drawReversal(owner, mission);
     const banner = liveBanner(owner);
     if (banner?.attack > 0) drawVolleyWarning(banner, mission);
     if (!game.transition && aimedAtBreach(mission, 1.12) && !nearestFpsTarget(mission, 1.12, 0.5)) {
@@ -22007,6 +22384,8 @@
       ctx.globalAlpha *= clamp((enemy.deathTimer || 0) / ENEMY_DEATH_DURATION, 0, 1);
     }
     if (modularAnimationReady(modularEnemy, animation)) {
+      ctx.save();
+      reactionPose(enemy, projection.screenX, projection.groundY, actorHeight, true);
       const drawEnemyAnimation = massiveBoss
         ? drawCroppedAnimationSprite
         : drawAnimationSprite;
@@ -22108,6 +22487,7 @@
       if (requested !== "death" && !legacyRearView && !equipmentBehindBody) {
         drawProjectedWeapon(false);
       }
+      ctx.restore();
       if (requested !== "death") drawGuardNotice(enemy, projection.screenX, renderTop);
       drawDuelWindup(enemy, projection.screenX, renderTop, renderHeight);
       ctx.restore();
@@ -22657,7 +23037,8 @@
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
       : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller"));
-    hudText(dom.objective, room?.mine ? room.cellar : room ? room.title : controlPrompt(objectiveText()));
+    hudText(dom.objective, room?.mine ? room.cellar : room?.player.x < -25 ? room.wingName
+      : room ? room.title : controlPrompt(objectiveText()));
     const activeWeapon = currentPlayerWeapon();
     hudText(dom.activeWeaponName, activeWeapon?.name || "KUROKAGE");
     const counterReady = game.counterTimer > 0;
@@ -23359,6 +23740,10 @@
       streetEvent: game.mode === "side" && !game.side.room && game.side.post ? {
         x: game.side.post.x, host: game.side.post.name, shift: game.side.post.shift,
         state: game.side.post.state, action: game.side.post.action,
+        day: game.side.post.day, night: game.side.post.night,
+        protected: game.side.post.protected, weather: game.side.post.weather,
+        repair: game.side.post.alert ? { step: game.side.post.step,
+          x: window.KageDailyLife.target(game.side.post) } : null,
       } : null,
       difficulty: game.duel ? "standard" : campaignDifficulty,
       status: game.status, mode: game.mode, chapter: game.chapter, health: game.health,
@@ -23375,6 +23760,8 @@
       loadout: { ...game.loadout, omamori: [...(game.loadout.omamori || [])] },
       sideAreaId: game.side.areaId,
       room: game.side.room ? { title: game.side.room.title, open: Boolean(game.side.room.open),
+        mapped: Boolean(game.side.room.mapped), revealed: Boolean(game.side.room.revealed),
+        bonus: Boolean(game.side.room.bonus), wing: game.side.room.player.x < -25 ? game.side.room.wingName : null,
         underground: game.side.room.mine ? game.side.room.cellar : null,
         unlocked: Boolean(game.side.room.unlocked), vault: Boolean(game.side.room.vault),
         prize: Boolean(game.side.room.prize), player: { ...game.side.room.player } } : null,

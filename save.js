@@ -4,6 +4,7 @@
   const SAVE_KEY = "yomi-no-kage-save-v1";
   const BACKUP_KEY = `${SAVE_KEY}-backup`;
   const SAVE_SCHEMA = 2;
+  const currencyLimits = Object.freeze({ mon: 9999999, tamahagane: 999999, yomiAsh: 999999, yomogi: 9999 });
   let memoryPayload = "";
   let memoryCatalog = null;
   let memoryBackupPayload = "";
@@ -396,10 +397,10 @@
       },
       loadout: normalizeLoadout(source.loadout, unlockedWeapons),
       currencies: {
-        mon: number(source.currencies?.mon, 0, 0, 9999999),
-        tamahagane: number(source.currencies?.tamahagane, 0, 0, 999999),
-        yomiAsh: number(source.currencies?.yomiAsh, 0, 0, 999999),
-        yomogi: number(source.currencies?.yomogi, defaults.currencies.yomogi, 0, 9999),
+        mon: number(source.currencies?.mon, 0, 0, currencyLimits.mon),
+        tamahagane: number(source.currencies?.tamahagane, 0, 0, currencyLimits.tamahagane),
+        yomiAsh: number(source.currencies?.yomiAsh, 0, 0, currencyLimits.yomiAsh),
+        yomogi: number(source.currencies?.yomogi, defaults.currencies.yomogi, 0, currencyLimits.yomogi),
       },
       ammo: Object.fromEntries(
         Object.entries(defaults.ammo).map(([ammoId, fallback]) => [
@@ -979,6 +980,7 @@
     key: SAVE_KEY,
     schema: SAVE_SCHEMA,
     defaults: defaultProfile,
+    currencyLimits,
     normalize: normalizeProfile,
     load,
     save,

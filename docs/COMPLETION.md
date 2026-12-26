@@ -195,7 +195,7 @@ Le pilote se déplace au clavier et vise en lisant les positions et la grille. I
 | Katana et kunais en 2D, 20 recharges, pas de 33 ms | 60,97 | 44,24 | 15,30 |
 | Katana et kunais en 2D, 20 recharges, pas de 16,67 ms | 65,50 | 50,72 | 15,30 |
 
-Les 5 530 mon garantis et les 780 mon des contrats couvrent les 1 650 mon des installations. Les deux stratégies atteignent le niveau 5 dans les quatre bâtiments et le rang +5 au katana sans rejouer une zone. Avec 56 tirs et aucun achat de munitions, il reste 4 660 mon. Avec 298 à 302 tirs, les vingt recharges coûtent 2 310 mon et laissent 2 350 mon. Dans les douze essais avec les nouvelles phases de boss, Akio consomme les 14 provisions disponibles sur ce parcours. Les provisions facultatives des héritages et des marchands restent à évaluer en partie réelle.
+Les 5 530 mon garantis et les 780 mon des contrats couvrent les 1 650 mon des installations. Les deux stratégies atteignent le niveau 5 dans les quatre bâtiments et le rang +5 au katana sans rejouer une zone. Avec 56 tirs et aucun achat de munitions, il reste 4 660 mon. Avec 297 à 301 tirs, les vingt recharges coûtent 2 295 mon et laissent 2 365 mon. Dans les douze essais avec les nouvelles phases de boss, Akio consomme les 14 provisions disponibles sur ce parcours. Les provisions facultatives des héritages et des marchands restent à évaluer en partie réelle.
 
 Ce contrôle porte sur la route principale. Les trois traversées assistées décrites dans le tableau suivant restent utiles pour isoler les transitions et la persistance. Les missions annexes, la durée de découverte et les erreurs de visée humaines peuvent changer ces résultats.
 
@@ -207,11 +207,17 @@ sept réserves de 8 mon et six ateliers de tamahagane sont indépendants des
 coffres. Le pilote des douze campagnes ci-dessus n’entre pas dans les relais.
 Il n’évalue donc ni ces gains ni le temps de résolution des énigmes. Les
 28 gravures souterraines rapportent jusqu’à **28 cendres du Yomi**. Les
-56 services de rue ajoutent jusqu’à **672 mon**. Ces récompenses facultatives
+56 services de rue ajoutent jusqu’à **672 mon**. Les 28 ailes ouest contiennent
+huit yomogi, sept lots de 16 mon, sept tamahaganes et six cendres. La protection
+des ateliers rapporte jusqu’à 28 provisions. Ces récompenses facultatives
 restent en dehors du calcul de la chronique et du parcours économique testé.
 
 | Domaine | Résultat | Portée de la vérification |
 |---|---|---|
+| [Passages secrets](etages.jpg) | 28/28 plans, loquets et caches, 111 appuis | Accès séparé du coffre et du reliquaire. Reprise d’une ancienne partie, inventaire plein, gain unique et deux formats tactiles. |
+| [Contres et projections](contre-attaques.jpg) | 12/12 chefs, cinq ripostes | À chacune des deux cadences, 60 situations de deuxième phase, 12 formes finales et quatre projections. Les essais règlent les PV pour isoler les seuils. |
+| [Vie des rues](rues-vivantes.jpg) | 28/28 ateliers consolidés, 89 attaches, 12 phénomènes | 28 reprises en cours d’alerte, 28 échanges avec les habitants et 28 primes uniques. Deux formats tactiles et une réserve pleine. |
+| [Profondeur et éclairage mobile](hauteurs.jpg) | 84 cadrages, 28/28 zones en mouvement réduit et 85/85 cartes de lumière | Deux plans supplémentaires par zone. Sur les 17 intérieurs FPS, comparaison de 1 224 000 pixels avec le calcul direct. |
 | [Souterrains](souterrains.jpg) | 28/28 grilles et reliquaires, 56/56 sorties | 232 sauts, sept familles de mécanismes. Les grilles ouvertes et les gravures sont conservées au chargement. |
 | [Attaques combinées](combats-coordonnes.jpg) | 10 scénarios de duo, 8 pièces d’armure détachées et 18 contacts au sol à chaque cadence | Essais à 33 et 16,67 ms par pas. Parade, saut, déplacement latéral, interruption et chute des pièces détachées. |
 | [Métiers de rue](vie-quotidienne.jpg) | 56/56 services payés, 14 gestes, 38 contacts | 56 interruptions, deux reprises de sauvegarde et vérification de la remise après changement de service. |
@@ -239,7 +245,7 @@ restent en dehors du calcul de la chronique et du parcours économique testé.
 | Parade à un seul appui | 36/36 impacts | Frappes à 5 ms de part et d’autre de la limite, en 2D et FPS, à trois cadences. Les fenêtres sont de 250, 180 et 130 ms. Les épreuves du refuge gardent 180 ms. |
 | Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | Le chrono persiste à la pause et après défaite sans écraser les PV du foyer. Contrôle de la migration, de la récupération de la copie de secours, du quota et des doubles récompenses. Le secours en mémoire reste temporaire. |
 | Exploration 2D | 264/264 plateformes, 14/14 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 830 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
-| Décors | 28 ambiances, 234 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent huit plans, les huit zones panoramiques en ont sept. |
+| Décors | 28 ambiances, 234 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent dix plans, les huit zones panoramiques en ont neuf. |
 | [Peuplement 2D](decors-2d.jpg) | 830 placements et 120 modèles sur les 28 zones | 278 ajouts, dont 214 utilisent les [16 nouveaux dessins](objets-du-quotidien.jpg). Hors fonds et portes, la couverture de la route passe de 51,44 % à 67,14 %. Les intervalles libres de 128 px ou plus passent de 151 à 57. |
 | [Abords des portes](raccords-seuils.jpg) | 13 ajouts après les [24 précédents](seuils-2d.jpg) | Avec les entrées visibles, les intervalles de 128 px ou plus passent de 12 à 4 puis à 0. En compatibilité, [13 portillons](portillons-2d.jpg) évitent les chevauchements. |
 | [Décors réactifs](decors-reactifs.jpg) | 183/183 objets dans 28 zones, 244/244 dans 17 intérieurs | 233 effets de zone directs. Contrôle de la portée, des obstacles et de la reprise des 427 destructions. Les réserves, les appuis et les arènes du refuge sont exclus. |
@@ -270,11 +276,11 @@ restent en dehors du calcul de la chronique et du parcours économique testé.
 | Pack modulaire | 34 590 PNG et 509 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 9 surfaces, 46 signaux d’interaction et 3 d’escorte | 226 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
+| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 9 surfaces, 50 signaux d’interaction et 3 d’escorte | 230 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
 | [Rendu tactile](AUDIT_VISUEL.md#mesures-de-rendu-tactile) | 25/25 comparaisons de scènes et 51/51 de couloirs identiques au pixel près | Comparaison avec et sans optimisation sous Chromium. Sur les 51 vues, 39 % de lignes de sol et de plafond en moins à transférer. Vérification des raccourcis, orages et extinctions de quatre sources. La mesure facultative en jeu couvre les 120 derniers intervalles par vue. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](petits-ecrans.jpg) sur 16 formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 64 configurations Chromium. Les 992 zones tactiles font au moins 44 × 44 pixels. [Riposte à deux doigts](riposte-tactile.jpg), bascule de course en 2D et permutation pendant la marche. |
-| Chargement | 35,96 Mo puis 7,52 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
-| Distribution | 5 111/5 111 URL locales accessibles | Les 16 accessoires, les coordonnées du joug d’Aka-Ushi, le catalogue et les deux versions du registre du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+| Chargement | 35,96 Mo puis 7,58 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Distribution | 5 112/5 112 URL locales accessibles | Les 16 accessoires, les coordonnées du joug d’Aka-Ushi, le catalogue et les deux versions du registre du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 En FPS, le pilote lit la grille et l’état des attaques. Il alterne katana et kunais à intervalles de 180 ms ou combat au katana seul à intervalles de 120 ms en laissant passer un premier coup. Le minimum observé en Vétéran est de 65,9 PV dans la Matrice du Yomi aux deux cadences. L’essai a révélé un chargeur qui cherchait encore un flanc à portée de frappe et des tireurs incapables de se défendre au contact. Les deux comportements sont corrigés. Ces essais indépendants ne mesurent ni la difficulté ressentie ni l’épuisement des ressources en campagne continue.
 
@@ -347,7 +353,7 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 48 suites Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 52 suites Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 

@@ -65,6 +65,8 @@
     chronicle: document.getElementById("campaign-chronicle"),
     errandCount: document.getElementById("errand-count"),
     errandList: document.getElementById("errand-list"),
+    streetCount: document.getElementById("street-count"),
+    streetList: document.getElementById("street-list"),
     escortCount: document.getElementById("escort-count"),
     escortList: document.getElementById("escort-list"),
     villageCount: document.getElementById("village-count"),
@@ -438,7 +440,10 @@
       }
       dom.villageCount.textContent = `Relais ouverts · ${open}/${villages.length}`;
       dom.villageList.innerHTML = "<p>Sur la carte, repère les toits. Un foyer allumé attire une ronde. Sécurise la zone ou ramène les rescapés pour rouvrir le relais.</p>"
-        + "<p>Entre au comptoir pendant une accalmie. Cherche les mécanismes de l’étage, puis saute jusqu’à la réserve. Le journal conserve tes trouvailles à la reprise au foyer.</p>"
+        + "<p>Entre au comptoir pendant une accalmie. Saute entre les paliers et active les mécanismes de l’étage pour accéder à la réserve de droite.</p>"
+        + '<p id="wing-count">Plans · ' + total("mapped") + "/28 Ailes ouest · "
+        + total("revealed") + "/28 Caches · " + total("bonus") + "/28</p>"
+        + "<p>Lis le plan sur le pupitre. Il révèle un loquet rose à l’étage. Tire-le pour ouvrir la galerie à gauche de la porte de rue.</p>"
         + '<p id="underground-count">Souterrains · ' + total("below") + "/28 Grilles · "
         + total("unlocked") + "/28 Gravures · " + total("vault") + "/28</p>"
         + "<p>La trappe bleue du rez-de-chaussée mène aux souterrains. Saute sur les corniches, ouvre la grille et cherche le reliquaire à droite. Chaque puits ramène au relais.</p>"
@@ -448,6 +453,7 @@
           const r = v.room;
           const progress = r?.prize ? "Souvenir · " + r.token : r?.open ? "Passage ouvert" : r?.visited ? "Visité" : "";
           const details = [r?.title, progress, r?.service && "Comptoir utilisé", v.reunion, banners];
+          if (r?.mapped) details.push(r.wingName, r.bonus ? "Cache · " + r.payout : r.revealed ? "Passage ouvert" : "Plan relevé");
           if (r?.below) details.push(r.cellar, r.vault ? "« " + r.engraving + " »" : r.unlocked ? "Grille ouverte" : "Grille fermée");
           return `<p>${escapeHtml(v.area)} · <b>${label}</b></p><small>${escapeHtml(details.filter(Boolean).join(" · "))}</small>`;
         }).join("") + (act.villages.some(v => v.room?.vault)
@@ -483,6 +489,21 @@
       };
       dom.passageList.innerHTML = group("Passerelles", "Allume les foyers de ces lieux.", bridges)
         + group("Cloisons", "Vise les fissures lumineuses de près et porte un coup lourd.", walls);
+    }
+    if (dom.streetCount && dom.streetList && snapshot.streets) {
+      const streets = snapshot.streets;
+      const jobs = streets.reduce((n, s) => n + Number(s.day) + Number(s.night), 0);
+      const safe = streets.filter(s => s.protected).length;
+      dom.streetCount.textContent = `Vie des rues · Services ${jobs}/${streets.length * 2} · Abris ${safe}/${streets.length}`;
+      const explain = "<p>Aide les équipes de jour (5 h – 17 h) et de nuit (17 h – 5 h). Préviens ensuite le responsable. Lors des intempéries, rejoins le losange orange et fixe chaque attache depuis le sol.</p>";
+      dom.streetList.innerHTML = explain + streets.map(s => {
+        const status = s.protected ? "Abri consolidé" : s.ready ? "Prévenir " + s.host
+          : s.step ? s.hazard + " · Attache " + s.step + "/" + s.anchors
+          : s.day || s.night ? "Risque local · " + s.hazard : "Aider une équipe";
+        const team = s.day && s.night ? "Jour et nuit" : s.day ? "Jour" : s.night ? "Nuit" : "Aucune relève";
+        return `<h4>${roman(s.act)} · ${escapeHtml(s.name)}</h4><p>${escapeHtml(s.title)} · ${escapeHtml(s.host)}</p>
+          <small>${team} · ${escapeHtml(status)}</small>`;
+      }).join("");
     }
     const mail = snapshot.mail || [];
     if (dom.errandCount && dom.errandList) {
