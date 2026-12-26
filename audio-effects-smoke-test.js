@@ -15,7 +15,8 @@ const effects = {
   playLanding: surfaces, playFootstep: surfaces, playDuel: ["start", "won", "lost"],
   playCombatCue: ["guard", "block", "guard-break", "dodge", "perfect-parry", "riposte"],
   playObjectiveCue: ["bell", "sluice", "generator", "overload", "snap", "embers", "memory", "sample",
-    "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech"],
+    "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech",
+    "brazier", "arc", "steam", "spores", "cones"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 
@@ -246,7 +247,7 @@ async function renderEffects() {
         assert.ok(stereo > 0 && mono > 0.01 && mono > peak * 0.7 && end < 0.25, JSON.stringify(cue));
       }
       if (method === "combo" || method === "shortcut" || String(cue).startsWith("supply-")
-          || ["lantern", "echo", "shortcut"].includes(cue)) {
+          || ["lantern", "echo", "shortcut", "brazier", "arc", "steam", "spores", "cones"].includes(cue)) {
         assert.ok(stereo > 0 && mono > 0.01 && end < 1, JSON.stringify(cue));
       }
       if (cue === "dodge") assert.ok(stereo > 0);

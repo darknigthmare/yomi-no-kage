@@ -18,7 +18,8 @@ async function test() {
       const response = await route.fetch();
       const body = (await response.text()).replace("window.KageGame =", `
         window.probe = { get game() { return game; }, ctx, currentWorldProps, requestBitmap,
-          drawModularWorldProp, drawSideDepthScene, currentSidePortals, sideDoorArt, shortcutGateWidth, drawPlatform };
+          bitmapAssets, currentSideEnvironmentIndex, drawModularWorldProp, drawBackProps, drawSideDepthScene,
+          currentSidePortals, sideDoorArt, shortcutGateWidth, drawPlatform };
         window.KageGame =`);
       await route.fulfill({ response, body });
     });
@@ -63,7 +64,23 @@ async function test() {
       }
       let joins = 0, wallsChecked = 0;
       let count = 0, near = 0, targets = 0, details = 0;
-      let routePixels = 0, freePixels = 0, longGaps = 0, longest = 0, legacyHidden = 0;
+      let routePixels = 0, legacyHidden = 0;
+      const current = { free: 0, longest: 0, longGaps: 0 };
+      const legacy = { ...current };
+      // Union des largeurs dessinées, portes comprises. Les raccourcis
+      // modifient à la fois les entrées visibles et les accessoires masqués.
+      function measure(stats, spans, start, end) {
+        let right = start;
+        spans.push([end, 0]);
+        for (const [x, width] of spans.sort(([a], [b]) => a - b)) {
+          const gap = Math.max(0, x - right);
+          if (gap >= 128) stats.longGaps++;
+          stats.longest = Math.max(stats.longest, gap);
+          stats.free += gap;
+          right = Math.max(right, x + width);
+          if (right >= end) break;
+        }
+      }
       const doorSpans = () => window.probe.currentSidePortals()
         .filter(p => !p.hideWorldPortal && !p.rescue)
         .map((p, index, doors) => {
@@ -80,12 +97,14 @@ async function test() {
         const spans = [...doors];
         KageGame.debug.setCampaignCompatibility(true);
         const legacyDoors = doorSpans();
+        const legacySpans = [...legacyDoors];
         const legacyIds = new Set(currentWorldProps().map(prop => prop.id));
         if (area.supply) check(legacyIds.has(area.supply.propId), id + " réserve masquée en compatibilité");
         KageGame.debug.setCampaignCompatibility(false);
         check(props.some(p => p.compositionRole === "roadside-detail"), id + " sans décor de proximité");
         const images = new Set(props.map(prop => prop.image));
-        await Promise.all(Array.from(images, image => requestBitmap(image).decode()));
+        const tiles = window.probe.bitmapAssets.platformTiles[window.probe.currentSideEnvironmentIndex()];
+        await Promise.all([...images, ...Object.values(tiles)].map(image => requestBitmap(image).decode()));
         const side = game.side;
         const walls = document.createElement("canvas");
         walls.width = area.width;
@@ -116,7 +135,11 @@ async function test() {
           check(rect?.length === 8, label + " image absente");
           checkContours(surface, label);
           const [sx, sy, sw, sh, dx, dy, w, h] = rect;
-          if (prop.depthBias > -35) spans.push([dx, w]);
+          // Les façades continues couvriraient à elles seules toute la rue.
+          if (prop.depthBias > -35) {
+            spans.push([dx, w]);
+            if (legacyIds.has(prop.id)) legacySpans.push([dx, w]);
+          }
           if (prop.compositionRole === "roadside-detail") {
             details++;
             check(prop.baselineY === 300 && prop.depthBias < 0
@@ -132,15 +155,12 @@ async function test() {
             if (hidden) legacyHidden++;
             check(!Object.values(area.spawns).some(q => overlaps(q.x, side.player.w)), label + " sur Akio");
             check(!area.checkpoints.some(q => overlaps(q.x - 30, 60)), label + " sur un foyer");
-            check(!area.enemies.some(q => q.y + (q.h || 24) > dy && overlaps(q.x, q.w || 20)), label + " sur un ennemi");
+            for (const q of area.enemies) {
+              if (q.y + (q.h || 24) <= dy || !overlaps(q.x, q.w || 20)) continue;
+              // Le fond d’une arène doit être peint avant toute la scène de combat.
+              check(q.boss && prop.layer === "back" && window.probe.drawBackProps([prop]), label + " sur un ennemi");
+            }
             check(!area.pickups.some(q => q.y + 12 > dy && overlaps(q.x - 12, 24)), label + " sur un objet");
-            // Inclure les pieds des pilotis dessinés sous le tablier.
-            const fill = ctx.fillRect;
-            ctx.fillRect = (x, y, width, height) => {
-              check(y + height <= dy || !overlaps(x, width), label + " sous un appui en " + x);
-            };
-            for (const platform of area.platforms) window.probe.drawPlatform(platform);
-            ctx.fillRect = fill;
           }
           check(dy + h === prop.bottomY && Math.abs(dx + w / 2 - x) <= 0.75, label + " ancrage");
           check(Math.abs(w - prop.width * prop.perspectiveScale) <= 0.5
@@ -158,9 +178,7 @@ async function test() {
           sample.drawImage(surface, sx, sy, sw, sh, 0, 0, w * 2, h * 2);
           const base = sample.getImageData(0, h * 2 - 3, w * 2, 3).data;
           check(base.some((v, i) => i % 4 === 3 && v >= 128), label + " flotte");
-          if (prop.objectiveTargetId) {
-            // Effacer du masque chaque décor peint après la cible par le vrai
-            // tri de la scène, dans la position défavorable (opacité pleine).
+          if (prop.objectiveTargetId || prop.compositionRole === "roadside-detail") {
             const opaque = () => {
               const pixels = sample.getImageData(0, 0, canvas.width, canvas.height).data;
               let n = 0;
@@ -170,6 +188,22 @@ async function test() {
             const total = opaque();
             sample.setTransform(2, 0, 0, 2, -dx * 2, -dy * 2);
             sample.globalCompositeOperation = "destination-out";
+            if (!prop.objectiveTargetId) {
+              // L’escalier dépasse le palier de collision. Retirer du masque
+              // les pixels peints des marches, en plus des pieds de pilotis.
+              const fill = ctx.fillRect;
+              ctx.fillRect = (x, y, width, height) => {
+                check(y + height <= dy || dx >= x + width || dx + w <= x, label + " sous un appui en " + x);
+              };
+              ctx.drawImage = (...args) => sample.drawImage(...args);
+              for (const platform of area.platforms) window.probe.drawPlatform(platform);
+              ctx.drawImage = original;
+              ctx.fillRect = fill;
+              check(opaque() === total, label + " masqué par une plateforme");
+              continue;
+            }
+            // Effacer du masque chaque décor peint après la cible par le vrai
+            // tri de la scène, dans la position défavorable (opacité pleine).
             let found = false;
             ctx.drawImage = function(image, ...args) {
               const source = image.kageScenerySource || image;
@@ -187,20 +221,11 @@ async function test() {
             panels++;
           }
         }
-        // Union des largeurs dessinées sur le trajet jouable, portes comprises.
-        // Exclure les façades continues qui couvriraient toute la rue.
+        const start = Math.max(0, area.minX);
         const end = Math.min(area.width, area.maxX);
-        let right = Math.max(0, area.minX);
-        routePixels += end - right;
-        spans.push([end, 0]);
-        for (const [x, width] of spans.sort(([a], [b]) => a - b)) {
-          const gap = Math.max(0, x - right);
-          if (gap >= 128) longGaps++;
-          longest = Math.max(longest, gap);
-          freePixels += gap;
-          right = Math.max(right, x + width);
-          if (right >= end) break;
-        }
+        routePixels += end - start;
+        measure(current, spans, start, end);
+        measure(legacy, legacySpans, start, end);
         if (!panels) continue;
         wallsChecked++;
         const band = wallCtx.getImageData(0, 268, area.width, 30).data;
@@ -216,13 +241,16 @@ async function test() {
         }
       }
       for (const file of Object.keys(KageLevels.roadsideSprites)) check(files.has(file), file + " inutilisé");
+      const coverage = stats => Math.round((1 - stats.free / routePixels) * 10000) / 100;
       return { count, sources: files.size, near, targets, details, joins, wallsChecked,
-        longGaps, longest, legacyHidden, coveredPercent: Math.round((1 - freePixels / routePixels) * 10000) / 100,
+        longGaps: current.longGaps, longest: current.longest, coveredPercent: coverage(current), legacyHidden,
+        legacyLongGaps: legacy.longGaps, legacyLongest: legacy.longest, legacyCoveredPercent: coverage(legacy),
         contours: contours.size, packs: [...packs].sort(), correctedPixels };
     });
     assert.deepEqual(errors, []);
-    assert.ok(result.count >= 817 && result.sources >= 120 && result.targets >= 25 && result.details >= 265);
-    assert.ok(result.longGaps <= 4 && result.longest <= 155, "Trop de vides de 128 px ou plus");
+    assert.ok(result.count >= 830 && result.sources >= 120 && result.targets >= 25 && result.details >= 278);
+    assert.equal(result.longGaps, 0, "Vide de 128 px ou plus sur la campagne");
+    assert.equal(result.legacyLongGaps, 0, "Vide de 128 px ou plus avec les anciens accès");
     assert.ok(result.legacyHidden > 0, "Les anciens raccourcis ne sont pas testés");
     // 187 panneaux sur neuf façades. Les deux autres shōji sont autonomes.
     assert.ok(result.near >= 19 && result.wallsChecked >= 9);

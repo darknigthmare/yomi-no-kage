@@ -121,6 +121,15 @@
   const settingsAmbience = document.getElementById("settings-ambience-volume");
   const settingsMuted = document.getElementById("settings-muted");
   const settingsQuality = document.getElementById("settings-quality");
+  const settingsMeasure = document.getElementById("settings-measure");
+  const frameReport = document.getElementById("frame-report");
+  const settingsDifficulty = document.getElementById("settings-difficulty");
+  const difficultyNote = document.getElementById("difficulty-note");
+  const difficultyNotes = {
+    story: "Dégâts reçus réduits de 30 %. Le ki revient 20 % plus vite. Parade de 250 ms.",
+    standard: "Dégâts et récupération du ki habituels. Parade de 180 ms.",
+    veteran: "Dégâts reçus augmentés de 25 %. Le ki revient 10 % moins vite. Parade de 130 ms.",
+  };
   const settingsReducedMotion = document.getElementById("settings-reduced-motion");
   const settingsScreenShake = document.getElementById("settings-screen-shake");
   const settingsHighContrast = document.getElementById("settings-high-contrast");
@@ -157,6 +166,7 @@
       highContrast: false,
       textScale: "normal",
       quality: "auto",
+      difficulty: "standard",
     };
     try {
       const value = JSON.parse(window.localStorage?.getItem(settingsStorageKey) || "null");
@@ -176,6 +186,7 @@
         highContrast: Boolean(value.highContrast),
         textScale: value.textScale === "large" ? "large" : "normal",
         quality: ["high", "medium", "low"].includes(value.quality) ? value.quality : "auto",
+        difficulty: Object.hasOwn(difficultyNotes, value.difficulty) ? value.difficulty : "standard",
       };
     } catch (_) {
       return defaults;
@@ -271,6 +282,8 @@
     if (settingsHighContrast) settingsHighContrast.checked = preferences.highContrast;
     if (settingsTextScale) settingsTextScale.value = preferences.textScale;
     if (settingsQuality) settingsQuality.value = preferences.quality;
+    if (settingsDifficulty) settingsDifficulty.value = preferences.difficulty;
+    if (difficultyNote) difficultyNote.textContent = difficultyNotes[preferences.difficulty];
     syncMotionPreference();
 
     const audio = window.gameAudio;
@@ -296,6 +309,7 @@
         reducedMotion: effectiveReducedMotion(),
         screenShake: preferences.screenShake,
         quality: preferences.quality,
+        difficulty: preferences.difficulty,
       },
     }));
 
@@ -383,12 +397,23 @@
     newGameConfirmReturnFocus = null;
   }
 
+  function refreshFrameReport() {
+    if (!frameReport || !settingsMeasure) return;
+    const results = window.KageGame?.frameReport?.(settingsMeasure.checked) || [];
+    frameReport.textContent = !settingsMeasure.checked ? "" : results.length
+      ? results.map(row => `${row.mode === "side" ? "2D" : "FPS"} · ${row.fps} i/s en moyenne sur ${row.frames} images. 95 % des images en ${row.p95} ms ou moins.`).join(" ")
+      : "Jouez puis rouvrez les paramètres pour voir les 120 dernières images de chaque vue. Les mesures restent sur cet appareil.";
+  }
+
+  settingsMeasure?.addEventListener("change", refreshFrameReport);
+
   function openSettings() {
     if (!settingsScreen || settingsScreen.classList.contains("active")) return;
     settingsReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : settingsButton;
     settingsSourceOverlay = settingsReturnFocus?.closest?.(".screen-overlay.active")
       || (titleScreen?.classList.contains("active") ? titleScreen : null);
     applyPreferences();
+    refreshFrameReport();
     if (settingsSourceOverlay) {
       settingsSourceOverlay.setAttribute("aria-hidden", "true");
       settingsSourceOverlay.inert = true;
@@ -465,6 +490,11 @@
 
   settingsQuality?.addEventListener("change", () => {
     preferences.quality = settingsQuality.value;
+    applyPreferences({ announce: true });
+  });
+
+  settingsDifficulty?.addEventListener("change", () => {
+    preferences.difficulty = settingsDifficulty.value;
     applyPreferences({ announce: true });
   });
 

@@ -74,7 +74,17 @@
   const PLAYER_INTERACTION_DURATION = 0.48;
   const LIGHT_ATTACK_POSES = ["attack", "combo2", "combo3"];
   const ATTACK_POSES = [...LIGHT_ATTACK_POSES, "counter", "heavy"];
-  const PLAYER_PARRY_WINDOW = 0.18;
+  const DIFFICULTIES = {
+    story:    { damage: 0.70, recovery: 1.20, parry: 0.25 },
+    standard: { damage: 1,    recovery: 1,    parry: 0.18 },
+    veteran:  { damage: 1.25, recovery: 0.90, parry: 0.13 },
+  };
+  let campaignDifficulty = "standard";
+
+  // Les records du refuge sont comparables quel que soit le profil choisi.
+  function combatRules() {
+    return game.duel ? DIFFICULTIES.standard : DIFFICULTIES[campaignDifficulty];
+  }
   const PLAYER_GUARD_DURATION = 0.48;
   const PLAYER_PARRY_REACTION = 0.26;
   const PLAYER_COUNTER_WINDOW = 0.72;
@@ -2253,6 +2263,7 @@
       consumedCheckpointIds: new Set(),
       takenPickupIds: new Set(),
       openedSupplyIds: new Set(),
+      brokenScenery: new Map(),
       restoringProgress: false,
       loadout,
       activeWeaponSlot: "primary",
@@ -2863,6 +2874,7 @@
         visitedAreas: [...new Set(game.side?.visitedAreas || [])],
         takenPickupIds: [...game.takenPickupIds],
         openedSupplyIds: [...game.openedSupplyIds],
+        brokenSceneryIds: [...game.brokenScenery.keys()],
         consumedCheckpointIds: [...game.consumedCheckpointIds],
         started: patch.started !== false,
         completed: Boolean(game.epilogue || patch.completed),
@@ -2910,6 +2922,7 @@
     game.timeByAct = progress.timeByAct || {};
     game.takenPickupIds = new Set(progress.takenPickupIds || []);
     game.openedSupplyIds = new Set(progress.openedSupplyIds || []);
+    game.brokenScenery = new Map((progress.brokenSceneryIds || []).map(id => [id, -1]));
     for (const mission of game.fps.missions) {
       if (mission.detour && game.takenPickupIds.has(mission.detour.id)) openFpsShortcut(mission);
     }
@@ -4841,6 +4854,10 @@
     game.comboTimer = Math.max(0, game.comboTimer - dt);
     if (game.comboTimer <= 0 && game.attackTimer <= 0) game.comboStep = 0;
     game.guardTimer = Math.max(0, game.guardTimer - dt);
+    // Un coup et la fin de la parade peuvent tomber entre les deux mêmes
+    // images. Comparer les instants d'impact au lieu de perdre une image.
+    game.parryExpiredAgo = game.parryTimer > 0 && game.parryTimer <= dt
+      ? dt - game.parryTimer : Infinity;
     game.parryTimer = Math.max(0, game.parryTimer - dt);
     game.counterTimer = Math.max(0, game.counterTimer - dt);
     game.dodgeTimer = Math.max(0, game.dodgeTimer - dt);
@@ -4912,7 +4929,7 @@
       game.stamina = Math.min(
         100,
         game.stamina
-          + (guarding ? 6 : 19) * contaminationStaminaRegenMultiplier() * dt,
+          + (guarding ? 6 : 19) * contaminationStaminaRegenMultiplier() * combatRules().recovery * dt,
       );
     }
 
@@ -5662,6 +5679,7 @@
               material: profile.family === "spirit" ? "spirit" : enemy.impactMaterial,
               mode: "side",
               direction: Math.sign(dx) || enemy.facing,
+              impactAge: (progress - profile.activeAt) * enemy.attackDuration,
               postureDamage: profile.postureDamage,
               attackKind: profile.attackKind,
             });
@@ -5772,11 +5790,107 @@
     return supply && !game.openedSupplyIds.has(supply.id) ? supply : null;
   }
 
-  function canStrikeSupply(player, supply, reach) {
+  function canStrikeSideProp(player, x, reach) {
     const center = player.x + player.w / 2;
-    const dx = supply.x - center;
+    const dx = x - center;
     return Math.abs(dx) < reach + 4 && (Math.sign(dx) === player.facing || Math.abs(dx) < 12)
-      && Math.abs(player.y + player.h - SIDE_GROUND_Y) < 30 && !sideStrikeBlocked(center, supply.x);
+      && Math.abs(player.y + player.h - SIDE_GROUND_Y) < 30 && !sideStrikeBlocked(center, x);
+  }
+
+  // Les objets de décor n'absorbent aucun coup destiné à un adversaire.
+  // Seuls le feu, la vapeur, les spores et les arcs interrompent une attaque.
+  const SCENERY_MATERIAL = {
+    "wicker-baskets": "wood", "tonneau-provisions": "wood", "sake-casks": "wood",
+    "bound-rice-sheaf": "straw", "straw-bales": "straw", "tas-paille": "straw",
+    "bambous-coupes": "wood", "tea-bench": "wood", "brasero-fer": "fire", "courier-bot": "arc",
+    "battery-bank": "arc", "damaged-power-relay": "arc", "emergency-generator": "arc",
+    "coolant-pipe": "mist", "rainwater-pump": "mist",
+    "infected-root-cluster": "spores", "racines-contaminees": "spores",
+    "mushroom-stump": "spores", "traffic-cones": "cones",
+  };
+  const SCENERY_BURSTS = {
+    fire:   { color: "#ff9135", core: "#fff2a1", stun: 0.8,  cue: "brazier" },
+    arc:    { color: "#41cdff", core: "#efffff", stun: 1.15, cue: "arc" },
+    spores: { color: "#cda4ff", core: "#fae5ff", stun: 0.9,  cue: "spores" },
+    mist:   { color: "#8fc7e5", core: "#f5ffff", stun: 1,    cue: "steam" },
+  };
+
+  function isReactiveDetail(prop, area) {
+    return prop.compositionRole === "roadside-detail" && prop.layer === "world"
+      && prop.id !== area?.supply?.propId && Boolean(SCENERY_MATERIAL[prop.file]);
+  }
+
+  function breakScenery(prop, mission = null) {
+    if (!mission && !isReactiveDetail(prop, currentSideArea())) return;
+    const material = SCENERY_MATERIAL[prop.file];
+    if (!material || game.duel || game.brokenScenery.has(prop.id)) return;
+    game.brokenScenery.set(prop.id, game.settings?.reducedMotion ? -1 : game.elapsed);
+    const burst = SCENERY_BURSTS[material];
+    const x = mission ? prop.x : prop.x + prop.width / 2;
+    if (burst) {
+      playAudio("playObjectiveCue", burst.cue);
+      for (const e of (mission || game.side).enemies) {
+        if (!isEnemyAlive(e) || e.boss || isMassiveEnemy(e)) continue;
+        const ex = mission ? e.x : e.x + e.w / 2;
+        if (mission ? Math.hypot(ex - x, e.y - prop.y) > 2.25 || !lineOfSight(mission, x, prop.y, ex, e.y)
+          : Math.hypot(ex - x, e.y + e.h - SIDE_GROUND_Y) > 112 || sideStrikeBlocked(x, ex)) continue;
+        e.attack = 0;
+        e.hurtTimer = Math.max(e.hurtTimer || 0, burst.stun);
+        e.attackCooldown = Math.max(e.attackCooldown, burst.stun + 0.25);
+        e.flash = 0.16;
+      }
+    } else if (mission || material === "cones") {
+      playAudio("playObjectiveCue", material === "cones" ? "cones" : "supply-wood");
+    } else shatterProp(x, material);
+    if (mission && FPS_PROP_LIGHTS[prop.file]) fpsInterior.light = bakeFpsLight(fpsInterior);
+    persistRunProgress();
+  }
+
+  function sideSceneryTarget(reach, projectile = null) {
+    const area = currentSideArea();
+    if (!area) return;
+    const p = game.side.player;
+    const shortcuts = game.campaignCompatibilityMode ? legacyDoorFootprints() : null;
+    let best = projectile ? projectile.firstHit : Infinity;
+    let target;
+    for (const prop of area.props) {
+      if (!isReactiveDetail(prop, area) || game.brokenScenery.has(prop.id)
+          || !worldPropIsVisible(prop, shortcuts)) continue;
+      const x = prop.x + prop.width / 2;
+      if (projectile) {
+        const { start, startY, travel, rise } = projectile;
+        const t = sideHitTime(start, startY, travel, rise, prop.x + 2, prop.x + prop.width - 2,
+          SIDE_GROUND_Y - 32, SIDE_GROUND_Y);
+        if (t >= best || sideStrikeBlocked(start, x)) continue;
+        best = t;
+      } else {
+        const distance = Math.abs(x - p.x - p.w / 2);
+        if (distance >= best || !canStrikeSideProp(p, x, reach + prop.width * 0.24)) continue;
+        best = distance;
+      }
+      target = prop;
+    }
+    return target;
+  }
+
+  function breakFpsScenery(mission, reach, victim) {
+    if (game.duel || fpsInterior?.mission !== mission) return;
+    const p = mission.player;
+    const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+    let best = victim ? (victim.x - p.x) * cos + (victim.y - p.y) * sin : Infinity;
+    let target;
+    for (const prop of fpsInterior.props) {
+      if (!SCENERY_MATERIAL[prop.file] || game.brokenScenery.has(prop.id)) continue;
+      const dx = prop.x - p.x, dy = prop.y - p.y;
+      const depth = dx * cos + dy * sin;
+      if (depth <= 0.6 || depth >= 9 || depth > reach || depth >= best) continue;
+      // Même largeur à l'écran que drawFpsSceneObjects, hors marge transparente.
+      const offset = Math.abs(dy * cos - dx * sin);
+      if (offset > prop.width * H * Math.tan(FOV / 2) / W || !lineOfSight(mission, p.x, p.y, prop.x, prop.y)) continue;
+      best = depth;
+      target = prop;
+    }
+    if (target) breakScenery(target, mission);
   }
 
   function restoreSupplyDrop(supply) {
@@ -5791,11 +5905,12 @@
   function openSupply(supply) {
     game.openedSupplyIds.add(supply.id);
     restoreSupplyDrop(supply);
-    shatterProp(supply.x, supply.material, true);
+    shatterProp(supply.x, supply.material, supply.id);
     persistRunProgress();
   }
 
-  function shatterProp(x, material, sealed = false) {
+  function shatterProp(x, material, supplyId = null) {
+    const sealed = Boolean(supplyId);
     playAudio("playObjectiveCue", "supply-" + (material === "straw" ? "wood" : material));
     if (!game.settings?.reducedMotion) {
       const palette = material === "wood" ? ["#f3c07d", "#975832", "#603822"]
@@ -5806,7 +5921,7 @@
       for (let i = 0; i < count; i++) {
         const life = (sealed ? 0.25 : 0.45) + Math.random() * 0.38;
         game.side.particles.push({
-          kind: "splinter", x: sealed ? x : x + (Math.random() - 0.5) * 50,
+          kind: "splinter", supplyId, x: sealed ? x : x + (Math.random() - 0.5) * 50,
           y: SIDE_GROUND_Y - (sealed ? 16 : 28), life, max: life,
           vx: (Math.random() - 0.5) * (sealed ? 156 : 300), vy: -42 - Math.random() * (sealed ? 95 : 175),
           color: sealed && i < 3 ? "#eb4935" : palette[i % 3], size: (sealed ? 2 : 5) + i % 4,
@@ -5859,6 +5974,8 @@
         SIDE_GROUND_Y - 34, SIDE_GROUND_Y) < firstHit && !sideStrikeBlocked(start, supply.x)) {
         openSupply(supply);
       }
+      const prop = sideSceneryTarget(0, { start, startY, travel, rise, firstHit });
+      if (prop) breakScenery(prop);
       if (victim) {
         hitEnemy(victim, projectile.damage, {
           mode: "side",
@@ -5939,7 +6056,7 @@
         } else {
           const before = game.health;
           game.health = Math.min(100, game.health + (item.amount || 28));
-          pickupMessage = `DÉCOCTION DE YOMOGI +${game.health - before}`;
+          pickupMessage = `DÉCOCTION DE YOMOGI +${Math.ceil(game.health) - Math.ceil(before)}`;
         }
         game.score += 100;
         if (item.kind === "fragment") signalAt("fragment", item.x, item.y + 8);
@@ -6035,7 +6152,7 @@
       game.stamina = Math.min(
         100,
         game.stamina
-          + (guarding ? 5 : 17) * contaminationStaminaRegenMultiplier() * dt,
+          + (guarding ? 5 : 17) * contaminationStaminaRegenMultiplier() * combatRules().recovery * dt,
       );
     }
 
@@ -6607,6 +6724,7 @@
               mode: "fps",
               sourceX: enemy.x,
               sourceY: enemy.y,
+              impactAge: (progress - profile.activeAt) * enemy.attackDuration,
               postureDamage: profile.postureDamage,
               attackKind: profile.attackKind,
             });
@@ -6644,7 +6762,11 @@
           const partner = game.duel?.pair && mission.enemies[1 - enemy.engagementSlot];
           const crowded = partner && isEnemyAlive(partner) && distance > profile.reach
             && Math.hypot(enemy.x - partner.x, enemy.y - partner.y) < fpsEnemySpacing(enemy, partner);
-          const flank = !enemy.duelist || (partner && !profile.ranged && (crowded || attackLaneBlocked));
+          // Une fois à portée et la voie libre, le combattant se tourne
+          // vers Akio. Chercher encore un flanc lui ferait perdre sa cible.
+          const flank = enemy.duelist
+            ? partner && !profile.ranged && (crowded || attackLaneBlocked)
+            : profile.ranged || distance > profile.reach || attackLaneBlocked;
           const engagementGoal = flank && ai.targetVisible && distance < profile.reach + 2
             ? fpsEngagementGoal(mission, enemy, profile)
             : null;
@@ -6674,18 +6796,18 @@
           } else {
             ai.heading = targetHeading;
           }
-          if (enemy.duelist && retreating) ai.heading = targetHeading;
-          // Si Akio maintient la pression, un duelliste à distance se défend
-          // après une courte retraite, même contre le mur du fond.
+          if (retreating) ai.heading = targetHeading;
+          // Un tireur acculé se défend après une demi-seconde, même si
+          // son déplacement latéral ne lui permet pas de reprendre du recul.
           const tooClose = profile.ranged && distance < profile.minRange * 0.72;
-          enemy.pressureTime = enemy.duelist && ai.targetVisible && tooClose
+          enemy.pressureTime = ai.targetVisible && tooClose
             ? (enemy.pressureTime || 0) + dt : 0;
           if (
             ai.targetVisible
             && distance <= profile.reach + 0.12
             && !attackLaneBlocked
             && (!tooClose || enemy.pressureTime >= 0.5)
-            && (!shouldReposition || !moved)
+            && (!shouldReposition || !moved || enemy.pressureTime >= 0.5)
             && enemy.attackCooldown <= 0
           ) {
             ai.heading = targetHeading;
@@ -6826,7 +6948,7 @@
     if (active) {
       interruptPlayerAction();
       game.guardTimer = PLAYER_GUARD_DURATION;
-      game.parryTimer = PLAYER_PARRY_WINDOW;
+      game.parryTimer = combatRules().parry;
       game.attackTimer = 0;
       game.rangedViewTimer = 0;
       game.attackCooldown = Math.max(game.attackCooldown, 0.08);
@@ -6998,7 +7120,11 @@
       const p = game.side.player;
       const center = p.x + p.w / 2;
       const supply = sealedSupply();
-      if (supply && canStrikeSupply(p, supply, spec.sideReach)) openSupply(supply);
+      if (supply && canStrikeSideProp(p, supply.x, spec.sideReach)) openSupply(supply);
+      else {
+        const prop = sideSceneryTarget(spec.sideReach);
+        if (prop) breakScenery(prop);
+      }
       // Garder la portée mesurée sur les ennemis de 16 px. Sur une grande
       // silhouette, le flanc exposé reçoit le coup avant le centre du corps.
       const distance = enemy => Math.max(0,
@@ -7024,6 +7150,7 @@
     } else {
       const mission = currentMission();
       const target = nearestFpsTarget(mission, spec.fpsReach, 0.5);
+      breakFpsScenery(mission, spec.fpsReach, target);
       if (target) {
         hitEnemy(target, weaponDamageAgainst(target, spec), {
           mode: "fps",
@@ -7093,6 +7220,7 @@
       const maxDistance = rangedSpec.maxDistance;
       const maxAngle = rangedSpec.maxAngle;
       const target = nearestFpsTarget(mission, maxDistance, maxAngle);
+      breakFpsScenery(mission, maxDistance, target);
       if (target) hitEnemy(target, rangedDamage, {
         mode: "fps",
         ranged: true,
@@ -7350,13 +7478,14 @@
     const omamori = game.loadout?.omamori || [];
     const cinderCharm = omamori.includes("cendre") || game.loadout?.charm === "omamori-cendre";
     const armorReduction = game.loadout?.armor === "do-maru-voyage" ? 0.88 : 1;
-    let incomingDamage = Math.max(0, Number(amount) || 0) * armorReduction;
+    let incomingDamage = Math.max(0, Number(amount) || 0) * armorReduction * combatRules().damage;
     if (material === "spirit" && cinderCharm) incomingDamage *= 0.72;
 
     const guarding = isPlayerGuarding() && attackInsideGuardArc(source);
-    if (guarding && game.parryTimer > 0) {
+    if (guarding && (game.parryTimer > 0 || source.impactAge >= game.parryExpiredAgo)) {
       const attacker = source.attacker;
       game.perfectParries += 1;
+      game.parryExpiredAgo = Infinity;
       game.parryTimer = 0;
       game.counterTimer = PLAYER_COUNTER_WINDOW;
       requestBitmap((game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular).counter);
@@ -7954,6 +8083,7 @@
     }
   }
 
+  const touchDisplay = window.matchMedia?.("(pointer: coarse)");
   const compactMap = window.matchMedia?.("(pointer: coarse), (max-width: 760px), (max-height: 520px)");
   const portraitMap = window.matchMedia?.("(max-width: 520px) and (orientation: portrait)");
 
@@ -8753,10 +8883,19 @@
     if (!entrance) {
       const supply = sealedSupply();
       const p = game.side.player;
-      if (!supply || game.attackTimer > 0 || Math.abs(p.x + p.w / 2 - supply.x) > 66) return;
+      if (game.attackTimer > 0 || Math.abs(p.y + p.h - SIDE_GROUND_Y) >= 30) return;
       const reach = baseSideReach(normalizedWeaponStats(currentPlayerWeapon()));
-      if (!canStrikeSupply(p, supply, reach)) return;
-      const x = clamp(supply.x - cam, 78, W - 78);
+      let center, hint;
+      if (supply && canStrikeSideProp(p, supply.x, reach)) {
+        center = supply.x;
+        hint = "J · Briser le sceau";
+      } else {
+        const target = sideSceneryTarget(reach);
+        if (!target || !SCENERY_BURSTS[SCENERY_MATERIAL[target.file]]) return;
+        center = target.x + target.width / 2;
+        hint = "J · Étourdir les ennemis";
+      }
+      const x = clamp(center - cam, 78, W - 78);
       ctx.save();
       ctx.fillStyle = "rgba(14, 11, 18, .9)";
       ctx.fillRect(x - 73, 185, 146, 17);
@@ -8764,7 +8903,7 @@
       ctx.fillRect(x - 73, 185, 2, 17);
       ctx.font = "bold 9px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(controlPrompt("J · Briser le sceau"), x, 197, 138);
+      ctx.fillText(controlPrompt(hint), x, 197, 138);
       ctx.restore();
       return;
     }
@@ -8852,7 +8991,7 @@
     return surface;
   }
 
-  function drawParallaxLayer(image, cam, factor, focus, anchor, baseline, padding = 0) {
+  function parallaxPlacement(image, cam, factor, focus, anchor, baseline, padding = 0) {
     if (!bitmapReady(image)) return false;
     const minimum = currentSideArea()?.cameraMinX || 0;
     const span = Math.max(0, game.side.width - W - minimum);
@@ -8864,9 +9003,28 @@
     const stationary = game.settings?.reducedMotion;
     const distance = stationary ? span / 2 : clamp(cam - minimum, 0, span);
     const offset = Math.round((width - W - travel) * focus + distance * factor);
-    ctx.drawImage(scenerySurface(image), -offset, baselineY, width, height);
-    return { x: -offset, y: baselineY, width, height };
+    return { image, x: -offset, y: baselineY, width, height };
   }
+
+  function paintLayer(target, placement) {
+    if (!placement) return false;
+    const { image, x, y, width, height } = placement;
+    target.drawImage(scenerySurface(image), x, y, width, height);
+    return true;
+  }
+
+  function mobileLayer(width) {
+    const layer = document.createElement("canvas");
+    layer.width = width;
+    layer.height = canvas.height;
+    const c = layer.getContext("2d", { alpha: false });
+    if (!c) return null;
+    c.setTransform(width / W, 0, 0, RENDER_SCALE_Y, 0, 0);
+    c.imageSmoothingEnabled = false;
+    return { canvas: layer, context: c };
+  }
+
+  let distantLayers;
 
   function drawSideBackdrop(cam, scene) {
     const index = currentSideEnvironmentIndex();
@@ -8877,22 +9035,24 @@
     const mistShift = weather?.mistShift ?? 0;
     const ambient = game.settings?.reducedMotion ? 0 : cam;
     ctx.save();
-    ctx.fillStyle = "#0d101a";
-    ctx.fillRect(0, 0, W, H);
+    if (view || !layers) {
+      ctx.fillStyle = "#0d101a";
+      ctx.fillRect(0, 0, W, H);
+    }
     if (view) {
       // Le fond peint est vu latéralement. L'ossature et la vapeur se
       // déplacent indépendamment des fenêtres et des objets jouables.
-      const painted = drawParallaxLayer(view, cam, 0.103 * depth, focus, 0.12, 37, 30);
+      const painted = paintLayer(ctx, parallaxPlacement(view, cam, 0.103 * depth, focus, 0.12, 37, 30));
       if (!painted) {
         ctx.fillStyle = mist + "30";
         ctx.fillRect(0, 75, W, 150);
       }
       ctx.fillStyle = panorama === "archive" ? "#08091964" : "#0b0c1840";
       ctx.fillRect(0, 0, W, H);
-      drawSideMist(mist, ambient * 0.17 * depth, mistShift, 216);
+      drawSideMist(ctx, mist, mistPhase(mistShift - ambient * 0.17 * depth), 216);
       const { fittings, structure } = sideSceneryStrips(scene);
       if (panorama === "clinic") {
-        drawParallaxLayer(layers.near, cam, 0.205 * depth, focus, 0.93, 320, 15);
+        paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.93, 320, 15));
       } else {
         fittings?.(cam);
       }
@@ -8900,36 +9060,50 @@
     } else if (layers) {
       // Une fois le ciel prêt, les plans transparents restent ancrés au
       // niveau de leur propre ligne d'horizon, même en bout de parcours.
-      const sky = drawParallaxLayer(layers.sky, cam, 0.01 * depth, focus, 0.13, 46, 24);
-      if (!sky && !drawParallaxLayer(bitmapAssets.sideBackgrounds[index], cam, 0.02, focus, 0, 0)) {
-        const shade = ctx.createLinearGradient(0, 0, 0, H);
-        shade.addColorStop(0, "#090d1d");
-        shade.addColorStop(1, mist);
-        ctx.fillStyle = shade;
-        ctx.fillRect(0, 0, W, H);
-      }
-      if (scene) drawVolumetricSky(index, sky);
-      if (scene?.weather === "storm") weather?.lightning(ctx, cam);
       const city = index === 3 || index === 4;
       const horizon = city ? 214 : index === 0 ? 232 : 304;
-      drawParallaxLayer(layers.far, cam, 0.045 * depth, focus, SIDE_FAR_SOURCE_Y[index] / 936, horizon, 22);
-      if (horizon < SIDE_GROUND_Y) {
-        ctx.fillStyle = "#191829";
-        ctx.fillRect(0, horizon - 1, W, SIDE_GROUND_Y - horizon + 1);
-      }
-      drawSideMist(mist, ambient * 0.065 * depth, mistShift, horizon - (city ? 32 : 74));
-      // Les murs de la ville et du château sont déjà construits à la main.
-      // Leurs bâtiments lointains se lisent en silhouettes derrière les toits.
       const fort = index === 0 || index === 2;
-      drawParallaxLayer(layers.mid, cam, 0.094 * depth, 0.22 + 0.56 * focus,
+      const sky = parallaxPlacement(layers.sky, cam, 0.01 * depth, focus, 0.13, 46, 24);
+      const far = parallaxPlacement(layers.far, cam, 0.045 * depth, focus, SIDE_FAR_SOURCE_Y[index] / 936, horizon, 22);
+      const mid = parallaxPlacement(layers.mid, cam, 0.094 * depth, 0.22 + 0.56 * focus,
         SIDE_MIDGROUND_SOURCE_Y[index] / 936, fort ? 268 : 300, 48);
-      const veil = ctx.createLinearGradient(0, 45, 0, SIDE_GROUND_Y);
-      veil.addColorStop(0, fort ? "#0b101759" : "#0b10172a");
-      veil.addColorStop(0.59, mist + (fort ? "45" : "30"));
-      veil.addColorStop(1, "#0c0c1973");
-      ctx.fillStyle = veil;
-      ctx.fillRect(0, 0, W, SIDE_GROUND_Y);
-      drawParallaxLayer(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20);
+      const shift = mistPhase(mistShift - ambient * 0.065 * depth);
+      // Tant que les décalages entiers restent identiques, conserver les
+      // trois plans lointains. Les branches et le premier plan restent libres.
+      const cache = touchDisplay?.matches && scene && sky && far && mid
+        && !weather?.climate?.flash && !activeRenderer()
+        && (distantLayers ||= mobileLayer(canvas.width));
+      const key = cache && [sky.x, far.x, mid.x, shift].join("/");
+      if (!cache || cache.scene !== scene || cache.key !== key) {
+        const c = cache ? cache.context : ctx;
+        c.fillStyle = "#0d101a";
+        c.fillRect(0, 0, W, H);
+        if (!paintLayer(c, sky) && !paintLayer(c, parallaxPlacement(bitmapAssets.sideBackgrounds[index], cam, 0.02, focus, 0, 0))) {
+          const shade = c.createLinearGradient(0, 0, 0, H);
+          shade.addColorStop(0, "#090d1d");
+          shade.addColorStop(1, mist);
+          c.fillStyle = shade;
+          c.fillRect(0, 0, W, H);
+        }
+        if (scene && !cache) drawVolumetricSky(index, sky);
+        if (scene?.weather === "storm") weather?.lightning(c, cam);
+        paintLayer(c, far);
+        if (horizon < SIDE_GROUND_Y) {
+          c.fillStyle = "#191829";
+          c.fillRect(0, horizon - 1, W, SIDE_GROUND_Y - horizon + 1);
+        }
+        drawSideMist(c, mist, shift, horizon - (city ? 32 : 74));
+        paintLayer(c, mid);
+        const veil = c.createLinearGradient(0, 45, 0, SIDE_GROUND_Y);
+        veil.addColorStop(0, fort ? "#0b101759" : "#0b10172a");
+        veil.addColorStop(0.59, mist + (fort ? "45" : "30"));
+        veil.addColorStop(1, "#0c0c1973");
+        c.fillStyle = veil;
+        c.fillRect(0, 0, W, SIDE_GROUND_Y);
+        if (cache) { cache.scene = scene; cache.key = key; }
+      }
+      if (cache) ctx.drawImage(cache.canvas, 0, 0, W, H);
+      paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20));
     }
     if (scene) sideSceneryStrips(scene).canopy?.(cam);
     ctx.restore();
@@ -9032,14 +9206,7 @@
   // Liste remplie pendant le dessin des décors, vidée par drawSideLight().
   let sideEmitters = null;
 
-  function drawSideLight(cam, scene) {
-    const renderer = activeRenderer();
-    const climate = renderer && sideClimate();
-    const emitters = sideEmitters;
-    sideEmitters = null;
-    if (!climate || !emitters) return;
-    const { emission, occlusion } = renderer.beginLight();
-    const flicker = !game.settings?.reducedMotion;
+  function drawSideLightSources({ emission, occlusion }, emitters, cam, climate, flicker) {
     for (const { image, x, y, w, h } of emitters) {
       const mask = emissiveMaskFor(image);
       if (!mask) continue;
@@ -9063,7 +9230,15 @@
     occlusion.fillStyle = "#3c3c3c";
     const actors = [game.side.player, ...game.side.enemies.filter(isEnemyVisible)];
     for (const a of actors) occlusion.fillRect(a.x - cam + a.w * 0.2, a.y + 4, a.w * 0.6, a.h - 6);
+  }
 
+  function drawSideLight(cam, scene) {
+    const renderer = activeRenderer();
+    const climate = renderer && sideClimate();
+    const emitters = sideEmitters;
+    sideEmitters = null;
+    if (!climate || !emitters) return;
+    const flicker = !game.settings?.reducedMotion;
     const sky = SKY_LIGHTS[currentSideEnvironmentIndex()] || SKY_LIGHTS[0];
     const indoor = Boolean(scene.panorama && scene.panorama !== "clinic");
     const open = indoor ? 0.3 : 0.52 - climate.cover * 0.16;
@@ -9073,7 +9248,7 @@
       ambient: sky.ambient,
       skyLight: sky.color.map((c, i) => (0.35 + 0.65 * c) * open + climate.flash * [0.5, 0.65, 0.9][i]),
       scatter: 0.05 + (climate.puddle > 0 ? 0.05 * climate.intensity : 0),
-    });
+    }, layers => drawSideLightSources(layers, emitters, cam, climate, flicker));
   }
 
   // Une seule copie de l'écran par image, puis des lignes de cette copie.
@@ -9137,7 +9312,12 @@
     return id ? window.KageLevels?.areas?.[id] : null;
   }
 
-  function drawSideMist(color, offset, windShift, y) {
+  const MIST_PERIOD = 305;
+  function mistPhase(distance) {
+    return Math.round((distance % MIST_PERIOD + MIST_PERIOD) % MIST_PERIOD);
+  }
+
+  function drawSideMist(ctx, color, shift, y) {
     // Brume rasante entre deux profondeurs. Les extrémités transparentes
     // d'une nappe sortent entièrement de l'écran avant son retour.
     const haze = ctx.createLinearGradient(0, y - 92, 0, y + 70);
@@ -9146,8 +9326,7 @@
     haze.addColorStop(1, color + "00");
     ctx.fillStyle = haze;
     ctx.fillRect(0, y - 92, W, 162);
-    const period = 305;
-    const shift = Math.round(((windShift - offset) % period + period) % period);
+    const period = MIST_PERIOD;
     ctx.save();
     ctx.translate(0, y);
     ctx.scale(1, 0.095);
@@ -10092,16 +10271,19 @@
     return fallback;
   }
 
+  function legacyDoorFootprints() {
+    const portals = authoredSidePortals();
+    return portals.filter(p => !p.hideWorldPortal && !p.rescue && isLegacyCampaignShortcut(p))
+      .map(p => ({ x: p.x, half: (shortcutGateWidth(p, portals) || sideDoorArt(p).width) / 2 }));
+  }
+
   function currentWorldProps() {
     if (previewEnvironmentIndex !== null) {
       return coherentFallbackWorldProps(previewEnvironmentIndex);
     }
     const areaProps = currentSideArea()?.props;
     if (Array.isArray(areaProps)) {
-      const portals = game.campaignCompatibilityMode && authoredSidePortals();
-      const shortcuts = portals && portals
-        .filter(p => !p.hideWorldPortal && !p.rescue && isLegacyCampaignShortcut(p))
-        .map(p => ({ x: p.x, half: (shortcutGateWidth(p, portals) || sideDoorArt(p).width) / 2 }));
+      const shortcuts = game.campaignCompatibilityMode ? legacyDoorFootprints() : null;
       return areaProps
         .filter(prop => worldPropIsVisible(prop, shortcuts))
         .map((prop) => ({
@@ -10169,31 +10351,114 @@
     ctx.restore();
   }
 
-  function drawBrokenProp(image, x, bottomY, width, sealed) {
+  function drawBrokenProp(image, x, bottomY, width, sealed, material = "wood") {
     // Garder le pied du sprite et sa texture sous la cassure dentelée.
     ctx.save();
     ctx.translate(Math.round(x), bottomY);
+    const scale = width / 48;
+    const bounds = opaqueGroundBoundsForImage(image);
+    const cracked = Boolean(SCENERY_BURSTS[material]);
     ctx.beginPath();
     ctx.moveTo(0, 0);
     for (let i = 0; i <= 12; i++) {
-      ctx.lineTo(Math.round(i * width / 12), -4 - ((i * 13 + width) % 7));
+      const jag = (i * 13 + Math.round(width)) % 7;
+      ctx.lineTo(Math.round(i * width / 12), -Math.max(1, Math.round((4 + jag) * scale)));
     }
     ctx.lineTo(width, 0);
     ctx.clip();
-    drawGroundedWorldSprite(image, 0, 0, width);
+    // Une source détruite ne doit plus alimenter l'éclairage indirect.
+    const height = Math.round(width * bounds.h / bounds.w);
+    drawOpaqueBitmap(image, 0, -height, width, height, bounds);
     ctx.restore();
     ctx.save();
     ctx.translate(Math.round(x + width / 2), bottomY);
+    ctx.scale(scale, scale);
     for (const sign of [1, -1]) {
       ctx.scale(sign, 1);
-      ctx.fillStyle = "#402125";
+      ctx.fillStyle = cracked ? "#181727" : "#402125";
       ctx.fillRect(4, -4, 12, 4);
-      ctx.fillStyle = "#cf9451";
+      ctx.fillStyle = cracked ? "#777789" : material === "straw" ? "#d9b560" : "#cf9451";
       ctx.fillRect(5, -4, 10, 1);
       ctx.fillRect(16, -2, 4, 2);
       if (sealed) {
         ctx.fillStyle = "#bd3426";
         ctx.fillRect(2, -3, 5, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Origine au pied du décor. Le même effet suit la caméra en vue de côté
+  // et la profondeur en FPS, dans le découpage des murs de son support.
+  function drawSceneryDebris(prop, x, bottomY, width, fps = false) {
+    const material = SCENERY_MATERIAL[prop.file];
+    const burst = SCENERY_BURSTS[material];
+    const age = game.elapsed - game.brokenScenery.get(prop.id);
+    const moving = !game.settings?.reducedMotion && age >= 0 && age < 0.72;
+    if (material === "cones") {
+      const bounds = opaqueGroundBoundsForImage(prop.image);
+      const height = Math.round(width * bounds.h / bounds.w);
+      // Sur la planche de 389 px, les deux socles debout se terminent aux
+      // colonnes 121 et 213. Chacun bascule sur le bord extérieur de son pied.
+      const first = Math.round(width * (121 - bounds.x) / bounds.w);
+      const pair = Math.round(width * (213 - bounds.x) / bounds.w);
+      const left = (moving ? Math.min(1, age / 0.27) : 1) * Math.PI / 2;
+      const right = (moving ? clamp((age - 0.04) / 0.28, 0, 1) : 1) * Math.PI / 2;
+      const surface = scenerySurface(prop.image);
+      ctx.save();
+      ctx.translate(x, bottomY);
+      ctx.rotate(-left);
+      ctx.drawImage(surface, bounds.x, bounds.y, 121 - bounds.x, bounds.h, 0, -height, first, height);
+      ctx.restore();
+      const slide = Math.round(height * Math.sin(right) ** 2 / 2);
+      ctx.save();
+      ctx.translate(x + pair - slide, bottomY);
+      ctx.rotate(right);
+      ctx.drawImage(surface, 121, bounds.y, 92, bounds.h, first - pair, -height, pair - first, height);
+      ctx.restore();
+      // Le troisième est déjà couché. Le choc le fait glisser au sol.
+      ctx.drawImage(surface, 213, bounds.y, bounds.x + bounds.w - 213, bounds.h,
+        x + pair + slide, bottomY - height, width - pair, height);
+      return;
+    }
+    drawBrokenProp(prop.image, x, bottomY, width, false, material);
+    if (!moving || (!burst && !fps)) return;
+    const t = age / 0.72;
+    const mist = material === "mist" || material === "spores";
+    const arc = material === "arc";
+    const opacity = ctx.globalAlpha;
+    const color = burst?.color || (material === "straw" ? "#dfba6a" : "#ae7349");
+    ctx.save();
+    ctx.translate(x + width / 2, bottomY);
+    ctx.scale(width / 48, width / 48);
+    if (burst) {
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = opacity * (1 - t) * 0.68;
+      fpsPropGlow(0, -18 - 12 * t, 34 + 35 * t, color);
+    }
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 ? 1 : -1;
+      const spread = 8 + (i * 11) % 46;
+      const px = Math.round(side * (t * spread + i % 7));
+      const py = Math.round(-13 - t * (35 + (i * 17) % 66) + (mist ? 0 : t * t * 118));
+      if (py > -4) continue;
+      ctx.globalAlpha = opacity * (1 - t) * (mist ? 0.48 : 1);
+      ctx.fillStyle = i % 3 ? color : (burst?.core || "#fff3b1");
+      if (mist) {
+        const r = Math.round(2 + t * 7);
+        ctx.fillRect(px - r, py - r, r * 2, r + 2);
+        ctx.fillRect(px - r + 2, py - r - 2, r * 2 - 4, r + 6);
+      } else if (arc && !(i % 3) && t < 0.6) {
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -5);
+        ctx.lineTo(px * 0.7, py * 0.6);
+        ctx.lineTo(px * 0.2, py * 0.55);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+      } else {
+        ctx.fillRect(px, py, burst ? 2 : 5, 2);
       }
     }
     ctx.restore();
@@ -10206,6 +10471,10 @@
     const width = prop.width * perspectiveScale;
     const centeredX = prop.x - (width - prop.width) / 2;
     if (!nearSideViewport(centeredX, width) || !bitmapReady(prop.image)) return false;
+    if (previewEnvironmentIndex == null && game.brokenScenery.has(prop.id) && isReactiveDetail(prop, currentSideArea())) {
+      drawSceneryDebris(prop, centeredX, bottomY, width);
+      return true;
+    }
     const supply = currentSideArea()?.supply;
     const sealedProp = previewEnvironmentIndex == null && supply?.propId === prop.id;
     const opened = sealedProp && game.openedSupplyIds.has(supply.id);
@@ -10619,66 +10888,6 @@
     return rig;
   }
 
-  // L'arc lumineux de l'attaque du Shōgun fait partie du PNG. Le contour
-  // y détecte une main fantôme. Positions des six poignets par vue.
-  const SHOGUN_ATTACK_HAND_X = {
-    side: [0.172, 0.339, 0.297, 0.156, 0.531, 0.120],
-    front: [0.299, 0.382, 0.340, 0.229, 0.528, 0.257],
-    "front-left": [0.299, 0.368, 0.340, 0.229, 0.472, 0.264],
-    "front-right": [0.361, 0.458, 0.396, 0.285, 0.535, 0.326],
-    left: [0.111, 0.326, 0.264, 0.097, 0.493, 0.069],
-    right: [0.889, 0.688, 0.736, 0.896, 0.556, 0.924],
-    back: [0.715, 0.625, 0.681, 0.785, 0.507, 0.757],
-    "back-left": [0.653, 0.562, 0.632, 0.708, 0.472, 0.681],
-    "back-right": [0.715, 0.625, 0.681, 0.785, 0.535, 0.757],
-  };
-
-  // Cellules FPS 96 × 128. Les manches de la miko faussent le détecteur
-  // de contour. Conserver le registre pour les mains cachées (null).
-  const FPS_POLE_HANDS = {
-    "04-onryo-miko": {
-      idle: {
-        left: [[70, 59], [69, 59], [67, 59], [76, 62], [76, 62], [76, 62]],
-        right: [[26, 59], [27, 59], [28, 59], [19, 62], [20, 62], [19, 62]],
-        "front-left": [[30, 89], [31, 87], [31, 87], [32, 87], [36, 87], [36, 87]],
-        "front-right": [[63, 85], [63, 85], [65, 85], [66, 85], [70, 85], [70, 85]],
-        "back-left": [[34, 94], [33, 94], [33, 94], [30, 94], [36, 94], [36, 94]],
-        "back-right": [[62, 92], [63, 92], [63, 92], [64, 92], [68, 92], [65, 92]],
-        front: [[62, 85], [61, 85], [62, 84], [62, 85], [66, 85], [65, 85]],
-        back: [[62, 91], [62, 91], [62, 91], [62, 91], [68, 91], [66, 91]],
-      },
-      move: {
-        left: [[85, 46], [86, 44], [85, 43], [87, 43], [87, 49], [87, 43]],
-        right: [[9, 45], [10, 44], [10, 44], [8, 43], [8, 48], [8, 43]],
-        "front-left": [[26, 76], [25, 77], [25, 77], [25, 77], [25, 76], [26, 74]],
-        "front-right": [[67, 75], [69, 76], [70, 76], [70, 75], [69, 75], [68, 76]],
-        "back-left": [[28, 75], [26, 73], [28, 74], [28, 71], [27, 72], [26, 71]],
-        "back-right": [[68, 70], [68, 71], [67, 70], [68, 70], [69, 72], [69, 68]],
-        front: [[60, 78], [59, 77], [60, 76], [58, 77], [57, 77], [59, 75]],
-        back: [[68, 72], [67, 72], [67, 72], [67, 68], [67, 72], [67, 65]],
-      },
-      attack: {
-        left: [[86, 57], [86, 55], [86, 64], [87, 55], [87, 55], [87, 55]],
-        right: [[9, 57], [9, 55], [9, 64], [9, 55], [9, 55], [9, 55]],
-        "front-left": [[23, 77], [22, 76], [18, 72], [18, 67], [16, 66], [24, 77]],
-        "front-right": [[68, 81], [71, 80], [74, 74], [77, 70], [85, 65], [68, 84]],
-        "back-left": [[23, 78], [22, 75], [21, 66], [19, 63], [19, 63], [21, 76]],
-        "back-right": [[73, 72], [74, 69], [75, 68], [77, 65], [78, 63], [73, 72]],
-        front: [[64, 79], [66, 77], null, [75, 70], [78, 69], null],
-        back: [[67, 72], [67, 69], [69, 65], [73, 63], [75, 63], [65, 72]],
-      },
-      hurt: {
-        left: [[65, 65], [70, 67], [71, 68], [70, 51], [68, 50], [67, 75]],
-        right: [[30, 65], [25, 67], [24, 68], [25, 51], [27, 50], [28, 75]],
-        "front-left": [[44, 68], [43, 70], [42, 77], [34, 96], [32, 97], [32, 101]],
-        "front-right": [[64, 89], null, [62, 89], [59, 96], [60, 98], [61, 101]],
-        "back-left": [[34, 72], [34, 72], [35, 75], [35, 79], [33, 83], [32, 87]],
-        "back-right": [[62, 71], [63, 71], [60, 72], [61, 77], [62, 80], [62, 83]],
-        front: [[60, 88], [54, 69], [51, 72], [55, 95], [56, 98], [55, 100]],
-      },
-    },
-  };
-
   // La pointe accompagne le geste, sans suivre les faux poignets du tissu.
   const FPS_POLE_PITCH = {
     idle: [-0.32, -0.34, -0.36, -0.34, -0.32, -0.32],
@@ -10687,11 +10896,741 @@
     hurt: [-0.25, -0.37, -0.49, -0.51, -0.42, -0.34],
   };
 
-  // Paumes des ennemis ordinaires dans une cellule ramenée à 96 × 128.
+  // Paumes des combattants dans une cellule ramenée à 96 × 128.
   // Une ligne par vue. Les quatre séries x,y suivent repos, marche, attaque
   // et impact. Une seule paire suffit si la main reste immobile. Le profil
   // droit est le miroir exact du gauche sauf lorsqu'il a sa propre ligne.
-  const REGULAR_HANDS = {
+  const FIGHTER_HANDS = {
+    "01-shibito-villager": {
+      left: [[65,74,65,74,65,74,65,74,65,74,65,75], [61,69,66,69,82,67,72,72,70,72,70,74], [9,81,9,80,9,80,13,70,9,67,9,73], [33,75,33,75,23,77,16,66,67,73,68,73]],
+      side: [[56,73,57,72,56,73,57,73,57,73,57,74], [54,69,57,69,66,66,62,62,61,59,61,64], [13,50,15,52,12,47,26,58,21,49,25,67], [40,74,37,59,35,76,32,65,58,73,58,73]],
+      front: [[30,94,30,93,26,89,30,82,28,86,30,94], [33,90,30,89,24,87,28,83,25,86,28,83], [24,77,16,87,18,77,19,77,26,81,27,90], [26,83,39,92,37,94,36,95,20,85,27,91]],
+      "front-left": [[30,93,30,93,27,89,25,84,23,88,31,93], [27,91,27,92,26,90,24,82,25,88,22,81], [22,76,18,87,17,78,16,74,20,85,24,91], [26,85,18,78,33,98,34,97,20,85,29,92]],
+      "back-left": [[35,94,34,93,29,90,30,82,30,93,33,94], [22,88,28,90,32,88,23,78,26,86,26,84], [24,75,19,90,19,84,15,71,22,81,26,93], [26,85,26,80,38,98,28,95,26,89,32,92]],
+      back: [[66,93,66,92,68,92,68,92,67,92,65,93], [57,97,70,83,60,95,58,96,56,95,57,96], [74,72,79,85,76,71,78,66,74,76,71,93], [69,82,74,71,62,96,59,97,73,88,66,91]],
+      "front-right": [[61,95,63,94,65,93,65,93,66,92,62,95], [70,87,66,85,70,92,58,98,73,88,72,84], [72,79,77,86,83,77,87,81,70,92,67,95], [65,85,74,79,69,72,60,99,71,86,66,90]],
+      "back-right": [[58,96,57,94,63,92,67,87,65,93,59,94], [69,82,66,87,72,79,71,83,73,77,69,82], [70,78,76,88,79,73,80,68,73,82,67,95], [67,82,74,76,55,98,53,95,71,92,63,91]],
+    },
+    "02-ashigaru-revenant": {
+      left: [[57,73,57,74,57,73,57,73,56,73,56,73], [46,60,44,62,8,67,38,63,44,62,45,61], [9,62,9,74,9,70,9,67,7,67,7,77], [27,38,26,38,27,37,57,65,61,72,49,72]],
+      side: [[53,72,53,73,53,72,52,72,52,73,52,72], [47,61,46,63,24,57,42,63,46,57,46,61], [20,40,17,48,14,38,17,40,17,42,12,44], [37,42,36,41,38,40,53,65,54,72,48,71]],
+      front: [[30,90,30,89,30,88,30,89,30,90,30,90], [28,85,32,91,27,86,32,80,27,84,30,81], [32,79,25,82,21,82,21,81,23,82,27,81], [27,87,37,98,36,94,34,94,34,98,29,92]],
+      "front-left": [[30,87,30,87,30,88,30,88,30,89,30,90], [36,93,29,84,24,82,24,78,26,87,24,80], [21,81,19,80,15,76,13,78,17,80,21,81], [30,88,33,96,31,94,32,93,34,97,28,90]],
+      "back-left": [[33,91,33,90,32,89,32,89,33,91,33,92], [27,85,29,76,28,87,28,86,31,90,31,93], [22,76,23,73,16,63,15,62,20,65,25,69], [32,83,27,70,26,67,41,99,39,98,31,93]],
+      back: [[64,89,63,90,63,90,64,88,63,90,63,90], [63,92,61,91,61,93,61,90,62,90,60,92], [61,93,61,90,68,60,61,92,61,91,60,94], [64,84,64,91,66,91,69,95,66,95,64,93]],
+      "front-right": [[64,89,64,88,64,89,64,88,64,90,64,90], [68,73,67,81,70,82,70,81,69,85,68,78], [69,78,75,77,77,78,77,79,70,79,70,80], [64,87,63,100,68,96,69,95,67,98,65,91]],
+      "back-right": [[61,89,62,87,62,87,62,86,62,90,62,90], [56,92,66,83,58,90,58,93,63,86,65,88], [69,74,72,68,75,62,76,62,72,69,66,78], [61,83,65,93,68,90,69,95,65,97,64,92]],
+    },
+    "03-kegare-sohei": {
+      left: [[38,43], [10,75,8,78,11,86,16,75,15,74,15,77], [12,39,9,79,9,71,9,97,9,67,9,57], [29,53,29,52,58,70,59,70,70,75,72,82]],
+      side: [[46,48], [21,53,18,52,19,60,25,50,27,57,23,51], [25,18,16,45,18,40,13,68,19,36,21,28], [39,55,39,50,53,61,54,69,59,68,61,73]],
+      front: [[45,72], [29,82,29,88,26,83,30,78,28,84,37,97], [30,99,28,98,25,71,33,92,23,86,22,84], [28,84,31,98,30,96,28,97,21,84,23,88]],
+      "front-left": [[39,72], [20,84,20,90,26,91,25,86,22,89,18,80], [37,99,22,72,18,71,26,95,24,92,16,87], [30,97,29,98,27,96,28,96,21,84,21,91]],
+      "back-left": [[35,74], [24,87,27,81,22,80,24,86,22,90,25,88], [37,96,20,71,17,73,18,97,18,99,25,92], [36,87,35,101,25,90,20,82,25,94,27,95]],
+      back: [[63,74], [63,101,59,101,66,97,59,103,63,95,64,87], [70,90,64,78,25,66,76,78,77,103,61,114], [53,92,55,101,71,86,77,74,70,91,68,92]],
+      "front-right": [[54,72], [76,81,73,90,72,91,64,95,74,86,71,84], [74,85,70,85,32,70,69,89,77,62,74,84], [66,81,68,96,74,81,75,78,72,89,73,87]],
+      "back-right": [[60,74], [69,86,68,87,62,96,67,89,68,96,69,96], [71,95,68,59,28,67,74,79,76,105,65,73], [63,90,64,94,73,89,73,80,70,94,67,95]],
+    },
+    "04-onryo-miko": {
+      left: [[70,59,69,59,67,59,76,62,76,62,76,62], [85,46,86,44,85,43,87,43,87,49,87,43], [86,57,86,55,86,64,87,55,87,55,87,55], [65,65,70,67,71,68,70,51,68,50,67,75]],
+      side: [[59,59,58,61,57,59,59,59,59,59,59,59], [66,48,66,47,66,47,67,46,69,45,68,40], [71,53,70,52,68,56,74,33,75,31,75,31], [53,44,55,47,55,45,56,54,57,60,68,36]],
+      right: [[26,59,27,59,28,59,19,62,20,62,19,62], [9,45,10,44,10,44,8,43,8,48,8,43], [9,57,9,55,9,64,9,55,9,55,9,55], [30,65,25,67,24,68,25,51,27,50,28,75]],
+      front: [[62,85,61,85,62,84,62,85,66,85,65,85], [60,78,59,77,60,76,58,77,57,77,59,75], [64,79,66,77,68,72,75,70,78,69,69,81], [60,88,54,69,51,72,55,95,56,98,55,100]],
+      "front-left": [[30,89,31,87,31,87,32,87,36,87,36,87], [26,76,25,77,25,77,25,77,25,76,26,74], [23,77,22,76,18,72,18,67,16,66,24,77], [44,68,43,70,42,77,34,96,32,97,32,101]],
+      "back-left": [[34,94,33,94,33,94,30,94,36,94,36,94], [28,75,26,73,28,74,28,71,27,72,26,71], [23,78,22,75,21,66,19,63,19,63,21,76], [34,72,34,72,35,75,35,79,33,83,32,87]],
+      back: [[62,91,62,91,62,91,62,91,68,91,66,91], [68,72,67,72,67,72,67,68,67,72,67,65], [67,72,67,69,69,65,73,63,75,63,65,72], [60,84,58,94,59,93,58,96,60,97,61,102]],
+      "front-right": [[63,85,63,85,65,85,66,85,70,85,70,85], [67,75,69,76,70,76,70,75,69,75,68,76], [68,81,71,80,74,74,77,70,85,65,68,84], [64,89,63,88,62,89,59,96,60,98,61,101]],
+      "back-right": [[62,92,63,92,63,92,64,92,68,92,65,92], [68,70,68,71,67,70,68,70,69,72,69,68], [73,72,74,69,75,68,77,65,78,63,73,72], [62,71,63,71,60,72,61,77,62,80,62,83]],
+    },
+    "05-kabuto-brute": {
+      left: [[66,81,66,82,66,81,66,81,66,81,66,81], [84,66,85,74,86,73,86,73,83,67,87,73], [34,24,33,24,53,24,75,83,78,99,19,92], [32,75,32,75,33,75,32,78,22,77,46,69]],
+      side: [[60,79,59,79,59,78,59,79,59,79,59,79], [74,60,77,62,76,64,77,61,70,65,72,72], [39,29,37,28,51,28,68,73,75,86,29,87], [37,70,36,68,39,74,36,71,29,70,46,68]],
+      front: [[22,92,22,93,21,91,22,92,22,94,22,92], [21,85,20,89,22,88,27,91,22,88,24,88], [41,47,42,42,43,39,25,83,26,95,19,95], [20,82,14,82,17,88,15,94,19,94,22,95]],
+      "front-left": [[23,92,23,92,23,92,23,93,24,92,24,92], [18,87,19,89,23,87,22,90,21,88,22,86], [39,49,43,41,42,39,23,84,22,96,17,98], [20,74,22,80,17,83,16,92,20,93,24,96]],
+      "back-left": [[29,93,27,93,27,93,27,93,27,94,28,93], [24,90,23,92,25,95,25,95,23,94,26,94], [48,43,42,47,41,52,24,90,26,95,20,99], [21,88,20,83,25,83,19,95,23,99,25,97]],
+      back: [[71,93,70,92,71,92,71,93,70,93,70,93], [67,94,66,93,68,95,71,90,71,91,68,92], [55,44,52,44,52,45,67,88,69,95,75,96], [76,86,75,84,70,105,76,91,75,98,70,97]],
+      "front-right": [[72,93,72,91,71,92,71,94,70,93,71,93], [78,85,76,90,74,89,69,90,72,91,71,94], [51,44,52,41,52,43,68,84,77,102,77,97], [75,76,76,81,77,85,74,94,73,95,71,100]],
+      "back-right": [[67,92,66,91,66,90,67,92,67,93,67,93], [70,85,70,81,73,81,72,91,71,92,69,93], [49,51,51,43,54,50,78,94,67,99,66,95], [72,84,70,104,69,103,71,88,71,97,68,97]],
+    },
+    "06-daimyo-corrupted": {
+      left: [[73,72,73,72,73,71,74,72,73,73,73,71], [87,74,87,77,87,72,84,70,88,74,87,72], [60,73,29,22,86,70,38,38,83,80,50,79], [47,71,46,71,46,72,76,60,83,65,80,68]],
+      side: [[61,72,61,72,61,71,62,72,61,73,61,70], [74,59,74,62,72,61,69,64,75,59,73,60], [54,72,38,28,69,64,42,27,67,74,49,76], [47,62,46,61,46,60,66,46,66,65,65,68]],
+      front: [[28,90,27,89,26,88,27,90,28,90,28,90], [28,96,29,99,22,87,27,99,25,94,24,94], [27,98,29,97,29,72,29,77,29,97,28,98], [31,96,29,95,29,100,27,100,29,95,30,97]],
+      "front-left": [[26,89,26,87,30,89,29,93,26,89,26,90], [22,88,19,84,21,88,20,92,21,93,22,95], [26,96,26,96,17,78,28,80,26,80,27,98], [29,78,32,94,32,99,21,90,22,100,24,97]],
+      "back-left": [[31,91,31,91,30,91,30,91,30,92,31,92], [22,84,22,85,33,95,20,86,23,88,36,96], [28,90,31,70,23,72,22,82,32,72,27,89], [37,97,33,101,27,79,24,88,24,99,30,94]],
+      back: [[67,91,66,91,66,91,63,98,66,91,66,91], [67,96,66,94,65,94,68,93,66,94,62,89], [63,102,63,102,61,67,66,73,63,102,64,103], [66,103,69,100,72,98,68,103,69,99,66,103]],
+      "front-right": [[69,88,68,89,69,87,68,89,69,88,68,88], [73,91,77,85,76,88,79,86,75,89,77,87], [67,84,63,71,73,74,64,82,67,94,69,97], [67,94,66,95,63,99,74,88,70,98,67,99]],
+      "back-right": [[65,91,65,90,64,90,64,90,65,91,65,91], [60,97,62,96,61,94,72,85,59,97,72,86], [65,92,57,98,64,63,71,70,57,98,66,91], [59,80,67,100,69,98,64,102,71,97,69,98]],
+    },
+    "new-cyber-drone-corpse": {
+      left: [[52,76,52,76,53,77,52,76,52,76,52,77], [64,77,67,76,63,77,73,76,73,76,65,64], [51,77,13,36,16,22,19,29,13,39,50,76], [45,64,45,64,45,64,31,45,50,56,42,66]],
+      side: [[50,82,51,82,51,83,51,82,51,82,50,83], [59,83,61,82,58,83,64,82,64,82,59,72], [50,83,25,48,27,35,28,41,26,50,49,82], [46,71,46,72,46,73,37,55,49,65,44,74]],
+      front: [[32,93,32,92,33,92,32,92,32,93,32,93], [32,91,32,89,30,92,32,89,34,89,31,92], [31,91,30,72,29,56,32,74,28,72,32,91], [29,83,33,94,34,96,33,96,24,82,32,93]],
+      "front-left": [[33,93,33,92,33,91,33,91,33,94,32,93], [29,90,32,88,29,93,26,91,29,93,32,94], [30,88,25,71,27,58,29,68,23,70,31,87], [32,84,30,95,30,80,26,78,24,78,30,95]],
+      "back-left": [[37,93,37,92,37,92,37,92,36,92,36,93], [31,92,28,91,32,93,28,94,32,91,33,98], [36,91,27,67,29,60,33,70,26,69,33,92], [33,83,34,90,31,81,33,75,36,99,29,95]],
+      back: [[61,93,62,92,61,92,61,92,61,92,61,93], [64,91,62,89,63,91,62,88,62,87,63,91], [62,92,68,67,64,57,63,72,68,67,62,89], [62,83,59,91,58,92,59,98,57,91,64,95]],
+      "front-right": [[61,93,63,91,62,91,62,92,62,93,61,93], [63,92,64,91,63,93,64,93,65,93,62,93], [63,90,68,73,64,58,63,75,68,79,62,87], [63,83,64,93,68,83,68,79,72,85,64,93]],
+      "back-right": [[61,93,59,92,61,93,59,90,61,93,61,93], [64,93,64,93,64,93,64,93,65,94,57,95], [60,91,71,69,65,59,61,73,68,70,59,88], [59,84,58,95,55,100,61,99,69,79,61,94]],
+    },
+    "new-cyber-oni-frame": {
+      left: [[66,73], [70,73,69,73,71,71,79,69,79,69,70,73], [86,66,56,24,54,24,20,91,14,93,15,94], [9,73,9,74,12,70,44,71,51,71,46,69]],
+      side: [[60,79,60,79,60,80,60,80,60,80,59,80], [63,80,61,80,63,78,68,76,68,77,63,79], [77,63,53,37,52,37,22,83,17,86,18,86], [17,69,12,62,17,60,45,78,50,75,46,74]],
+      front: [[24,94,25,94,24,94,24,94,24,95,25,95], [25,92,24,92,24,92,26,87,25,90,25,92], [17,93,27,41,31,40,27,69,27,89,23,103], [18,88,18,90,18,85,18,85,25,98,29,98]],
+      "front-left": [[28,93,28,93,27,93,26,93,27,94,26,94], [26,93,24,92,21,87,24,89,25,91,26,92], [16,92,25,56,27,43,28,69,23,101,20,100], [18,88,17,86,23,101,26,98,25,96,26,99]],
+      "back-left": [[27,94,26,94,27,94,27,94,27,94,25,94], [28,93,29,93,29,93,25,91,27,93,28,93], [16,97,28,54,27,48,25,68,28,85,25,104], [18,88,17,85,23,100,25,101,27,97,28,100]],
+      back: [[70,94,70,94,70,93,70,94,70,94,70,94], [70,92,70,91,70,93,70,91,71,93,69,93], [79,93,69,58,65,44,66,64,66,92,72,104], [76,89,75,87,76,81,77,79,68,98,64,99]],
+      "front-right": [[69,93,70,93,69,93,69,94,69,95,70,95], [70,93,73,92,70,92,70,93,71,93,70,93], [79,92,68,55,66,43,65,63,70,91,75,100], [76,88,77,89,71,99,71,98,69,98,65,100]],
+      "back-right": [[67,93,67,93,68,93,68,93,68,93,68,93], [69,92,70,89,70,90,71,90,71,94,68,93], [76,94,67,47,63,45,61,74,69,102,72,101], [76,88,76,90,76,84,73,87,68,97,66,100]],
+    },
+    "new-modern-response-officer": {
+      left: [[54,76,55,76,54,75,54,76,55,75,55,75], [19,65,68,75,71,75,22,70,68,75,68,75], [9,53,9,50,10,56,11,54,13,57,15,57], [15,41,10,50,19,44,14,58,18,65,59,77]],
+      side: [[52,83,53,82,52,82,52,82,53,82,53,82], [29,73,61,82,63,82,31,77,61,81,61,81], [18,53,17,45,16,47,17,47,19,49,21,51], [27,51,22,55,29,54,24,61,28,73,55,83]],
+      front: [[34,93,34,93,33,94,35,94,33,93,34,93], [34,86,31,92,36,85,31,91,36,86,33,93], [35,85,32,82,29,80,27,80,31,82,34,87], [26,82,28,90,34,97,35,94,29,98,31,98]],
+      "front-left": [[33,93,33,92,34,92,35,91,35,92,34,92], [29,86,28,90,35,89,37,90,32,87,34,88], [25,87,24,86,20,82,19,83,22,86,24,88], [25,84,25,89,28,82,30,97,28,97,30,99]],
+      "back-left": [[35,95,36,94,36,94,36,94,35,94,35,95], [29,94,28,90,38,94,29,95,30,93,32,97], [20,75,18,72,19,72,18,69,19,72,19,76], [27,83,24,92,34,95,28,89,30,99,29,100]],
+      back: [[62,93,61,93,61,94,61,94,60,93,62,93], [62,86,63,93,61,90,64,94,63,93,62,90], [61,101,64,81,68,71,70,71,64,85,63,90], [71,84,67,90,62,99,65,96,67,99,64,100]],
+      "front-right": [[60,92,60,91,60,91,61,93,61,93,61,94], [62,92,49,91,64,92,64,92,63,91,62,89], [70,85,69,83,72,82,74,83,69,84,67,90], [68,88,71,90,71,74,65,98,64,95,63,96]],
+      "back-right": [[60,94,60,94,61,94,61,94,60,96,61,94], [63,89,64,89,61,93,66,89,63,95,62,95], [70,82,70,77,74,72,74,71,71,76,70,81], [69,84,70,88,68,74,67,93,65,98,63,100]],
+    },
+    "new-modern-riot-host": {
+      left: [[53,70,53,70,53,70,53,70,53,70,53,71], [65,76,64,76,33,74,64,76,64,76,64,76], [7,56,7,56,7,55,7,56,7,56,7,56], [26,36,26,35,26,35,26,39,32,29,32,41]],
+      side: [[51,77,51,77,51,77,51,77,51,77,51,78], [59,82,59,82,38,81,59,81,59,82,58,82], [14,49,13,47,14,48,12,46,13,46,13,47], [34,47,34,47,33,47,32,41,36,38,36,44]],
+      front: [[26,91,28,92,26,92,32,94,29,92,26,93], [27,91,26,90,26,92,26,87,27,90,26,92], [24,85,26,82,25,78,23,77,26,80,25,86], [26,83,32,98,30,98,25,100,24,95,22,97]],
+      "front-left": [[28,93,28,93,28,91,34,97,28,93,28,93], [25,90,25,91,31,100,26,89,33,87,31,90], [20,78,19,77,15,74,12,73,14,76,20,80], [31,74,26,94,27,97,22,98,24,97,25,101]],
+      "back-left": [[31,93,32,92,34,92,38,97,31,92,31,93], [27,90,29,86,31,99,26,88,33,88,32,92], [18,75,27,74,17,72,15,71,18,72,21,77], [34,77,32,98,30,98,25,99,29,99,28,99]],
+      back: [[63,92,63,91,63,92,59,93,62,91,63,92], [64,94,64,93,64,92,64,89,60,92,65,92], [62,94,66,77,66,75,67,72,65,96,64,95], [65,78,67,94,70,95,74,100,70,98,70,102]],
+      "front-right": [[65,93,65,92,65,93,61,94,65,93,65,93], [69,89,67,92,62,100,69,92,58,89,62,88], [72,82,70,79,78,77,83,77,79,81,72,84], [65,77,63,100,67,97,74,92,73,92,71,100]],
+      "back-right": [[62,93,63,92,63,93,57,96,63,92,63,92], [65,86,62,92,59,96,65,86,64,87,61,89], [67,80,71,73,76,71,78,69,75,71,71,76], [62,77,65,100,66,98,68,95,67,101,63,104]],
+    },
+    "s01-kusa-shinobi": {
+      left: [[55,89], [23,81,20,86,20,86,20,90,20,89,20,85], [18,70,18,85,31,57,11,81,13,83,17,86], [33,72,31,71,40,61,28,75,30,77,35,79]],
+      side: [[55,71], [19,45,14,51,13,50,14,57,15,56,14,50], [19,46,14,55,30,16,10,53,9,54,10,51], [33,42,27,24,40,21,27,45,29,48,33,40]],
+      right: [[39,89,39,89,39,89,40,89,39,89,40,89], [72,81,74,86,75,86,75,90,74,89,74,85], [77,70,77,85,64,57,83,81,82,83,78,86], [62,72,63,71,54,61,67,75,65,77,59,79]],
+      front: [[30,90,31,90,31,90,31,90,31,90,31,90], [37,79,38,79,38,78,35,80,34,79,34,80], [31,84,40,73,65,49,32,79,29,79,33,103], [21,72,26,100,25,99,27,97,27,100,21,98]],
+      "front-left": [[30,88,30,88,30,88,30,88,31,87,31,89], [31,84,28,84,30,85,19,85,24,86,23,79], [22,80,18,87,62,59,9,84,14,82,12,75], [27,77,27,100,27,99,29,99,22,80,26,102]],
+      "back-left": [[34,92,35,92,34,92,34,91,35,92,35,92], [30,83,32,87,31,84,36,94,36,94,36,95], [25,107,34,96,64,52,23,79,23,86,25,81], [23,69,30,99,30,102,30,101,30,100,28,100]],
+      back: [[64,90,63,90,63,90,63,90,63,91,63,91], [59,91,60,93,59,88,66,85,65,85,65,85], [77,83,78,79,43,57,75,78,64,99,68,99], [72,79,66,97,71,85,64,98,66,100,79,79]],
+      "front-right": [[63,90,62,90,63,90,61,91,62,91,63,90], [72,78,66,97,72,79,72,78,72,77,70,80], [81,74,70,74,41,58,75,75,69,81,78,74], [80,76,71,92,70,89,70,78,71,75,79,77]],
+      "back-right": [[61,94,61,94,61,94,61,94,60,95,61,94], [66,80,69,84,70,87,67,84,64,82,68,94], [74,88,80,83,45,72,78,87,78,80,71,89], [74,86,73,89,75,91,75,86,72,86,72,87]],
+    },
+    "s02-doku-kunoichi": {
+      left: [[55,87], [18,79,17,79,19,85,17,71,17,80,19,82], [15,73,16,84,14,80,14,80,14,73,21,58], [49,83,48,83,46,79,47,80,26,86,26,74]],
+      side: [[55,75,55,76,55,76,55,75,55,76,55,76], [14,59,12,57,14,65,14,52,12,58,14,61], [13,56,14,69,14,67,12,64,12,56,21,45], [50,56,48,58,46,58,47,60,23,68,23,52]],
+      right: [[39,87,39,87,39,87,40,87,39,87,40,87], [77,79,78,79,76,85,78,71,78,80,76,82], [80,73,78,84,80,80,81,80,81,73,74,58], [46,83,46,83,49,79,48,80,68,86,68,74]],
+      front: [[34,87,34,87,34,87,34,86,34,87,34,86], [36,88,35,89,40,90,38,87,32,89,34,89], [34,91,31,89,17,78,8,68,31,94,35,90], [34,76,29,83,27,94,33,92,33,91,34,92]],
+      "front-left": [[30,88,30,88,29,88,29,88,30,89,30,89], [26,90,16,73,17,80,31,88,17,74,17,75], [11,69,10,82,9,77,9,78,11,65,27,85], [17,76,15,82,23,89,26,89,19,83,31,89]],
+      "back-left": [[32,89], [24,95,32,89,20,82,31,91,19,73,26,94], [20,71,15,70,14,72,13,69,12,67,20,67], [18,79,21,88,25,91,29,86,21,89,34,88]],
+      back: [[64,88,64,89,65,90,64,88,64,88,65,90], [61,80,58,79,59,82,60,76,59,81,59,80], [64,94,68,89,71,69,67,89,67,90,66,95], [64,86,65,94,56,85,60,82,59,85,58,85]],
+      "front-right": [[68,86,64,87,65,87,65,86,65,86,65,86], [78,75,80,74,79,78,75,83,74,81,80,77], [64,89,79,69,81,72,80,74,80,77,78,70], [72,77,68,84,65,90,65,86,67,86,68,91]],
+      "back-right": [[61,88,60,87,59,88,60,88,61,88,61,87], [62,89,76,74,69,83,74,71,77,73,74,89], [72,72,76,74,84,76,82,77,79,72,67,108], [57,88,59,90,70,89,69,91,65,92,67,92]],
+    },
+    "s03-bakusai-runner": {
+      left: [[60,71,59,71,59,71,58,73,59,71,60,70], [9,75,8,73,8,80,9,78,8,81,9,81], [13,71,9,78,10,73,10,82,9,75,9,77], [44,48,44,47,51,49,52,50,49,56,42,61]],
+      side: [[56,71,55,70,54,71,54,72,55,71,56,69], [12,56,12,55,11,62,12,60,11,63,13,64], [25,70,12,59,13,52,13,64,12,55,23,75], [44,50,45,49,50,39,51,52,49,57,43,57]],
+      front: [[27,91,28,91,30,94,30,97,30,100,30,102], [35,81,26,86,33,85,26,87,34,86,27,94], [29,95,23,87,23,86,25,79,25,80,28,94], [35,84,28,77,27,70,29,78,29,78,34,87]],
+      "front-left": [[30,89,31,90,31,91,30,93,29,96,28,95], [19,82,24,90,25,86,26,93,25,90,25,93], [25,97,23,89,19,84,16,73,14,73,22,92], [27,84,25,78,26,73,25,78,25,82,26,90]],
+      "back-left": [[33,92,32,92,31,96,29,100,28,102,27,103], [22,70,22,81,29,91,29,95,30,96,23,88], [26,95,23,87,21,83,14,76,12,76,26,93], [27,86,32,94,24,73,26,74,24,76,25,88]],
+      back: [[66,90,67,91,66,94,67,97,67,98,68,100], [55,97,70,86,54,98,69,89,60,92,70,94], [69,96,72,84,72,82,71,71,71,73,69,95], [66,83,63,96,64,96,71,73,63,96,63,96]],
+      "front-right": [[64,89,64,90,65,92,66,95,66,96,66,97], [69,82,72,85,66,90,70,89,70,91,72,90], [73,95,76,88,78,85,79,78,80,79,74,93], [68,83,70,78,70,71,69,72,68,77,68,88]],
+      "back-right": [[63,91,64,92,65,97,66,99,66,102,67,102], [73,74,72,80,71,87,70,94,72,80,71,91], [69,91,71,82,73,81,79,73,79,71,70,90], [69,81,70,73,62,92,71,72,66,79,66,81]],
+    },
+    "s04-onibi-adept": {
+      left: [[57,74,56,74,57,74,57,74,56,73,56,74], [63,79,54,79,56,78,38,76,53,78,63,79], [9,53,9,53,9,58,11,39,11,40,19,53], [33,57,32,57,56,72,56,72,40,67,37,70]],
+      side: [[54,73,52,73,54,73,54,73,53,72,53,73], [58,77,52,77,54,76,41,75,51,76,58,77], [19,47,17,40,14,39,24,42,23,43,29,55], [37,56,36,55,55,58,55,52,42,56,39,60]],
+      front: [[35,91,37,83,34,92,32,77,36,92,35,91], [36,90,36,90,34,90,33,87,33,90,36,89], [33,86,34,81,15,62,35,73,29,84,33,85], [27,81,30,87,28,81,27,81,32,89,34,86]],
+      "front-left": [[32,91,32,83,37,85,34,70,29,77,31,91], [31,88,35,90,29,88,37,93,29,87,29,89], [29,83,17,66,14,66,21,69,21,85,24,79], [29,86,35,80,32,77,22,98,22,82,25,87]],
+      "back-left": [[36,92,36,87,41,88,34,92,42,90,36,91], [32,92,35,88,32,91,28,89,32,89,32,88], [29,83,30,74,15,65,20,68,19,86,30,85], [27,87,34,85,26,84,27,79,22,86,25,93]],
+      back: [[62,88,58,80,57,84,61,73,57,86,62,87], [64,87,62,84,63,83,60,82,61,85,64,90], [62,77,64,74,74,75,63,67,64,79,63,82], [73,80,67,81,71,92,72,95,66,79,62,81]],
+      "front-right": [[61,91,60,84,56,85,62,92,61,92,61,91], [59,88,59,85,61,86,55,90,62,88,59,85], [60,84,77,69,84,68,72,73,67,89,67,82], [67,77,66,93,72,96,77,96,65,84,62,88]],
+      "back-right": [[59,91,57,84,53,87,60,73,55,85,59,92], [63,92,61,92,57,93,62,92,63,92,61,93], [64,83,77,66,80,65,71,67,64,88,68,81], [65,85,54,86,66,96,72,99,60,87,59,91]],
+    },
+    "s05-raimei-yamabushi": {
+      left: [[38,74], [50,86,49,85,51,87,56,83,55,82,51,86], [19,69,18,64,17,74,18,65,17,69,17,72], [30,71,31,68,32,66,37,69,27,76,38,79]],
+      side: [[39,56], [50,65,49,64,51,67,56,62,54,61,52,66], [20,42,18,33,14,38,17,31,13,28,13,34], [29,43,31,37,32,34,36,28,23,33,36,42]],
+      right: [[56,74], [45,86,45,85,44,87,38,83,40,82,43,86], [75,69,76,64,77,74,77,65,77,69,77,72], [65,71,63,68,62,66,57,69,67,76,57,79]],
+      front: [[44,73], [29,90,29,87,31,87,28,83,31,88,32,88], [31,85,31,85,25,65,29,82,31,87,29,89], [33,83,30,102,28,101,27,104,27,101,15,115]],
+      "front-left": [[39,76], [33,87,31,85,33,87,25,82,30,87,35,106], [31,88,20,65,15,69,18,61,19,64,28,103], [35,85,31,101,32,101,27,101,19,94,15,103]],
+      "back-left": [[40,80], [29,87,28,87,29,90,27,91,29,92,28,90], [34,84,20,67,19,67,24,77,24,76,25,79], [33,85,36,86,31,104,31,104,30,103,30,96]],
+      back: [[59,78], [62,89,58,86,60,87,62,86,62,87,61,89], [73,84,75,86,79,61,77,81,75,85,76,87], [66,86,69,94,70,94,70,95,70,94,71,102]],
+      "front-right": [[56,76], [62,86,65,83,64,88,63,88,64,87,63,87], [62,83,78,67,78,66,76,66,63,82,70,77], [56,82,66,102,68,102,66,102,66,102,76,105]],
+      "back-right": [[60,81], [61,88,60,87,60,87,61,87,61,86,62,87], [64,84,65,82,75,60,65,78,64,83,64,82], [67,83,70,90,67,93,66,93,66,93,71,97]],
+    },
+    "s06-oni-men-executioner": {
+      left: [[66,81,66,81,66,80,66,80,67,80,66,81], [74,80,79,82,84,81,83,83,84,82,84,81], [51,87,14,59,38,21,44,21,57,91,57,91], [29,52,27,44,36,49,36,49,33,53,29,54]],
+      side: [[60,79,60,78,60,78,60,78,60,78,59,78], [65,78,69,78,73,75,72,76,73,76,73,76], [50,70,21,46,41,20,45,23,56,76,56,76], [34,44,33,38,38,33,39,35,35,30,32,39]],
+      front: [[25,95,25,95,23,93,23,94,24,95,25,94], [24,93,24,93,24,86,23,92,24,91,24,92], [23,88,22,77,43,48,42,45,25,82,26,82], [26,82,25,80,22,72,20,83,23,93,24,94]],
+      "front-left": [[26,93,25,91,21,92,22,91,25,93,25,94], [27,93,21,92,21,82,23,89,24,92,27,92], [27,87,25,79,43,48,38,45,26,90,28,92], [24,85,23,73,20,71,24,83,20,90,24,94]],
+      "back-left": [[29,95,27,95,27,93,26,91,26,93,27,95], [28,94,23,91,24,85,26,93,24,94,26,93], [27,91,24,83,43,48,45,45,17,96,23,98], [25,82,27,98,25,97,24,76,20,87,20,95]],
+      back: [[70,94,71,94,72,93,72,94,71,94,71,94], [71,92,70,90,68,87,70,93,68,92,70,94], [68,85,67,75,52,49,52,43,68,81,65,87], [71,80,69,75,69,72,69,78,74,93,71,94]],
+      "front-right": [[69,94,69,91,70,90,71,93,70,93,69,94], [69,93,69,92,68,88,66,86,68,89,69,92], [69,86,67,81,52,49,55,48,67,89,69,92], [68,79,67,97,70,94,72,82,72,89,69,94]],
+      "back-right": [[68,94,67,94,69,92,69,93,69,94,69,94], [67,94,71,88,69,88,72,89,68,85,71,91], [67,90,71,82,52,51,54,48,75,98,72,96], [72,79,62,80,66,100,63,80,68,84,73,90]],
+    },
+    "s07-tessen-courtier": {
+      left: [[58,76,59,76,58,76,59,76,58,76,58,76], [65,79,67,79,69,79,68,79,68,79,69,79], [57,79,9,78,9,86,8,77,10,68,8,68], [12,68,12,68,9,75,8,88,10,90,12,74]],
+      side: [[53,75,53,75,53,75,53,75,53,74,53,75], [57,77,58,77,59,77,58,78,57,78,59,77], [53,71,13,46,16,63,14,47,21,48,25,62], [26,60,26,60,24,67,23,78,26,85,29,73]],
+      front: [[33,93,34,98,33,97,35,88,38,94,33,92], [31,90,32,90,31,90,30,90,31,95,36,91], [28,95,31,93,20,91,19,81,24,92,28,92], [30,87,30,94,25,90,19,88,25,83,28,97]],
+      "front-left": [[34,90,33,96,34,95,34,92,31,94,34,90], [29,90,34,94,36,89,36,88,30,93,32,91], [28,97,19,80,17,90,18,90,24,88,27,95], [29,90,30,97,24,89,23,89,36,83,29,94]],
+      "back-left": [[37,96,37,96,37,95,36,95,37,95,37,96], [32,97,36,94,35,95,32,92,33,98,34,93], [28,99,24,83,20,89,17,80,24,92,27,95], [28,88,31,97,20,91,21,96,29,97,30,96]],
+      back: [[59,97,59,98,59,95,59,97,59,98,59,98], [61,89,61,87,61,91,62,93,61,91,60,92], [58,97,64,87,76,96,71,83,67,96,64,96], [66,89,62,91,69,100,70,96,64,83,60,95]],
+      "front-right": [[60,98,60,97,60,98,60,92,61,98,60,98], [62,90,60,91,65,92,60,89,63,93,61,91], [61,94,66,83,72,93,70,81,66,91,64,91], [61,89,61,89,64,100,67,100,69,97,65,103]],
+      "back-right": [[57,96,57,94,57,95,57,88,57,92,57,95], [66,96,58,94,59,94,62,93,57,93,58,92], [63,98,67,86,78,93,73,87,70,93,67,94], [63,88,64,89,67,91,70,90,62,83,65,99]],
+    },
+    "s08-gomon-jailer": {
+      left: [[63,76,63,76,63,76,63,76,63,77,63,76], [46,79,36,79,32,78,17,77,46,79,46,78], [37,73,14,75,13,75,18,80,15,73,16,76], [25,50,27,55,27,55,29,62,25,70,41,76]],
+      side: [[57,74,58,74,58,74,58,74,57,75,57,76], [46,77,40,77,38,76,27,75,47,77,46,76], [40,65,17,56,16,55,20,62,18,53,19,57], [32,43,32,43,32,42,31,42,29,56,41,56]],
+      front: [[27,98,27,97,27,97,27,98,27,98,27,97], [28,97,31,97,31,98,27,97,30,98,29,98], [30,88,30,84,28,84,27,82,27,85,27,86], [31,82,31,100,32,101,30,100,30,100,26,91]],
+      "front-left": [[26,95,26,96,27,96,27,95,27,95,28,95], [33,90,34,99,35,97,31,94,34,98,34,95], [24,91,23,82,21,81,17,82,18,82,26,82], [26,80,31,104,31,103,28,105,27,92,29,88]],
+      "back-left": [[28,100,28,99,28,101,29,101,29,101,29,101], [34,100,36,101,35,100,31,101,30,101,29,100], [24,80,23,76,23,73,20,74,19,74,22,76], [29,75,33,106,33,79,31,102,33,88,32,91]],
+      back: [[66,100,66,99,67,100,66,99,66,100,66,99], [60,96,64,92,63,95,63,94,63,95,64,96], [63,101,58,92,64,81,66,69,61,97,61,99], [66,87,62,99,64,99,65,101,67,101,68,94]],
+      "front-right": [[68,95,67,97,67,97,67,97,67,97,67,97], [61,98,59,95,54,100,62,95,61,96,61,98], [71,92,72,86,71,85,73,83,73,83,70,86], [63,79,63,103,63,101,66,105,66,103,63,89]],
+      "back-right": [[67,98,66,98,66,99,65,99,65,101,65,102], [63,101,63,100,59,98,63,101,64,100,63,101], [70,88,73,75,74,75,74,74,75,74,72,75], [67,77,62,104,64,101,64,104,64,104,66,90]],
+    },
+    "s09-kuro-yakushi": {
+      left: [[48,76], [41,70,48,72,43,76,42,76,42,76,42,76], [40,62,12,32,28,55,34,64,13,49,46,57], [27,53,27,53,33,44,34,43,41,50,42,51]],
+      side: [[48,75], [43,69,48,71,45,74,44,74,44,74,44,74], [43,62,25,35,35,53,37,56,21,39,47,57], [34,54,34,54,38,46,38,46,44,52,44,53]],
+      front: [[56,98], [31,97,29,97,31,97,31,97,31,97,31,97], [30,85,26,90,27,77,27,85,29,82,31,87], [31,79,27,95,28,95,28,96,29,97,29,97]],
+      "front-left": [[51,98], [28,96,29,94,28,96,27,96,29,97,30,97], [29,88,26,76,26,74,21,88,20,85,25,86], [27,78,28,94,30,83,28,83,28,86,31,87]],
+      "back-left": [[36,98], [27,97,26,97,29,98,27,98,30,97,30,98], [29,88,28,73,27,74,24,78,19,84,28,87], [32,89,29,79,30,71,30,73,30,82,29,91]],
+      back: [[60,98,60,98,60,98,60,98,60,98,61,98], [67,95,68,95,67,95,67,95,68,95,68,95], [64,96,63,88,66,64,68,75,67,91,65,94], [63,89,60,98,62,89,62,94,62,95,61,96]],
+      "front-right": [[58,98], [68,95,69,96,67,96,68,95,67,96,68,94], [66,86,68,88,68,75,71,85,71,81,67,92], [68,81,67,82,66,84,69,95,67,91,64,96]],
+      "back-right": [[58,96,58,98,58,95,58,98,59,98,59,98], [66,95,66,96,65,96,66,98,66,97,63,98], [65,86,65,75,64,70,70,78,69,79,65,84], [62,89,61,90,61,86,62,93,62,96,62,96]],
+    },
+    "s10-hatamoto-fallen": {
+      left: [[55,77,55,77,54,77,54,77,54,77,55,77], [40,75,54,80,36,74,34,74,53,80,53,81], [24,41,23,48,9,48,9,66,9,48,8,69], [28,62,28,63,28,61,26,65,28,66,40,75]],
+      side: [[51,75,52,76,51,75,51,76,51,76,51,76], [44,74,51,79,42,74,40,74,50,79,50,79], [35,41,33,47,24,39,19,43,22,34,21,54], [37,57,35,54,36,47,32,44,31,35,41,41]],
+      front: [[37,102,37,102,37,101,39,102,41,94,37,102], [36,95,38,96,35,98,36,96,37,95,34,99], [33,103,32,89,32,78,31,80,31,80,33,90], [31,93,29,93,31,100,31,102,35,102,26,95]],
+      "front-left": [[35,101,35,100,35,100,37,100,33,99,35,100], [33,92,34,94,34,96,32,89,34,92,34,92], [30,105,32,84,22,81,18,81,20,77,21,94], [33,91,30,102,26,101,25,101,23,100,24,100]],
+      "back-left": [[38,104,38,101,39,103,40,101,38,103,39,103], [34,96,36,98,35,98,30,93,35,97,33,97], [30,106,32,83,30,78,20,79,29,79,23,87], [34,93,31,106,28,105,30,104,28,104,27,103]],
+      back: [[57,100,57,100,58,101,55,101,57,101,57,100], [57,100,56,100,60,98,57,101,59,97,61,96], [60,104,62,88,70,78,72,79,61,82,69,91], [61,91,64,90,70,87,72,86,71,93,71,98]],
+      "front-right": [[59,100,59,100,59,100,59,99,59,100,59,100], [55,97,58,99,57,100,57,95,62,96,58,100], [63,107,62,88,73,81,76,82,70,80,69,89], [64,93,64,99,67,102,69,102,69,103,68,104]],
+      "back-right": [[57,105,56,101,56,101,55,103,57,102,57,102], [61,94,59,100,55,99,58,108,60,94,58,101], [62,106,62,105,72,77,72,79,64,82,70,92], [60,95,63,102,67,103,67,103,68,102,69,102]],
+    },
+    "s11-biwa-revenant": {
+      left: [[63,79,63,78,64,79,63,79,64,79,63,78], [74,75,68,74,77,75,73,76,73,75,68,73], [75,91,10,93,10,69,12,65,14,68,11,70], [75,67,70,69,49,71,49,71,44,82,40,102]],
+      side: [[54,77,54,76,54,78,54,78,55,77,54,76], [59,74,56,71,60,73,58,74,57,74,56,71], [62,78,17,63,19,30,22,28,23,33,21,35], [61,56,59,56,48,65,48,60,45,70,42,82]],
+      front: [[33,105,34,105,33,103,33,105,33,103,33,101], [32,104,32,104,32,104,34,104,34,105,33,105], [32,106,19,98,13,84,17,77,17,85,14,86], [33,86,36,110,37,108,39,102,38,104,32,114]],
+      "front-left": [[33,102,33,102,31,101,33,103,32,101,33,98], [30,102,29,102,30,102,28,103,34,100,32,104], [26,105,17,98,20,80,22,76,19,83,18,83], [29,91,28,92,38,106,30,84,32,87,26,112]],
+      "back-left": [[36,105,36,105,34,103,36,105,35,103,35,103], [33,105,33,104,37,106,33,104,38,106,33,107], [25,105,19,97,19,80,20,76,23,84,20,87], [28,91,28,94,36,109,34,102,36,103,25,114]],
+      back: [[61,105,61,104,63,106,61,105,62,105,62,105], [63,103,59,110,59,111,59,111,57,110,59,111], [68,108,78,100,78,82,73,75,75,83,77,85], [63,92,61,92,60,110,60,110,64,106,66,105]],
+      "front-right": [[62,103,61,102,62,100,60,103,62,104,61,102], [63,106,62,104,61,104,62,103,60,103,63,102], [68,110,75,97,79,85,74,80,74,85,75,88], [66,93,62,101,65,98,55,99,64,89,63,110]],
+      "back-right": [[59,105,59,105,61,102,59,105,60,105,61,101], [64,106,63,103,63,103,62,104,58,104,60,104], [67,107,76,107,76,85,76,81,77,85,77,88], [65,91,59,91,52,108,55,102,55,104,68,117]],
+    },
+    "s12-shikigami-scribe": {
+      left: [[58,80,58,80,58,80,58,80,58,79,58,80], [32,80,42,82,32,80,34,82,32,80,32,81], [24,46,21,47,21,47,18,40,24,22,11,56], [13,83,15,84,15,84,16,65,11,68,11,86]],
+      side: [[54,78,54,78,54,78,55,78,54,77,54,78], [37,78,44,79,37,78,39,80,37,78,37,78], [31,48,30,49,30,51,28,43,31,27,19,43], [25,77,26,81,23,74,26,65,24,67,21,80]],
+      front: [[30,91,33,87,31,89,34,92,33,89,33,86], [30,95,34,90,31,93,33,93,32,95,31,95], [30,87,31,83,32,71,33,81,30,75,19,82], [27,82,28,93,27,96,29,94,28,94,26,91]],
+      "front-left": [[34,89,34,89,34,88,34,89,34,87,34,89], [31,92,31,91,30,91,35,94,34,92,37,93], [30,89,29,71,26,71,24,65,32,77,19,83], [26,84,25,92,24,96,32,96,25,93,30,91]],
+      "back-left": [[35,89,35,89,35,90,36,90,36,90,35,89], [34,90,36,90,33,90,33,96,35,89,35,90], [32,87,35,80,30,70,33,77,31,75,24,85], [31,81,29,94,24,96,27,83,25,90,26,96]],
+      back: [[60,89,62,89,62,88,62,89,61,87,63,89], [62,90,59,90,61,91,61,93,62,90,62,90], [64,87,62,82,33,71,66,76,63,84,75,81], [68,82,67,91,66,91,66,93,66,91,69,94]],
+      "front-right": [[61,88,61,88,62,89,62,87,61,88,60,88], [61,89,61,90,63,92,62,91,61,92,59,91], [65,88,65,84,38,69,69,77,68,85,72,82], [69,80,62,93,71,93,65,83,68,90,64,89]],
+      "back-right": [[59,87,61,87,60,85,62,89,61,89,60,88], [61,91,60,91,61,92,61,91,60,90,60,91], [62,86,61,81,63,69,59,74,61,73,70,78], [62,81,65,84,66,95,63,92,60,90,68,92]],
+    },
+    "s13-kegare-sumotori": {
+      left: [[67,89,67,89,67,89,67,89,66,90,67,89], [70,82,69,85,67,85,67,87,67,85,65,89], [50,90,50,90,28,82,24,88,26,88,27,88], [59,81,59,81,60,84,61,80,56,86,40,85]],
+      side: [[69,65,69,65,69,63,70,65,68,66,70,65], [77,40,74,47,70,54,73,47,72,48,71,50], [51,60,51,60,25,47,20,57,23,57,24,58], [63,38,63,38,64,44,65,36,58,46,38,45]],
+      right: [[28,89,28,89,28,89,27,89,28,90,27,89], [25,82,26,85,28,85,28,87,28,85,30,89], [44,90,44,90,66,82,70,88,68,88,67,88], [36,81,36,81,35,84,34,80,39,86,55,85]],
+      front: [[22,93,24,94,22,93,23,94,23,93,24,95], [30,98,32,98,34,96,32,97,32,97,31,98], [25,101,27,99,24,79,26,76,23,82,25,101], [18,80,27,103,27,102,25,103,28,103,22,100]],
+      "front-left": [[27,95,28,95,27,97,27,96,27,95,26,95], [30,106,32,106,36,95,35,96,32,92,30,93], [29,105,19,85,16,85,15,88,18,91,18,91], [31,103,28,102,27,104,29,106,33,108,23,107]],
+      "back-left": [[27,96,26,97,27,96,27,98,24,98,25,96], [26,90,25,89,25,91,26,96,25,92,28,93], [18,86,19,89,17,81,17,82,20,84,15,85], [27,88,30,109,30,109,31,109,32,109,22,106]],
+      back: [[74,91,74,92,73,92,71,92,68,98,74,92], [63,96,63,94,61,96,63,96,62,96,62,97], [64,105,72,79,71,79,68,80,68,103,64,105], [65,103,68,106,69,108,67,108,69,97,67,113]],
+      "front-right": [[68,92,63,101,68,93,63,101,66,98,62,101], [71,91,71,90,71,92,70,92,71,93,71,93], [63,106,76,83,77,83,75,83,76,83,76,83], [68,104,68,107,66,107,66,107,65,107,70,105]],
+      "back-right": [[67,96,67,95,66,96,67,95,66,96,67,96], [69,84,71,84,69,83,70,88,69,84,72,84], [72,78,74,77,73,78,72,77,72,78,71,78], [67,104,67,106,65,105,66,107,69,94,68,114]],
+    },
+    "s14-mizuchi-diver": {
+      left: [[67,111], [12,80,8,85,13,85,31,88,12,79,12,78], [10,85,9,83,10,83,9,81,11,79,12,73], [28,63,29,50,26,40,30,48,41,40,37,51]],
+      side: [[61,105], [20,69,11,67,18,71,33,73,20,69,19,66], [13,67,13,65,13,65,12,63,14,61,17,57], [31,50,33,37,32,36,33,28,41,15,38,26]],
+      right: [[26,111], [83,80,87,85,82,85,64,88,83,79,83,78], [85,85,86,83,85,83,86,81,84,79,83,73], [67,63,66,50,69,40,65,48,54,40,58,51]],
+      front: [[29,118], [27,86,24,81,26,87,27,81,23,83,24,91], [25,80,26,80,23,82,21,84,25,87,28,86], [30,84,18,68,15,63,27,104,29,101,23,84]],
+      "front-left": [[25,118,25,118,25,118,25,117,25,117,25,117], [27,86,21,82,24,83,22,83,21,80,23,91], [16,80,15,79,11,80,14,85,17,89,20,89], [23,90,25,108,22,107,27,101,26,99,26,100]],
+      "back-left": [[28,121,28,121,26,122,28,122,29,121,30,118], [26,91,23,89,18,91,22,91,25,89,23,89], [31,86,33,78,31,67,11,82,16,87,21,85], [25,86,21,95,22,96,27,103,26,95,25,91]],
+      back: [[67,118,67,118,67,118,67,118,67,118,67,119], [70,77,71,78,67,81,69,81,71,83,70,89], [71,109,75,74,80,71,75,78,70,78,64,84], [68,89,68,110,69,94,70,104,71,101,74,83]],
+      "front-right": [[68,118,68,117,68,117,68,117,68,117,68,117], [72,83,76,86,70,93,68,89,72,87,69,89], [72,82,74,79,81,80,76,84,70,85,65,85], [70,86,75,83,80,71,68,82,69,91,68,90]],
+      "back-right": [[63,117], [70,88,73,85,71,88,70,92,65,90,68,93], [77,77,80,74,85,75,80,77,68,88,65,89], [71,82,70,107,70,106,73,103,70,99,68,102]],
+    },
+    "s15-teppo-corpsman": {
+      left: [[60,67,60,67,61,68,61,68,60,67,61,68], [53,74,62,76,63,76,56,78,63,75,62,74], [27,81,26,83,26,81,25,82,20,77,15,77], [28,60,28,60,25,68,26,69,35,68,46,87]],
+      side: [[56,66,56,67,57,68,57,68,56,67,56,68], [51,73,57,75,58,75,53,76,58,73,57,73], [29,64,28,66,28,63,27,64,22,57,18,58], [34,56,35,61,31,63,32,65,39,66,46,77]],
+      front: [[31,95,30,93,29,87,27,84,29,91,30,95], [31,95,31,87,28,83,29,95,30,87,30,93], [29,96,29,86,24,80,26,74,24,82,30,96], [31,81,26,88,27,80,27,77,25,89,30,96]],
+      "front-left": [[31,95,31,92,26,86,26,83,31,91,31,95], [30,93,24,88,26,88,31,94,27,89,30,94], [31,95,26,82,27,76,24,75,22,81,31,95], [30,92,28,86,30,77,27,75,25,89,31,96]],
+      "back-left": [[31,101,29,95,27,85,26,76,28,88,30,99], [27,99,23,88,30,96,24,94,30,97,29,97], [28,101,22,86,20,75,13,71,16,73,27,101], [35,85,35,80,38,100,30,97,27,91,29,98]],
+      back: [[65,97,67,91,70,86,58,102,69,91,66,98], [65,94,61,97,60,98,65,93,60,97,64,93], [65,97,66,81,69,69,66,98,67,78,66,96], [65,82,72,85,65,78,61,103,73,87,66,95]],
+      "front-right": [[62,94,64,91,68,85,69,83,67,92,63,94], [63,94,68,89,65,86,63,90,65,94,64,92], [66,98,70,86,71,79,68,73,71,85,65,95], [61,83,70,85,67,77,68,76,70,87,65,95]],
+      "back-right": [[65,99,66,94,68,82,69,78,68,89,64,99], [66,99,69,87,65,94,66,95,69,87,65,98], [66,101,74,86,77,73,79,72,75,74,68,100], [68,92,66,75,59,99,56,100,66,92,65,98]],
+    },
+    "s16-kage-mai-dancer": {
+      left: [[49,72,49,71,49,72,50,72,49,72,49,72], [11,67,11,68,11,68,11,74,11,67,10,70], [19,74,10,64,18,77,85,58,20,68,61,61], [25,28,20,24,40,51,43,52,16,56,43,48]],
+      side: [[48,71,48,70,49,71,49,71,49,71,48,71], [21,60,20,60,19,59,17,59,21,60,17,58], [26,64,13,42,21,58,79,41,23,48,60,45], [33,33,30,29,42,55,45,54,27,57,44,26]],
+      front: [[35,90,35,89,35,89,32,91,35,90,35,90], [33,76,37,81,25,86,21,81,22,86,32,79], [32,77,25,65,26,76,10,65,25,70,24,83], [31,81,31,92,22,85,21,79,28,78,34,81]],
+      "front-left": [[32,92,31,91,32,92,32,90,32,91,32,92], [22,80,21,80,20,81,21,79,20,81,20,81], [31,86,15,68,14,77,16,71,18,73,17,88], [29,81,36,94,27,85,26,92,26,91,21,88]],
+      "back-left": [[33,93,33,93,33,93,34,91,33,93,33,93], [21,77,21,79,21,75,20,81,22,76,20,77], [26,84,14,65,16,81,12,64,14,70,15,85], [27,83,31,92,22,86,30,99,24,77,20,85]],
+      back: [[61,94], [63,91,68,79,69,81,70,87,71,79,67,92], [69,85,79,72,76,78,83,64,80,67,78,84], [59,88,64,87,67,93,69,92,65,95,65,92]],
+      "front-right": [[60,92,59,91,60,92,59,92,61,91,61,91], [74,78,74,78,70,79,75,75,74,78,70,85], [73,72,80,78,83,81,85,65,79,70,76,81], [60,77,65,69,67,91,71,90,74,77,69,76]],
+      "back-right": [[59,95,58,95,58,95,58,93,58,94,58,95], [72,74,74,79,76,81,77,82,75,81,76,77], [66,81,76,60,80,77,82,65,76,65,74,88], [65,82,57,90,67,90,68,93,69,74,64,91]],
+    },
+    "s17-kurohata-bearer": {
+      left: [[52,72,53,72,53,72,53,72,53,72,53,72], [15,65,13,65,18,62,12,68,17,70,13,65], [10,81,10,89,11,68,10,72,14,68,16,70], [19,74,10,68,32,62,23,65,19,41,59,70]],
+      side: [[51,71,52,71,51,71,52,71,51,71,51,71], [26,64,24,65,28,62,25,69,28,70,26,64], [22,76,16,77,14,47,14,53,20,54,28,69], [30,73,23,67,38,62,28,54,29,44,55,69]],
+      front: [[31,90,31,86,31,89,31,90,31,88,32,89], [26,86,27,84,27,86,28,83,29,86,29,86], [23,91,18,87,15,65,16,78,23,83,25,90], [30,82,22,84,35,94,33,95,36,97,30,90]],
+      "front-left": [[32,89,33,85,33,90,33,90,30,84,30,88], [25,86,26,80,27,81,26,86,29,88,28,88], [21,93,17,88,10,70,15,74,19,85,26,90], [30,82,24,78,31,93,28,94,32,95,29,87]],
+      "back-left": [[34,91,32,88,33,91,33,90,31,87,33,90], [27,85,26,82,33,85,27,87,30,87,25,84], [24,95,16,91,12,63,15,74,23,89,27,92], [36,83,23,89,20,66,24,82,31,81,31,90]],
+      back: [[63,90,62,86,63,90,63,90,64,88,63,90], [68,82,66,81,66,81,65,79,65,85,64,85], [72,92,78,84,75,65,77,77,72,88,70,90], [65,82,70,81,65,106,64,104,62,92,64,90]],
+      "front-right": [[62,87,62,82,61,87,62,86,61,84,62,88], [66,83,63,81,55,96,58,96,62,84,63,86], [72,89,78,86,88,71,81,81,71,84,66,89], [61,82,70,79,68,89,69,97,61,97,63,86]],
+      "back-right": [[61,88,62,90,62,87,62,87,62,88,62,87], [63,81,65,79,65,82,63,84,63,87,64,87], [69,92,73,85,80,60,75,70,71,85,67,88], [62,83,67,82,66,91,67,75,59,100,63,92]],
+    },
+    "s18-yomi-herald": {
+      left: [[52,74,50,79,51,77,50,77,49,79,50,77], [41,75,61,80,40,77,67,81,71,77,60,75], [14,32,8,42,7,39,11,33,8,37,52,78], [48,41,47,39,47,51,47,55,47,51,36,64]],
+      side: [[53,72,49,77,48,77,49,76,48,78,49,76], [44,77,57,79,43,77,60,80,64,74,55,73], [31,39,18,37,17,37,28,36,19,36,52,78], [47,43,45,40,46,52,47,57,46,50,40,65]],
+      front: [[33,96,34,94,33,93,34,97,33,98,33,96], [33,96,30,93,29,96,28,92,34,96,31,95], [33,96,29,77,29,69,27,65,27,66,33,96], [30,84,31,92,28,92,31,92,30,93,31,92]],
+      "front-left": [[32,94,31,93,32,93,31,95,30,96,31,95], [31,93,29,92,29,95,29,93,31,96,28,93], [23,85,24,73,21,68,20,65,20,64,30,96], [30,83,30,95,25,89,25,92,31,93,31,93]],
+      "back-left": [[32,96,31,93,33,92,30,95,32,97,32,97], [31,98,28,94,28,95,27,96,32,95,34,96], [35,97,38,96,25,58,22,58,22,56,30,96], [32,84,32,91,31,93,30,95,30,93,31,93]],
+      back: [[65,94,65,94,65,94,65,94,65,95,65,94], [65,92,65,92,65,94,66,92,65,92,65,92], [65,92,66,84,66,80,68,61,62,86,66,90], [65,84,62,91,66,93,66,92,65,93,65,92]],
+      "front-right": [[63,94,63,94,65,94,65,95,64,94,62,94], [63,95,64,91,65,94,66,93,67,91,65,93], [64,94,67,94,63,69,68,67,63,94,65,93], [63,84,65,91,69,90,73,90,67,93,66,93]],
+      "back-right": [[62,97,62,96,63,96,65,97,65,100,63,95], [64,95,67,96,65,93,64,95,68,98,65,97], [65,95,73,70,71,64,74,64,73,59,65,97], [62,85,61,93,63,93,64,95,62,93,62,92]],
+    },
+    "s19-wana-trapper": {
+      left: [[49,106,49,105,48,104,49,106,49,106,49,106], [25,95,27,94,26,91,25,91,26,91,30,91], [27,96,45,106,45,106,27,80,35,86,44,79], [35,83,34,83,32,86,43,90,42,93,44,106]],
+      side: [[50,74,50,78,47,73,49,80,50,81,50,76], [14,58,21,63,20,59,17,56,20,58,24,55], [20,61,44,75,44,82,20,35,33,51,43,41], [29,36,30,43,27,44,41,57,39,55,42,71]],
+      right: [[46,106,46,105,47,104,46,106,46,106,46,106], [70,95,68,94,69,91,70,91,69,91,65,91], [68,96,50,106,49,106,67,80,59,86,50,79], [60,83,61,83,62,86,52,90,53,93,51,106]],
+      front: [[27,100,28,100,28,100,27,101,29,100,28,100], [32,93,33,90,33,91,33,91,34,92,34,99], [35,100,27,96,26,94,28,90,28,97,30,106], [31,96,32,101,31,109,30,105,32,106,32,99]],
+      "front-left": [[25,98,26,98,26,97,27,97,27,97,25,98], [24,92,23,91,24,93,24,91,25,94,23,94], [24,94,18,91,17,88,20,85,26,98,27,100], [29,88,27,103,30,106,32,106,28,92,28,98]],
+      "back-left": [[28,105,27,105,29,105,28,104,28,106,28,105], [23,98,23,95,26,98,22,93,21,94,22,99], [25,104,24,103,14,87,16,96,26,103,28,103], [28,97,31,100,29,102,28,103,28,102,28,104]],
+      back: [[64,110,66,105,65,108,65,108,64,110,65,109], [63,98,66,94,58,103,58,103,59,103,64,96], [64,108,63,108,63,82,64,83,62,108,64,102], [65,89,64,109,64,107,66,94,64,111,62,108]],
+      "front-right": [[64,100,63,100,63,101,64,101,64,100,64,101], [67,90,66,91,67,88,66,93,67,87,68,91], [71,88,71,89,75,89,77,86,75,87,73,89], [66,102,66,104,67,103,67,105,66,106,66,105]],
+      "back-right": [[66,105,64,105,67,104,68,101,67,104,65,105], [72,95,71,96,72,86,72,84,72,93,69,93], [66,107,68,100,77,89,78,85,73,90,67,107], [68,86,67,83,72,88,57,106,71,89,67,103]],
+    },
+    "s20-mekura-oracle": {
+      left: [[40,64,39,64,39,64,39,65,39,64,39,65], [41,78,38,78,36,82,36,79,36,80,37,80], [36,76,13,61,13,61,22,78,23,76,22,66], [41,65,42,65,41,64,42,69,37,77,35,67]],
+      side: [[43,65,43,65,43,65,43,65,43,65,43,66], [43,73,42,74,40,73,41,73,41,74,41,74], [40,60,22,39,23,45,32,64,30,59,31,53], [44,66,45,66,44,64,44,66,41,71,40,59]],
+      front: [[28,93,28,93,29,91,30,91,30,90,31,90], [32,93,31,94,32,95,32,94,32,92,33,93], [29,91,28,79,27,74,24,80,25,83,28,86], [28,85,28,93,27,93,28,90,24,92,23,93]],
+      "front-left": [[28,88,28,85,31,91,31,90,31,88,31,91], [25,94,27,93,26,92,24,92,24,92,24,92], [25,70,21,74,18,73,20,83,29,82,23,80], [34,83,30,93,35,84,24,89,27,88,28,91]],
+      "back-left": [[28,85,28,83,28,80,31,93,30,92,29,92], [27,89,26,88,26,88,27,88,27,90,26,88], [28,86,23,75,23,67,22,70,24,73,26,77], [29,80,31,92,28,81,28,83,25,79,24,82]],
+      back: [[62,100,61,100,62,99,62,98,62,98,62,99], [62,95,63,94,63,95,63,96,63,96,63,95], [62,99,63,85,65,64,66,67,64,88,64,90], [63,89,61,97,62,93,69,88,69,89,68,93]],
+      "front-right": [[67,86,66,86,67,86,65,86,63,86,63,86], [68,90,70,92,68,90,67,90,66,92,70,95], [65,85,69,75,72,76,71,79,72,73,72,80], [65,85,64,93,63,81,65,85,66,83,65,85]],
+      "back-right": [[66,84,65,84,66,86,62,94,62,94,61,92], [67,86,68,90,67,90,68,92,67,93,65,94], [66,87,70,73,72,74,72,80,69,85,64,88], [64,80,63,81,64,83,66,86,67,88,65,88]],
+    },
+    "mb-01-gunso-croc-fer": {
+      left: [[55,87,55,87,54,87,55,87,54,87,55,87], [12,76,12,77,12,77,12,77,12,78,13,80], [10,74,20,36,11,86,11,87,29,62,11,85], [54,74,54,74,55,73,58,73,58,73,19,90]],
+      side: [[51,85,51,85,51,84,51,85,51,84,51,85], [28,75,28,76,28,77,30,75,28,73,30,79], [23,61,29,19,14,55,14,57,36,53,29,82], [51,68,51,69,51,69,53,73,54,72,32,87]],
+      front: [[26,91,25,91,27,96,27,94,25,91,26,91], [25,90,30,88,32,88,31,93,28,96,27,92], [18,92,21,71,15,74,10,73,30,82,23,97], [24,84,27,89,26,88,15,87,22,92,25,89]],
+      "front-left": [[27,96,28,95,28,91,28,90,27,96,27,97], [21,85,28,86,28,88,28,90,27,90,30,97], [20,93,19,74,13,75,10,75,20,87,26,98], [27,85,31,89,34,83,18,88,24,91,28,96]],
+      "back-left": [[29,99,29,91,30,95,30,93,29,91,29,99], [23,89,27,93,24,84,27,93,26,96,30,100], [17,95,18,73,10,69,7,68,16,79,20,95], [29,79,31,88,29,81,23,85,25,91,28,96]],
+      back: [[69,98,69,98,69,94,70,93,68,98,68,98], [68,89,67,84,68,87,66,86,67,88,67,92], [76,92,69,69,81,67,81,69,75,79,70,97], [68,77,67,91,65,96,83,83,73,91,69,95]],
+      "front-right": [[67,96,67,95,67,91,68,92,66,96,66,97], [67,89,66,89,65,88,65,88,67,88,66,92], [74,91,73,88,68,89,76,72,70,93,70,96], [67,86,66,90,61,82,74,86,70,92,67,94]],
+      "back-right": [[67,97,65,97,65,95,64,93,65,99,65,100], [71,94,71,84,69,90,68,86,72,87,61,95], [73,92,72,70,79,69,79,71,70,84,72,94], [64,78,63,87,59,97,74,81,70,91,64,97]],
+    },
+    "mb-02-ronin-kurogane": {
+      left: [[66,70,65,71,65,70,65,71,65,71,65,71], [53,80,55,79,55,80,60,78,55,80,55,80], [12,78,85,61,59,82,58,87,47,86,39,85], [44,65,44,66,44,66,47,64,41,77,50,96]],
+      side: [[59,69,59,70,58,69,59,70,58,70,59,70], [52,77,52,76,53,73,56,74,53,73,53,73], [23,75,82,38,58,64,57,70,47,69,40,68], [45,51,44,49,44,48,47,48,42,60,49,81]],
+      front: [[31,89,30,88,30,88,30,87,30,89,30,90], [34,91,30,92,29,93,34,89,37,91,31,92], [31,89,26,80,26,80,27,76,27,82,29,88], [28,89,24,88,31,91,33,94,28,98,28,96]],
+      "front-left": [[32,90,32,89,32,86,33,89,33,91,35,90], [25,93,26,89,32,95,28,93,28,96,31,96], [22,90,28,84,17,79,12,73,14,73,18,77], [32,96,22,91,23,93,25,91,33,91,27,100]],
+      "back-left": [[35,92,35,90,35,87,36,86,37,89,36,91], [43,95,27,97,34,94,27,90,34,95,29,96], [33,95,25,77,21,72,13,67,30,91,23,78], [33,90,29,88,31,95,26,97,29,98,31,107]],
+      back: [[61,91,61,91,61,86,61,88,61,91,61,91], [62,84,62,85,66,88,65,83,67,88,63,86], [66,85,66,79,69,72,65,97,66,113,65,83], [66,86,71,86,66,101,64,101,61,101,65,98]],
+      "front-right": [[60,88,61,88,63,86,64,89,61,89,60,90], [62,89,67,92,63,91,60,92,59,92,63,93], [69,94,74,85,74,77,83,72,70,78,72,92], [64,96,70,94,67,100,71,100,65,102,64,100]],
+      "back-right": [[60,91,61,88,62,87,62,90,60,90,59,89], [67,92,62,90,69,88,69,91,70,88,66,92], [65,94,73,79,78,72,82,69,83,67,72,78], [67,93,70,89,71,87,64,93,68,101,60,105]],
+    },
+    "mb-03-sohei-cent-prieres": {
+      left: [[53,77,53,77,53,77,53,77,54,77,54,77], [62,77,62,78,65,77,55,77,56,77,61,78], [50,70,40,72,49,53,8,61,9,56,7,57], [36,46,36,46,35,46,49,47,29,69,36,66]],
+      side: [[51,75,51,75,51,75,51,75,52,75,52,75], [57,75,57,76,58,75,53,75,53,75,56,76], [50,56,42,58,49,30,12,39,13,33,10,34], [40,48,39,49,39,48,48,46,36,68,40,66]],
+      front: [[27,97,27,96,26,95,27,95,28,97,27,97], [27,94,32,92,26,94,26,95,31,94,26,95], [25,90,26,85,23,83,23,76,23,82,23,91], [25,80,24,82,23,94,28,83,25,94,26,95]],
+      "front-left": [[26,92,27,92,27,90,27,93,26,94,27,94], [26,86,27,88,26,87,26,92,28,89,24,91], [14,93,18,87,29,83,13,72,13,73,18,78], [26,81,22,90,26,85,28,88,25,95,26,94]],
+      "back-left": [[31,96,31,96,30,95,29,93,30,95,31,96], [24,92,27,95,27,96,32,96,25,94,28,96], [24,86,27,91,20,85,16,76,22,75,20,78], [30,81,29,96,29,96,31,86,30,98,28,95]],
+      back: [[66,96,66,92,65,91,66,96,66,95,66,96], [67,93,66,91,66,93,67,92,67,93,67,92], [75,87,73,84,69,78,66,68,68,104,72,86], [67,85,66,97,69,89,65,100,68,94,66,94]],
+      "front-right": [[69,94,69,93,68,91,68,92,67,93,69,94], [69,91,65,90,63,95,64,95,62,100,66,98], [77,89,75,92,71,81,71,80,78,75,71,88], [71,81,70,97,72,92,72,97,68,97,68,96]],
+      "back-right": [[64,96,64,96,65,92,65,96,64,97,64,97], [68,96,68,92,67,94,66,96,64,97,67,97], [69,88,64,89,72,82,73,76,77,72,66,89], [67,84,65,95,66,97,65,97,65,89,66,91]],
+    },
+    "mb-04-miko-tsukikage": {
+      left: [[46,80,46,79,47,80,46,80,47,80,46,80], [27,73,27,73,27,74,27,73,28,74,27,74], [20,31,11,30,9,30,40,71,32,71,48,86], [21,53,20,52,20,51,36,70,35,85,26,77]],
+      side: [[47,78,47,77,47,79,47,79,47,78,46,78], [36,72,37,73,37,74,37,72,37,73,38,74], [33,36,28,34,28,35,42,53,36,48,48,61], [34,56,32,54,32,51,41,64,38,69,34,70]],
+      front: [[33,94,32,98,31,95,33,95,32,97,33,94], [35,91,34,89,36,87,35,88,35,90,33,90], [37,92,32,88,30,70,31,88,30,91,29,96], [37,86,36,91,35,94,35,97,35,98,34,103]],
+      "front-left": [[30,95,31,91,31,94,30,97,28,94,31,93], [33,86,29,89,29,87,29,93,29,93,29,89], [28,93,24,89,19,69,15,79,29,94,28,91], [36,89,27,95,26,95,28,91,24,97,21,99]],
+      "back-left": [[34,95,36,98,33,95,32,95,35,97,34,94], [33,95,34,89,33,90,34,88,30,92,31,88], [29,94,30,86,23,67,19,71,18,72,31,92], [31,87,32,92,33,93,27,103,27,101,34,101]],
+      back: [[63,93,63,94,65,94,66,94,67,93,62,94], [61,94,62,95,61,91,61,95,65,94,60,96], [59,90,62,85,64,69,63,85,67,84,70,92], [59,84,60,98,61,85,61,85,62,92,65,93]],
+      "front-right": [[63,95,63,95,64,95,64,95,63,95,63,95], [64,95,66,94,66,94,63,91,68,91,66,94], [66,96,67,93,70,68,77,75,66,86,76,93], [64,91,64,94,62,101,65,95,68,104,68,105]],
+      "back-right": [[63,95,62,96,61,97,62,95,63,97,62,96], [64,93,62,91,64,90,62,95,65,94,64,93], [67,93,69,89,66,69,67,78,66,81,65,91], [64,84,62,86,61,89,60,93,62,100,61,99]],
+    },
+    "mb-05-yamabushi-akaoni": {
+      left: [[48,81,48,81,48,81,48,81,49,80,48,81], [10,77,10,77,11,73,11,73,11,73,10,76], [9,88,9,88,18,107,10,79,21,110,12,87], [55,65,55,65,55,67,42,64,34,55,53,79]],
+      side: [[48,79,47,79,47,79,48,79,49,78,48,79], [20,70,19,67,18,62,20,62,20,64,18,64], [12,71,12,71,19,94,16,64,23,98,17,73], [53,56,53,59,53,62,44,57,38,53,51,77]],
+      front: [[28,99,27,98,27,96,27,98,28,97,28,99], [22,96,21,93,20,93,20,92,26,95,20,93], [19,98,22,95,36,118,20,93,18,102,21,98], [24,91,21,96,23,97,23,97,24,98,28,98]],
+      "front-left": [[26,98,26,96,25,96,25,95,25,97,26,97], [22,95,22,87,19,90,20,93,22,91,22,95], [17,95,17,94,24,118,20,91,23,108,22,102], [23,80,24,97,22,94,23,94,23,95,26,97]],
+      "back-left": [[31,97,30,97,30,97,30,97,30,97,30,97], [28,98,24,88,20,91,23,97,34,102,31,103], [20,91,15,87,23,117,24,89,22,109,29,105], [29,85,26,96,26,98,28,97,27,92,29,98]],
+      back: [[66,97], [66,96,67,94,68,97,66,94,69,98,68,97], [70,100,72,80,71,115,72,82,73,115,70,98], [66,95,66,95,71,93,71,93,69,97,68,97]],
+      "front-right": [[68,98,68,98,68,97,68,98,69,99,68,99], [73,94,75,89,74,93,73,95,70,93,73,98], [75,102,74,96,72,119,74,88,72,113,72,102], [72,87,70,97,72,92,72,91,65,90,68,100]],
+      "back-right": [[65,99,65,98,65,98,65,98,65,98,65,97], [69,97,62,101,73,87,74,83,71,91,72,91], [70,95,73,87,70,118,69,90,68,112,66,105], [69,88,67,88,70,92,69,93,68,95,66,99]],
+    },
+    "mb-06-shinobi-brumes": {
+      left: [[67,71,68,70,67,71,67,71,67,70,67,70], [21,86,73,71,19,90,72,70,71,71,69,71], [49,67,23,41,85,39,17,99,8,116,54,99], [46,48,46,49,15,93,15,91,54,82,54,71]],
+      side: [[60,70,61,69,60,70,60,70,59,70,60,69], [23,69,71,50,22,74,70,49,69,50,67,50], [49,47,31,40,74,37,20,85,12,105,53,85], [46,39,46,46,23,84,20,78,53,64,53,60]],
+      right: [[28,71,27,70,28,71,28,71,28,70,28,70], [74,86,22,71,76,90,23,70,24,71,26,71], [46,67,72,41,10,39,78,99,85,116,41,99], [49,48,49,49,80,93,80,91,41,82,41,71]],
+      front: [[30,92,31,89,31,88,30,92,31,92,31,91], [24,84,29,95,22,80,24,87,26,95,27,97], [24,99,28,93,34,69,25,97,33,123,27,93], [32,80,30,91,25,85,18,75,26,97,29,98]],
+      "front-left": [[26,86,28,86,28,85,29,84,29,84,28,84], [17,86,22,91,20,89,20,84,21,98,21,97], [19,81,24,80,20,67,23,77,11,120,15,93], [23,79,22,81,17,89,16,94,15,96,27,93]],
+      "back-left": [[29,94,29,95,28,95,29,95,29,94,28,93], [22,84,19,88,22,89,18,89,17,96,18,97], [21,95,22,75,23,71,24,101,14,122,14,105], [23,79,25,96,21,86,12,96,16,95,26,103]],
+      back: [[65,93,65,93,65,92,65,91,64,93,64,94], [69,93,68,92,68,97,66,98,67,99,65,96], [73,101,68,93,79,64,77,92,77,120,72,98], [66,82,65,93,69,93,70,96,73,98,65,93]],
+      "front-right": [[65,90,67,90,67,90,66,90,67,91,66,90], [77,85,73,88,75,88,70,87,73,98,71,96], [72,82,72,92,77,62,72,102,72,114,76,94], [66,85,69,92,71,90,74,92,77,97,72,94]],
+      "back-right": [[63,93,62,93,62,93,63,93,63,93,63,93], [69,91,73,90,71,93,73,89,69,96,68,98], [70,96,63,91,69,62,67,100,79,116,74,95], [71,76,67,93,76,87,77,94,71,95,65,98]],
+    },
+    "mb-07-arquebusier-jigoku": {
+      left: [[52,77,52,78,52,78,52,78,52,77,52,77], [13,75,13,74,12,73,12,73,12,73,12,74], [9,74,9,74,9,63,10,70,26,45,26,46], [31,59,30,59,31,60,46,64,37,54,33,56]],
+      side: [[50,75,50,76,50,76,51,76,50,75,50,75], [25,74,25,73,24,72,24,72,25,72,24,73], [17,63,16,61,12,41,19,61,33,47,33,47], [37,60,36,59,36,57,46,56,40,49,37,49]],
+      front: [[28,94,28,94,29,94,28,94,28,95,28,95], [27,91,28,91,27,82,25,89,27,89,27,91], [25,86,26,79,28,72,31,69,28,76,28,85], [27,80,30,93,31,94,32,95,32,96,29,94]],
+      "front-left": [[28,93,28,92,28,93,27,94,26,92,26,93], [21,83,25,86,23,78,23,87,24,82,23,83], [24,86,22,72,20,72,18,71,23,81,24,82], [24,83,34,83,32,88,34,89,28,96,26,94]],
+      "back-left": [[33,94,32,95,32,95,32,96,32,96,31,95], [26,90,34,93,29,85,28,91,32,91,29,82], [28,87,25,82,12,71,15,69,24,83,26,86], [30,84,32,97,32,90,33,93,28,98,29,94]],
+      back: [[65,96,65,96,65,96,66,96,65,96,65,96], [62,93,65,90,62,92,61,95,65,92,62,93], [67,87,70,86,71,72,70,72,69,87,69,86], [64,80,63,93,65,97,65,98,66,99,63,98]],
+      "front-right": [[66,93,65,93,66,92,65,94,65,94,65,94], [70,88,60,93,69,86,70,88,65,89,69,86], [68,85,71,81,52,72,71,72,69,80,65,98], [66,79,63,95,63,96,64,96,65,98,66,95]],
+      "back-right": [[63,95,63,95,63,95,63,96,63,95,63,96], [65,84,64,86,68,86,65,89,64,90,67,83], [64,85,61,84,68,74,75,68,65,84,65,86], [63,82,61,97,59,99,60,100,61,101,61,100]],
+    },
+    "mb-08-archer-os": {
+      left: [[56,78], [62,79,61,79,61,79,56,79,61,79,56,79], [7,61,25,39,8,73,9,56,11,74,7,59], [47,60,47,60,44,60,43,60,28,69,32,93]],
+      side: [[52,77,51,77,52,77,52,76,52,77,52,77], [55,78,54,78,54,78,52,78,54,78,51,78], [19,42,35,35,15,44,20,34,26,67,20,42], [47,61,47,53,47,61,45,53,37,68,33,67]],
+      front: [[34,88,34,88,32,87,34,88,31,88,33,88], [34,85,34,88,30,80,29,87,33,88,30,88], [31,96,31,68,32,67,34,63,29,73,31,94], [31,76,32,91,29,91,34,95,33,96,34,93]],
+      "front-left": [[33,88,35,87,33,88,32,88,31,88,33,89], [26,82,31,89,26,82,28,85,32,89,26,82], [27,82,23,72,23,67,21,67,20,72,25,76], [25,75,32,93,29,91,31,96,34,102,28,93]],
+      "back-left": [[34,90,32,90,34,90,33,91,34,91,34,90], [27,90,32,91,25,88,26,84,33,91,29,85], [30,97,25,76,21,70,19,66,27,85,28,85], [24,81,35,94,32,98,31,98,34,101,25,94]],
+      back: [[60,88,61,90,60,89,61,90,60,90,60,89], [61,91,60,90,62,92,61,92,61,90,61,93], [64,96,65,95,67,61,63,95,66,97,65,97], [70,75,60,96,63,96,63,98,65,101,67,95]],
+      "front-right": [[61,88,61,88,61,86,61,89,64,87,60,89], [69,86,62,88,68,82,68,81,64,87,65,82], [65,95,68,83,44,65,73,65,64,83,67,74], [65,74,63,91,65,91,63,95,61,100,65,93]],
+      "back-right": [[60,91,63,90,62,91,64,90,61,90,62,91], [67,84,62,89,61,92,67,86,61,89,60,91], [68,97,69,76,73,63,78,59,68,81,68,81], [70,79,60,95,61,98,64,96,64,99,69,95]],
+    },
+    "mb-09-pisteur-kegare": {
+      left: [[14,111,15,109,14,111,14,111,13,111,14,110], [13,98,13,98,19,91,12,93,17,101,11,96], [50,108,12,90,9,93,15,92,14,91,56,110], [16,96,18,97,18,97,52,70,23,75,9,88]],
+      side: [[24,101,22,100,23,100,23,100,23,100,22,100], [21,82,18,79,26,74,15,68,23,84,16,75], [50,95,15,62,12,67,18,65,17,64,54,96], [26,86,29,88,30,88,50,63,32,67,24,78]],
+      right: [[81,111,80,109,81,111,81,111,81,110,81,110], [82,98,82,98,76,91,83,93,78,101,84,96], [45,108,83,90,86,93,80,92,81,91,39,110], [79,96,77,97,77,97,43,70,72,75,86,88]],
+      front: [[26,116,27,116,27,116,27,116,27,116,26,116], [25,100,26,101,26,101,26,97,27,101,28,101], [27,102,21,97,18,92,19,90,25,97,27,103], [26,94,25,98,27,99,28,92,26,95,26,100]],
+      "front-left": [[25,119,25,118,26,118,26,118,26,118,26,118], [23,100,22,102,25,100,21,99,24,99,22,96], [25,107,16,91,15,90,15,90,18,95,24,107], [26,92,24,99,27,97,26,86,25,98,25,98]],
+      "back-left": [[28,117], [21,101,22,101,22,101,19,100,25,103,16,100], [37,109,35,93,32,91,30,86,30,96,36,110], [33,97,29,106,28,94,29,95,25,101,27,106]],
+      back: [[62,116,63,117,62,115,63,117,63,117,63,117], [68,92,67,91,68,101,69,93,68,91,68,95], [65,104,68,91,72,88,71,85,69,98,66,106], [65,92,67,100,64,100,68,89,68,94,66,99]],
+      "front-right": [[66,115,66,115,67,115,67,115,66,115,66,115], [71,100,67,103,66,101,69,96,66,102,68,99], [65,106,76,97,75,88,78,88,72,97,64,105], [62,88,67,93,65,100,68,92,67,101,67,102]],
+      "back-right": [[64,115,63,116,64,115,63,116,63,116,63,116], [69,99,68,99,68,101,73,100,68,98,70,103], [57,105,76,92,79,88,80,88,75,96,59,106], [64,96,64,103,62,93,62,94,66,102,66,103]],
+    },
+    "mb-10-forgeron-hibana": {
+      left: [[70,84,69,84,70,84,70,85,69,84,69,84], [12,86,12,84,13,78,11,78,12,78,12,78], [21,23,11,27,10,102,14,94,11,88,21,107], [58,71,59,71,59,71,60,74,48,89,42,90]],
+      side: [[59,82,58,82,58,82,60,83,58,81,59,82], [26,79,26,76,27,71,26,73,28,74,28,74], [32,26,26,21,14,81,17,69,14,59,25,90], [53,71,54,64,55,63,56,62,47,81,43,70]],
+      front: [[25,99,25,98,26,98,26,98,26,98,25,97], [26,98,27,96,27,98,27,96,28,92,26,97], [27,85,27,84,31,109,21,95,26,95,24,103], [26,94,24,95,22,98,27,97,28,102,28,104]],
+      "front-left": [[25,99,26,99,25,98,26,99,26,100,26,99], [21,97,24,97,25,98,24,92,22,90,25,95], [21,81,26,84,24,107,16,94,19,92,22,103], [23,93,25,96,21,97,24,94,24,102,27,104]],
+      "back-left": [[30,99,29,100,29,99,30,98,29,98,30,99], [26,99,29,97,28,98,28,95,28,91,29,98], [28,80,31,79,28,111,24,89,23,87,27,104], [27,96,29,94,30,94,28,95,27,105,28,105]],
+      back: [[68,99,68,99,69,98,68,99,68,100,68,100], [67,89,67,86,68,89,67,89,68,98,67,85], [65,81,67,79,65,109,66,90,67,88,70,102], [66,93,66,92,64,97,65,96,67,103,67,105]],
+      "front-right": [[68,99,68,99,68,99,68,98,68,100,69,99], [74,94,68,97,70,89,68,92,67,92,70,96], [70,73,68,72,73,110,80,95,82,94,73,103], [70,92,70,98,72,98,67,99,69,102,68,104]],
+      "back-right": [[65,100,65,99,65,99,65,98,65,100,65,100], [67,93,68,92,68,98,65,94,67,89,69,94], [63,80,62,79,71,109,74,87,73,86,69,103], [64,93,63,92,64,97,68,94,66,103,65,103]],
+    },
+    "mb-11-hatamoto-inazuma": {
+      left: [[56,58,57,58,57,58,57,58,57,58,56,58], [63,60,64,63,58,62,72,60,65,51,71,60], [27,49,28,45,8,39,9,54,9,55,9,45], [13,54,13,56,28,45,28,45,28,44,31,60]],
+      side: [[52,58,54,58,54,58,54,59,54,59,53,59], [58,60,59,64,54,64,64,61,58,52,62,60], [33,46,34,46,22,41,16,40,17,42,21,45], [25,54,24,56,35,48,35,47,35,48,35,50]],
+      front: [[32,91,31,91,33,90,34,92,33,90,34,90], [30,86,29,88,35,88,35,86,36,87,30,90], [34,94,38,75,30,71,30,72,30,73,32,71], [20,83,24,83,29,90,32,97,33,97,32,100]],
+      "front-left": [[32,91,31,90,30,88,31,90,32,90,32,90], [23,87,28,82,29,84,29,84,28,91,28,91], [24,76,24,76,18,71,16,69,17,69,20,71], [19,83,25,83,24,88,31,82,32,85,34,87]],
+      "back-left": [[34,93,34,91,34,92,35,93,34,91,34,93], [34,78,24,80,29,89,29,91,31,81,29,93], [26,98,34,75,19,65,16,67,16,67,29,82], [20,78,20,88,25,90,35,81,33,96,29,87]],
+      back: [[62,92,62,91,62,91,62,92,62,93,62,91], [65,91,63,90,64,92,66,85,66,87,63,93], [64,97,64,96,62,70,66,69,65,69,62,77], [73,78,70,87,65,89,61,94,60,95,59,87]],
+      "front-right": [[64,90,64,90,64,91,64,90,63,89,64,91], [69,87,70,77,66,85,66,83,66,85,67,81], [67,96,63,75,41,76,72,73,72,75,66,88], [76,83,71,86,62,93,62,96,62,95,62,87]],
+      "back-right": [[60,91,61,91,60,90,61,91,61,91,61,91], [67,79,67,78,59,78,65,89,63,90,64,89], [70,99,68,95,66,70,79,63,69,68,63,77], [70,81,72,91,68,94,61,81,59,81,62,90]],
+    },
+    "mb-12-gardien-masque-fer": {
+      left: [[71,82,71,82,72,83,71,82,71,82,71,82], [69,76,11,79,11,84,11,90,17,90,10,90], [26,66,21,79,18,79,25,79,12,97,47,105], [21,76,21,76,21,77,38,89,40,106,32,106]],
+      side: [[60,79,60,78,61,79,60,78,60,78,60,78], [60,70,26,72,26,77,24,82,30,82,23,77], [32,45,23,45,21,45,28,51,20,81,47,86], [29,59,26,51,25,49,40,66,41,86,33,87]],
+      front: [[21,94,21,94,22,95,21,94,21,94,21,94], [24,88,21,93,21,94,24,90,21,92,22,93], [22,84,22,79,20,76,19,76,21,86,16,92], [21,84,20,82,18,83,25,94,17,95,19,101]],
+      "front-left": [[22,94,23,94,23,94,23,94,23,94,23,95], [21,94,24,93,25,94,22,94,26,94,23,92], [21,88,16,81,14,79,12,82,19,94,17,94], [21,80,29,105,20,85,12,88,18,100,16,100]],
+      "back-left": [[25,96,25,96,25,96,25,95,26,96,25,96], [22,88,26,92,31,93,22,92,29,96,25,93], [22,84,17,78,14,76,12,78,15,90,23,102], [26,83,30,101,27,98,22,97,20,98,23,101]],
+      back: [[73,96,73,95,73,95,73,97,73,96,73,96], [67,97,67,97,67,97,67,94,67,96,67,95], [70,83,69,78,69,75,72,75,75,89,76,94], [75,85,71,85,75,84,72,82,73,81,69,103]],
+      "front-right": [[74,96,73,96,72,96,71,95,72,96,71,95], [72,93,68,93,70,93,65,103,67,94,71,87], [73,90,76,83,79,80,85,79,79,95,75,94], [71,82,68,99,71,98,77,97,78,95,77,99]],
+      "back-right": [[69,98,69,95,70,97,69,98,69,95,69,98], [70,89,69,94,67,94,70,92,66,95,65,95], [70,89,69,80,71,77,77,76,77,88,74,102], [71,85,68,100,70,100,72,99,71,99,74,102]],
+    },
+    "mb-13-komuso-grue-noire": {
+      left: [[51,66,51,66,52,66,51,66,51,66,51,66], [19,72,10,74,11,73,12,79,12,79,12,76], [22,61,21,46,13,87,10,88,10,69,9,78], [51,52,51,52,48,58,49,59,40,54,51,62]],
+      side: [[49,66,49,66,50,66,49,66,50,66,49,66], [33,72,27,70,28,71,27,71,28,74,28,73], [34,62,33,46,17,58,13,59,19,45,12,44], [49,54,49,54,48,59,48,60,43,55,49,63]],
+      front: [[36,98,35,98,36,96,35,97,35,98,36,98], [31,98,37,93,33,98,32,98,36,94,37,94], [32,99,33,91,31,83,29,81,25,97,36,93], [36,100,33,99,34,101,34,100,32,100,35,100]],
+      "front-left": [[34,99,34,99,33,98,36,97,34,99,35,98], [29,100,27,90,29,94,26,97,30,98,31,100], [37,100,27,85,19,80,11,82,20,87,28,87], [37,97,37,99,36,98,31,99,27,97,35,99]],
+      "back-left": [[34,97,33,96,34,96,34,97,35,97,35,97], [27,96,27,94,32,99,31,97,32,100,29,98], [31,95,26,87,18,85,12,81,16,83,24,96], [33,98,35,101,35,103,35,102,36,105,33,100]],
+      back: [[60,99,61,99,64,98,62,98,60,99,60,98], [61,98,62,98,65,98,64,95,63,98,64,98], [61,99,71,96,80,86,82,79,76,91,64,99], [59,94,62,100,64,100,63,101,65,101,61,101]],
+      "front-right": [[60,97,62,97,63,95,61,97,60,98,59,98], [65,97,69,93,69,92,70,96,65,99,66,95], [58,102,67,90,79,83,82,81,78,90,65,98], [58,95,58,100,58,99,66,94,66,99,61,101]],
+      "back-right": [[61,98,61,98,61,96,62,96,61,98,60,98], [66,97,64,96,64,98,67,93,67,94,65,96], [60,100,67,87,75,80,84,77,75,82,64,98], [57,97,61,92,63,93,66,93,63,96,60,101]],
+    },
+    "mb-14-pirate-shioyake": {
+      left: [[12,85,12,85,12,85,11,85,11,85,12,85], [12,87,12,90,11,92,12,88,12,90,12,90], [12,85,9,89,13,71,12,49,12,80,12,80], [11,90,12,91,14,93,48,69,29,78,32,79]],
+      side: [[27,78,27,79,27,80,27,78,27,79,26,78], [22,71,18,67,20,75,20,69,17,64,19,69], [25,73,12,60,24,56,28,47,25,68,25,69], [27,84,18,69,27,83,48,61,37,69,37,66]],
+      front: [[29,100,29,100,28,100,29,100,29,101,29,101], [30,96,29,98,30,98,30,98,28,98,30,95], [29,96,25,91,27,89,32,89,28,93,28,97], [29,94,26,99,23,98,23,98,26,101,29,101]],
+      "front-left": [[29,101,29,101,28,101,29,102,29,101,29,102], [29,100,25,100,23,99,28,100,26,102,27,99], [28,98,21,94,21,92,15,85,22,93,26,96], [29,92,24,97,31,96,31,100,24,101,28,102]],
+      "back-left": [[31,102,32,102,31,102,32,102,31,103,31,102], [27,100,25,98,29,101,25,96,26,100,24,100], [27,96,21,96,20,92,13,86,25,94,28,96], [34,97,26,97,29,90,26,103,28,105,29,102]],
+      back: [[65,99,65,101,65,99,65,100,65,100,65,99], [66,95,68,96,66,96,67,92,65,96,65,96], [66,96,67,86,64,83,65,83,65,87,65,96], [64,95,70,98,67,90,66,117,68,98,64,101]],
+      "front-right": [[65,100,65,101,65,100,65,101,65,102,65,101], [69,101,66,99,68,99,70,98,67,100,66,100], [68,99,66,98,73,92,78,87,70,93,65,99], [63,96,65,95,65,107,68,101,66,103,65,101]],
+      "back-right": [[63,102,63,102,64,102,63,102,64,103,64,103], [67,97,63,98,62,100,63,96,67,100,65,101], [67,98,67,98,71,92,73,85,73,95,68,97], [65,94,66,92,60,89,67,104,62,94,65,102]],
+    },
+    "mb-15-kunoichi-veuve": {
+      left: [[69,67], [11,81,11,86,10,74,18,81,11,82,12,81], [26,42,10,73,33,62,8,38,17,114,53,98], [28,40,31,33,41,54,43,50,41,30,10,96]],
+      side: [[62,67,62,67,62,67,62,67,62,67,61,67], [14,63,13,68,19,66,25,72,14,64,15,63], [34,45,13,52,37,62,18,32,20,103,52,83], [34,43,36,31,42,33,44,35,43,34,13,81]],
+      front: [[32,93,32,94,32,94,32,95,32,95,32,95], [31,91,31,89,30,84,32,88,31,85,30,91], [34,94,15,82,29,82,26,71,29,113,34,101], [31,84,33,96,32,112,31,91,35,98,37,103]],
+      "front-left": [[33,95,32,94,31,93,33,95,34,96,33,96], [21,93,17,91,26,93,27,99,20,94,21,91], [41,103,13,78,44,100,25,72,17,117,25,106], [34,89,32,108,27,110,29,111,26,98,19,106]],
+      "back-left": [[33,95,35,95,33,95,34,95,34,94,34,95], [19,90,15,93,25,95,32,100,20,92,21,90], [42,105,13,80,30,81,29,73,17,116,26,109], [36,80,32,110,27,111,29,114,33,102,20,110]],
+      back: [[61,96,62,95,62,95,62,96,62,97,62,96], [63,95,56,103,53,104,63,86,55,103,65,80], [59,93,81,83,66,81,72,87,77,116,64,103], [59,81,55,95,71,84,62,105,62,96,62,117]],
+      "front-right": [[60,93,62,94,62,94,62,92,62,91,62,94], [72,91,76,92,64,95,61,100,77,95,69,91], [52,103,79,81,38,86,67,75,76,93,64,99], [60,79,63,112,67,113,69,115,66,101,70,105]],
+      "back-right": [[61,95,60,95,60,94,61,93,61,94,61,95], [69,86,76,93,63,97,64,97,73,95,76,92], [54,105,82,82,41,86,68,73,77,117,69,92], [58,79,65,109,67,114,67,113,65,113,72,107]],
+    },
+    "mb-16-yoriki-gashadokuro": {
+      left: [[57,75,57,76,57,76,57,76,58,75,58,76], [23,73,21,71,21,71,22,70,19,71,22,73], [10,71,9,78,30,100,10,86,16,33,25,87], [36,57,29,57,32,61,47,66,47,83,50,69]],
+      side: [[53,74,54,74,53,74,53,74,53,74,54,74], [31,72,29,70,29,70,29,69,29,68,31,71], [15,54,12,60,32,87,13,70,25,27,31,80], [42,58,33,46,36,38,47,66,47,72,49,68]],
+      front: [[33,91,34,91,33,90,34,90,34,91,34,91], [33,88,30,90,31,89,28,89,31,92,31,91], [34,108,32,81,37,118,32,86,35,97,33,94], [29,79,30,102,23,79,29,93,32,100,33,93]],
+      "front-left": [[33,91,33,87,33,90,33,91,32,91,33,90], [28,87,24,88,24,88,26,90,26,89,28,90], [18,86,13,84,20,117,12,89,31,74,22,100], [32,91,27,100,30,108,29,92,24,95,25,92]],
+      "back-left": [[35,91,33,91,34,91,34,90,34,90,35,90], [27,86,25,86,26,89,25,88,25,85,28,89], [17,78,14,88,20,115,12,92,26,80,23,101], [30,73,28,101,28,109,27,93,21,94,25,93]],
+      back: [[62,88,62,91,60,86,62,91,62,90,62,91], [59,94,61,95,62,94,60,94,61,97,58,94], [67,78,64,103,68,117,68,83,56,92,64,98], [71,81,57,106,72,80,64,94,62,104,66,97]],
+      "front-right": [[62,91,63,89,61,90,60,89,61,90,60,91], [68,90,70,90,67,92,67,92,66,89,63,91], [76,87,78,87,68,118,80,93,60,78,70,101], [64,77,64,102,64,104,66,90,69,96,70,92]],
+      "back-right": [[61,90,62,91,61,90,61,91,62,91,60,91], [65,90,70,88,69,91,69,92,67,91,66,93], [80,80,81,85,71,119,79,87,61,106,72,101], [65,83,67,82,62,105,69,94,72,97,68,97]],
+    },
+    "mb-17-sumotori-namazu": {
+      left: [[60,87,60,86,60,86,60,86,60,86,60,86], [36,89,65,73,71,72,63,91,64,74,63,90], [8,76,12,80,11,93,49,91,34,106,37,109], [20,64,11,56,17,50,43,70,40,93,17,97]],
+      side: [[58,77,57,76,57,76,57,77,57,76,58,76], [37,73,63,52,69,52,62,75,63,54,62,73], [11,57,15,62,14,77,49,75,35,93,38,97], [27,56,17,39,24,36,44,59,40,77,20,83]],
+      front: [[19,95,19,94,20,94,20,94,20,95,20,94], [22,96,26,99,21,92,18,87,27,97,20,88], [21,100,21,81,16,85,16,87,14,99,14,102], [21,86,24,99,21,101,21,91,22,100,21,95]],
+      "front-left": [[21,93,21,95,21,94,21,95,19,95,21,94], [21,92,19,97,19,95,23,97,12,89,23,95], [13,85,12,88,13,89,15,88,18,99,17,108], [26,85,21,99,18,95,22,92,12,94,19,98]],
+      "back-left": [[23,94,22,94,21,94,22,94,23,94,22,94], [20,94,27,94,24,91,23,95,24,91,25,94], [27,97,14,79,18,84,16,86,18,94,14,100], [23,85,29,92,17,96,22,94,21,91,16,100]],
+      back: [[74,96,74,95,73,96,73,95,73,97,74,95], [69,99,67,94,68,96,71,95,72,93,70,94], [77,90,78,85,76,85,76,85,74,97,77,101], [73,87,70,103,71,100,69,103,69,102,73,98]],
+      "front-right": [[77,93,76,92,77,93,76,94,75,94,75,94], [76,95,76,91,76,96,79,91,77,92,75,97], [76,81,79,81,77,88,73,95,75,102,75,103], [73,86,67,85,77,100,76,90,76,98,77,100]],
+      "back-right": [[70,94,70,94,70,94,70,94,70,95,70,94], [72,94,73,86,73,85,76,93,71,89,72,93], [76,78,78,79,75,89,70,90,74,98,73,100], [70,87,72,101,73,99,72,88,72,93,74,97]],
+    },
+    "mb-18-onmyoji-renard": {
+      left: [[53,84,53,84,53,83,54,84,53,83,54,84], [54,83,13,79,12,78,12,79,13,79,12,78], [11,49,18,47,14,57,11,54,10,43,11,56], [34,51,35,51,34,51,12,76,12,61,9,53]],
+      side: [[49,85,51,81,51,81,52,81,52,81,52,81], [50,79,24,79,25,76,24,77,25,77,25,76], [24,50,27,50,25,58,17,34,22,46,17,40], [39,53,39,53,40,51,15,56,17,42,17,41]],
+      front: [[33,100,31,92,31,99,29,95,32,99,32,100], [33,92,24,95,29,94,29,96,33,93,32,96], [28,92,28,85,32,80,25,81,32,81,26,83], [30,85,30,94,29,93,19,88,26,92,24,94]],
+      "front-left": [[30,98,27,91,30,98,27,91,31,100,31,99], [27,91,22,89,25,91,25,94,28,94,26,92], [27,91,30,80,27,77,23,81,22,79,21,83], [35,85,28,94,29,92,19,85,24,76,18,83]],
+      "back-left": [[31,101,29,91,30,93,29,93,30,101,31,102], [27,97,26,93,28,95,27,99,28,99,28,100], [30,92,32,73,27,77,24,80,24,75,21,77], [33,82,31,94,28,81,19,84,22,76,24,78]],
+      back: [[65,93,65,94,65,93,65,94,65,94,65,94], [65,92,68,92,68,92,66,92,66,92,65,92], [66,93,65,86,65,77,70,82,69,88,73,76], [64,87,64,95,65,95,74,94,70,95,71,96]],
+      "front-right": [[65,98,64,97,65,98,65,97,66,98,64,97], [67,95,72,94,68,94,65,95,65,96,67,96], [61,85,60,84,66,80,70,92,71,81,71,85], [60,83,65,92,68,82,72,83,72,77,79,84]],
+      "back-right": [[62,93,66,90,63,93,65,91,63,94,64,100], [62,92,69,94,68,95,68,93,66,93,66,92], [64,93,64,86,67,76,64,82,71,77,73,82], [60,79,61,93,64,78,73,87,68,78,72,82]],
+    },
+    "mb-19-faucon-orage": {
+      left: [[60,69,61,68,60,68,61,68,61,68,60,68], [9,69,9,76,9,69,9,69,9,69,9,70], [41,100,11,53,41,79,12,86,35,108,20,62], [11,73,16,82,12,80,60,64,21,93,68,94]],
+      side: [[56,69,56,68,56,67,57,67,56,67,56,67], [13,48,12,57,12,48,13,48,12,48,23,69], [43,94,24,54,41,60,15,68,36,96,25,43], [21,68,23,71,21,73,57,57,31,89,63,87]],
+      front: [[27,92,28,91,27,92,29,95,31,94,32,98], [28,91,27,92,27,89,28,87,28,91,29,92], [28,109,22,85,24,100,27,104,29,109,28,102], [28,85,25,82,38,113,24,97,33,102,30,103]],
+      "front-left": [[29,88,31,86,25,88,29,80,26,82,29,87], [15,82,16,86,16,82,13,86,18,88,25,91], [31,112,19,82,11,102,13,97,22,95,22,115], [23,84,24,101,22,96,22,89,26,102,23,111]],
+      "back-left": [[31,91,31,89,31,90,29,88,29,87,29,92], [16,81,19,84,21,85,22,86,23,90,26,93], [26,113,23,78,10,93,18,96,17,96,30,100], [28,84,28,107,27,78,25,87,26,103,30,120]],
+      back: [[64,95,64,92,65,91,66,89,66,91,67,93], [62,99,63,96,64,101,56,98,62,93,67,91], [68,104,60,96,73,94,69,112,65,118,67,105], [68,91,78,82,75,79,70,91,64,99,62,103]],
+      "front-right": [[69,87,66,86,68,85,69,84,67,87,66,93], [78,89,76,93,75,90,71,89,68,90,71,90], [69,109,76,81,84,104,79,102,74,101,63,96], [71,82,68,96,74,99,70,95,65,108,69,114]],
+      "back-right": [[64,93,64,93,64,91,65,89,65,90,66,95], [77,82,74,89,73,88,73,87,73,87,66,95], [64,110,73,84,81,97,76,94,77,124,71,123], [68,87,65,100,73,83,69,93,65,104,63,105]],
+    },
+    "mb-20-capitaine-byakko": {
+      left: [[63,77,63,77,63,77,63,77,63,76,63,77], [11,68,11,68,11,68,11,64,11,68,11,69], [8,63,10,75,8,70,8,88,25,105,16,110], [27,51,27,51,40,60,19,74,18,105,16,110]],
+      side: [[56,76,56,76,55,76,55,76,55,76,54,76], [28,66,27,64,27,64,27,61,27,63,25,58], [19,42,15,43,14,36,11,59,27,85,21,93], [32,21,31,17,41,16,27,56,21,85,19,94]],
+      front: [[31,97,31,96,31,96,31,96,30,98,31,97], [33,95,32,93,29,94,31,93,29,99,29,94], [31,83,30,81,30,81,28,93,27,100,28,87], [31,99,31,100,27,104,33,94,31,105,28,111]],
+      "front-left": [[37,105,33,99,34,99,37,101,33,101,38,100], [26,95,26,89,27,93,26,92,35,99,23,89], [27,86,18,80,23,75,19,89,16,102,18,95], [31,97,30,97,19,104,27,92,21,107,21,111]],
+      "back-left": [[35,100,36,99,35,101,35,100,35,101,37,98], [26,96,33,90,27,90,28,95,29,94,34,91], [33,114,23,79,19,77,19,88,18,99,23,98], [33,101,32,95,24,99,27,100,25,111,22,113]],
+      back: [[62,100,58,105,62,101,63,97,63,98,62,100], [58,101,60,103,59,101,59,100,60,98,62,99], [61,104,70,76,68,77,70,86,70,113,71,109], [64,102,64,100,71,102,66,104,69,109,72,114]],
+      "front-right": [[57,100,58,100,57,100,63,99,63,100,57,100], [67,95,65,91,68,94,67,93,68,93,68,91], [63,86,71,80,78,76,78,90,76,114,69,109], [64,97,63,96,70,104,61,100,67,102,71,107]],
+      "back-right": [[60,101,60,101,60,101,60,96,60,101,61,101], [65,93,67,95,66,94,67,91,68,94,69,89], [61,80,71,78,78,75,81,91,76,116,69,94], [58,100,67,110,70,99,68,92,68,111,70,115]],
+    },
+    "new-cyber-yomi-hacker": {
+      left: [[42,80,43,80,42,80,42,79,42,79,42,79], [41,80,48,82,53,84,52,85,53,84,52,84], [9,76,15,85,9,76,19,82,20,84,11,76], [11,84,12,81,14,94,9,96,9,95,10,91]],
+      side: [[44,86,44,86,43,86,44,82,43,83,44,82], [43,82,47,86,52,83,51,85,52,84,51,83], [12,64,18,76,12,65,22,72,22,74,14,64], [14,74,18,77,18,86,12,89,12,88,17,88]],
+      front: [[30,94,29,94,30,93,31,92,28,94,27,97], [27,90,28,91,28,88,27,90,27,90,28,90], [29,88,32,80,29,77,25,81,28,84,29,89], [27,84,27,95,26,92,24,95,26,95,28,92]],
+      "front-left": [[26,93,26,93,27,93,24,91,26,93,25,91], [22,91,26,91,26,93,23,91,24,91,24,92], [18,91,17,86,12,77,13,86,16,88,17,82], [13,87,19,89,15,91,21,96,21,95,21,94]],
+      "back-left": [[30,95,30,94,31,94,31,93,31,94,29,91], [25,93,28,94,28,92,26,93,26,93,27,93], [22,92,20,87,21,82,15,80,22,88,24,90], [21,85,28,95,20,92,24,98,23,96,25,94]],
+      back: [[65,94,65,94,66,94,66,94,66,94,65,92], [67,94,66,94,66,95,64,93,62,94,64,94], [65,91,66,90,67,87,71,85,65,94,67,90], [72,85,71,94,71,99,68,101,66,97,66,96]],
+      "front-right": [[67,92,69,90,68,91,66,91,67,90,69,81], [66,93,69,93,69,95,68,96,69,94,64,93], [69,88,77,85,79,77,80,83,76,86,76,79], [74,86,72,91,75,95,73,98,70,102,66,100]],
+      "back-right": [[66,95,66,95,67,95,69,94,67,95,67,94], [70,95,68,96,70,94,69,94,67,93,66,93], [74,90,72,88,80,80,81,82,74,90,71,91], [73,87,74,90,72,97,66,101,67,101,67,95]],
+    },
+    "boss-01-geoliere-sekimon": {
+      left: [[67,71,66,71,67,71,66,72,66,72,65,72], [64,74,9,64,9,64,9,64,10,73,13,78], [12,62,11,71,25,73,16,69,12,79,9,75], [67,73,68,73,55,54,55,54,62,59,60,79]],
+      side: [[60,70,60,70,60,70,58,71,59,71,58,71], [58,72,23,64,22,61,20,60,19,62,18,64], [16,40,14,50,28,56,20,52,16,60,12,55], [60,72,61,72,52,55,53,55,57,60,57,65]],
+      front: [[30,91,30,91,31,91,31,90,31,90,31,90], [37,98,29,93,33,96,31,92,38,94,29,95], [24,82,23,80,29,51,29,71,19,81,28,92], [30,82,39,95,31,101,42,86,32,100,29,102]],
+      "front-left": [[31,89,30,90,31,88,31,90,30,91,30,91], [33,96,28,91,28,78,27,93,36,97,27,94], [13,83,14,81,18,49,24,66,10,79,17,95], [27,82,28,84,28,99,41,93,28,104,27,105]],
+      "back-left": [[29,92,29,92,29,92,29,92,29,92,30,92], [34,95,33,99,26,92,26,87,29,91,30,94], [17,77,13,79,48,45,14,77,18,81,17,95], [29,86,33,101,34,101,29,87,29,90,30,107]],
+      back: [[64,93,64,91,64,90,64,91,64,92,64,93], [63,102,61,95,64,95,63,94,65,89,62,96], [66,104,65,99,65,53,64,75,55,99,66,106], [64,86,63,96,63,99,62,86,63,98,66,99]],
+      "front-right": [[67,89,67,90,67,90,66,90,67,91,65,91], [68,83,70,87,67,82,68,93,68,92,68,90], [77,81,80,82,31,49,79,80,82,83,77,96], [67,82,62,97,59,99,50,92,64,90,66,92]],
+      "back-right": [[62,92,62,89,63,89,62,91,62,92,62,93], [67,83,60,96,66,87,58,94,64,85,61,98], [69,79,70,70,74,61,66,72,71,75,73,89], [67,81,62,99,63,108,61,89,67,98,72,99]],
+    },
+    "boss-02-abbe-kurotaki": {
+      left: [[35,59], [40,67,42,74,45,73,40,73,40,74,46,75], [11,44,16,62,13,68,17,75,18,71,11,83], [32,44,31,44,31,45,52,61,45,43,47,83]],
+      side: [[39,60], [43,66,43,67,46,65,42,69,42,67,46,60], [19,36,19,41,16,46,20,58,20,51,14,65], [37,46,37,46,37,47,51,61,45,46,47,65]],
+      front: [[43,80], [27,92,25,91,24,93,28,89,25,93,24,90], [23,96,22,90,27,79,23,87,23,92,17,91], [26,89,26,97,25,97,25,97,27,97,25,99]],
+      "front-left": [[36,84], [23,92,19,92,20,90,20,91,19,91,20,94], [20,95,19,78,20,77,19,77,18,78,12,74], [23,89,24,97,28,90,26,95,23,98,28,97]],
+      "back-left": [[31,78], [25,94,22,92,25,93,23,96,23,98,21,95], [27,92,21,73,21,71,21,70,21,73,12,74], [28,89,29,95,29,97,27,96,25,98,22,89]],
+      back: [[63,80], [71,95,73,92,72,94,73,93,74,93,74,93], [68,96,68,90,69,68,70,85,67,87,71,98], [65,89,65,97,65,96,66,96,67,97,68,98]],
+      "front-right": [[58,84], [73,92,72,91,73,91,74,91,74,92,74,91], [75,95,72,85,72,80,73,76,73,84,79,95], [63,88,70,96,66,89,67,95,67,96,66,96]],
+      "back-right": [[58,79], [70,94,69,93,72,91,71,93,74,93,74,95], [68,94,68,87,74,69,75,68,75,68,84,67], [65,89,64,94,67,93,68,94,68,95,69,100]],
+    },
+    "boss-03-chatelain-ibushi": {
+      left: [[56,81,57,80,56,80,56,79,57,79,56,80], [70,83,57,80,17,79,17,79,71,83,21,80], [11,38,12,55,87,56,13,74,8,62,20,81], [30,45,30,45,48,74,47,75,59,80,28,48]],
+      side: [[53,80,53,78,53,78,53,78,54,78,53,79], [62,81,54,78,27,77,26,77,63,81,31,78], [24,41,24,54,81,41,21,66,12,43,25,68], [36,48,36,48,47,73,47,73,56,78,35,50]],
+      front: [[27,92,28,92,28,92,28,91,28,94,28,94], [33,89,29,93,28,93,32,88,28,93,30,90], [28,97,25,77,19,74,27,70,22,79,29,98], [29,83,28,97,29,97,28,98,29,99,32,95]],
+      "front-left": [[26,93,26,92,23,89,26,91,25,93,26,93], [23,88,24,88,23,86,24,88,23,88,26,93], [23,88,17,84,76,66,16,88,11,79,22,85], [25,87,29,95,26,95,26,96,27,97,33,88]],
+      "back-left": [[31,96,31,95,30,94,30,95,31,97,31,97], [23,90,25,94,26,92,28,91,28,92,24,90], [33,100,20,75,14,75,16,68,14,61,21,78], [29,87,24,90,25,90,26,95,26,102,29,99]],
+      back: [[67,93,66,93,67,92,67,93,67,93,67,94], [67,96,68,94,65,96,66,94,68,93,66,94], [67,99,71,81,79,76,75,64,69,100,65,94], [67,86,66,98,70,91,64,100,62,99,67,96]],
+      "front-right": [[70,95,69,92,69,91,71,90,67,92,67,93], [69,91,68,90,69,90,66,90,67,92,66,91], [70,87,73,79,80,68,81,72,76,72,71,86], [70,92,73,84,69,94,69,93,70,98,69,96]],
+      "back-right": [[66,94,66,94,67,93,67,93,66,94,66,93], [67,92,63,94,71,89,58,94,60,94,68,94], [62,99,62,97,79,77,78,63,60,91,62,98], [67,86,65,97,73,90,63,103,61,100,67,97]],
+    },
+    "boss-04-prince-marchand-kane": {
+      left: [[54,87], [65,86,52,85,65,86,53,86,53,86,65,85], [64,95,51,91,10,87,47,105,42,107,44,107], [43,77,43,79,13,73,10,66,43,98,44,110]],
+      side: [[51,82], [60,69,50,67,61,66,51,73,52,70,60,70], [62,75,50,70,13,57,47,85,43,88,44,88], [45,71,45,68,24,58,21,47,44,83,44,94]],
+      front: [[20,95,20,93,20,97,21,95,21,95,22,96], [27,94,22,96,22,96,27,93,22,98,23,95], [26,93,20,85,21,87,21,84,17,93,23,97], [22,89,21,96,23,98,24,100,22,97,21,98]],
+      "front-left": [[22,99,22,97,21,93,21,90,22,97,22,92], [18,94,22,94,23,98,20,91,17,93,24,96], [18,93,20,81,15,84,12,72,16,81,19,93], [22,89,27,95,25,100,24,93,23,97,22,95]],
+      "back-left": [[27,98,26,98,26,96,25,95,26,98,26,98], [20,93,21,92,25,99,19,86,22,98,23,96], [22,97,20,81,15,80,16,80,19,86,23,99], [25,89,27,101,26,98,24,99,23,98,23,97]],
+      back: [[74,99,74,97,73,95,73,96,73,99,74,98], [73,94,70,91,68,100,76,93,73,94,76,94], [77,97,79,90,78,86,75,85,78,102,76,94], [72,89,68,103,73,94,73,99,71,102,73,98]],
+      "front-right": [[72,94,73,96,76,93,75,97,72,96,72,95], [79,92,75,92,71,94,68,99,73,94,73,96], [75,94,76,89,78,89,81,79,78,94,75,91], [72,91,71,94,70,94,77,103,74,102,71,94]],
+      "back-right": [[71,97,71,97,69,94,69,95,71,97,71,98], [73,94,72,93,71,94,72,96,73,94,70,95], [72,95,67,86,71,90,75,77,75,89,74,92], [71,89,64,100,69,94,69,97,72,95,70,94]],
+    },
+    "boss-05-matriarche-beni-tsuru": {
+      left: [[56,75,56,75,56,75,56,75,56,76,57,75], [65,68,9,75,30,73,63,70,9,74,63,70], [19,37,8,37,18,75,14,69,22,53,22,52], [30,59,31,60,44,69,43,70,41,58,39,67]],
+      side: [[53,73,53,73,54,73,53,74,53,74,54,74], [59,68,22,73,36,72,57,69,22,71,58,69], [29,41,22,41,20,56,16,48,29,47,28,41], [35,59,37,61,45,69,45,70,44,59,43,67]],
+      front: [[33,92,32,92,31,86,31,83,30,85,32,93], [27,91,34,88,36,90,36,88,34,88,30,90], [37,76,33,68,16,82,13,67,33,76,34,92], [33,80,31,95,38,87,36,92,31,95,29,93]],
+      "front-left": [[31,92,31,87,30,83,34,79,30,91,31,88], [23,83,24,83,24,92,24,85,21,85,25,87], [26,76,24,68,16,81,10,65,22,75,16,68], [26,87,29,96,33,78,31,94,29,86,28,93]],
+      "back-left": [[35,92,34,92,34,86,35,83,34,82,32,92], [28,87,28,84,25,91,23,91,23,86,24,86], [25,72,28,70,17,64,18,66,24,81,20,67], [29,82,26,93,33,83,34,92,31,93,29,95]],
+      back: [[61,90,61,91,64,91,63,91,63,91,62,91], [59,92,62,96,65,96,65,98,63,99,60,83], [58,93,57,92,79,77,81,70,65,74,68,101], [59,88,62,92,61,94,58,91,61,83,64,87]],
+      "front-right": [[61,89,61,91,64,88,65,88,62,92,61,92], [73,89,71,87,67,86,70,85,69,86,66,91], [63,76,67,72,76,62,78,71,70,77,69,70], [65,86,62,93,64,95,65,93,68,94,66,92]],
+      "back-right": [[61,93,61,93,61,86,65,88,60,82,62,92], [67,89,68,80,68,89,71,89,72,85,72,86], [57,92,67,68,72,63,74,65,66,77,72,68], [66,82,67,93,61,82,62,95,65,94,64,94]],
+    },
+    "boss-06-amiral-shiranui": {
+      left: [[62,69,62,68,62,69,62,69,62,69,62,69], [11,73,12,70,12,74,13,73,11,72,12,72], [10,65,17,77,14,73,14,65,12,64,14,69], [37,46,37,47,37,47,18,69,31,65,35,71]],
+      side: [[57,68], [18,60,18,57,21,64,23,65,19,60,18,60], [13,43,20,58,17,52,17,43,15,42,17,48], [41,48,41,49,41,49,22,52,35,56,37,53]],
+      front: [[31,96,30,94,30,92,31,95,31,95,30,96], [28,99,28,98,32,90,28,104,28,92,34,90], [25,106,17,80,28,85,27,78,20,105,27,106], [30,91,31,98,33,105,31,100,31,102,30,104]],
+      "front-left": [[30,96,31,96,30,95,28,94,29,94,29,94], [20,88,24,88,22,91,22,92,20,87,22,90], [25,81,17,87,21,85,14,79,21,80,26,76], [32,94,32,100,37,91,30,94,34,96,34,99]],
+      "back-left": [[33,96,32,96,31,97,32,96,30,96,32,97], [23,92,24,89,20,88,23,94,22,92,22,92], [21,76,16,84,22,85,17,77,17,78,26,105], [31,97,32,91,31,94,27,96,31,97,30,99]],
+      back: [[65,96,65,96,65,95,65,95,65,95,65,96], [66,101,67,98,69,98,65,102,69,94,64,101], [75,99,79,81,69,74,74,77,77,79,72,109], [65,95,64,111,61,111,63,108,61,111,60,112]],
+      "front-right": [[62,96,62,96,62,97,63,96,63,96,62,96], [74,90,70,88,73,94,67,91,72,91,74,92], [75,78,76,82,79,78,79,79,78,79,70,81], [64,98,57,89,58,90,60,95,58,98,60,104]],
+      "back-right": [[62,95,62,94,62,94,62,92,62,93,62,93], [71,90,72,88,72,91,71,92,71,91,74,85], [71,80,78,78,73,90,73,77,78,83,72,78], [57,100,62,91,62,90,60,94,60,98,59,101]],
+    },
+    "boss-07-bourreau-lune-rouge": {
+      left: [[63,77,63,77,63,77,62,77,62,77,63,77], [11,91,11,91,11,92,11,91,11,93,11,91], [12,92,12,93,52,22,17,22,11,105,23,108], [32,81,32,81,42,85,41,85,40,94,38,102]],
+      side: [[56,76,56,76,56,76,55,76,55,76,56,76], [23,79,22,77,19,72,20,74,19,75,21,74], [18,71,16,68,50,20,31,23,14,85,25,90], [38,69,37,69,43,66,42,63,41,74,38,81]],
+      front: [[25,88,26,95,26,93,24,88,25,90,26,96], [30,91,30,89,24,89,25,91,32,88,26,90], [16,99,43,62,44,49,30,72,22,98,21,107], [24,80,28,90,30,89,31,88,32,93,28,104]],
+      "front-left": [[28,92,24,95,24,94,25,96,28,93,28,92], [22,96,23,96,23,90,24,93,21,98,21,97], [15,98,42,66,44,57,25,72,13,99,19,103], [21,84,23,98,24,100,24,100,25,107,29,107]],
+      "back-left": [[30,91,30,91,29,90,31,93,29,91,29,91], [30,92,32,95,23,88,29,95,29,99,29,99], [18,99,42,67,44,57,30,74,12,100,22,103], [30,86,30,94,30,92,29,97,30,98,34,95]],
+      back: [[68,91,67,96,68,96,68,90,68,97,68,91], [65,95,64,96,65,97,68,90,65,97,68,93], [79,93,51,66,52,50,59,72,72,97,76,101], [67,80,69,97,64,98,64,99,63,101,65,103]],
+      "front-right": [[68,96,68,96,68,96,67,97,67,97,68,97], [72,93,67,94,75,87,71,94,73,92,72,96], [75,97,52,64,51,52,60,80,82,97,84,105], [69,85,69,92,66,98,65,101,62,99,62,102]],
+      "back-right": [[66,91,66,91,65,91,65,92,65,93,64,93], [67,96,65,93,70,86,70,90,70,93,68,94], [72,91,52,63,51,51,62,69,79,98,82,104], [65,87,62,88,60,86,59,92,58,91,61,94]],
+    },
+    "boss-08-medecin-shirohebi": {
+      left: [[58,80,58,80,55,82,58,80,58,80,58,80], [17,76,15,76,15,74,13,74,17,76,16,70], [52,58,13,43,13,56,13,59,13,45,12,57], [38,55,37,55,19,45,19,47,12,43,42,43]],
+      side: [[52,78,52,78,51,82,53,78,52,78,52,78], [32,74,30,76,30,71,28,73,32,75,31,68], [50,59,26,34,26,45,24,44,28,40,25,44], [42,57,42,57,33,47,33,49,29,46,44,46]],
+      front: [[33,95,33,92,31,89,32,94,32,92,32,94], [29,92,29,92,29,90,30,94,30,92,30,92], [30,90,25,81,29,75,29,78,31,85,33,83], [30,86,30,79,30,95,33,97,32,93,32,89]],
+      "front-left": [[32,94,32,91,32,88,32,92,32,94,32,94], [28,91,28,89,28,89,28,94,28,93,31,85], [33,82,26,76,20,75,14,74,29,76,27,78], [30,81,32,84,30,89,29,85,31,82,30,84]],
+      "back-left": [[34,95,33,93,33,89,34,96,35,97,34,97], [28,92,30,91,30,85,29,93,30,95,30,88], [28,94,30,94,26,72,22,65,27,74,30,95], [29,93,34,94,34,104,32,102,32,100,30,99]],
+      back: [[61,93,61,92,61,92,61,94,61,93,61,92], [64,94,62,89,62,83,62,92,64,92,61,93], [66,97,76,89,69,71,69,68,70,72,70,94], [64,89,65,95,64,100,64,100,65,98,64,97]],
+      "front-right": [[61,92,61,86,61,85,62,92,60,92,61,93], [64,88,65,86,68,83,65,89,64,89,64,84], [66,81,66,76,64,71,79,74,72,80,65,83], [64,82,65,77,65,87,64,95,63,93,62,92]],
+      "back-right": [[62,94,63,93,63,90,63,94,63,95,61,94], [66,93,65,90,65,87,64,95,66,94,66,91], [67,95,69,86,70,69,72,67,70,73,67,95], [61,96,66,91,67,103,66,101,64,99,63,99]],
+    },
+    "boss-09-maitre-noh-utsuro": {
+      left: [[36,68,36,69,37,68,36,68,37,69,36,68], [38,72,43,73,43,72,43,72,37,72,42,71], [9,51,10,72,14,79,13,27,9,75,10,79], [43,81,42,81,42,82,41,79,37,83,37,84]],
+      side: [[41,68,42,69,42,68,42,68,42,69,41,67], [42,72,45,72,45,72,45,71,42,69,45,70], [26,44,23,59,17,45,28,26,13,40,18,55], [46,80,45,80,45,81,44,77,42,81,42,82]],
+      front: [[30,96,30,96,29,95,34,96,29,95,30,96], [29,96,28,95,28,96,28,96,33,95,32,91], [25,96,21,85,20,74,18,86,18,96,23,88], [29,90,34,96,30,100,31,95,30,97,29,98]],
+      "front-left": [[29,96,30,94,29,90,29,95,29,96,30,96], [31,96,25,88,31,96,26,93,23,89,31,99], [27,94,21,80,12,69,22,82,15,92,22,81], [30,85,33,99,31,100,33,97,29,98,31,99]],
+      "back-left": [[32,95,32,95,31,91,31,95,32,95,32,96], [27,91,29,91,27,97,27,96,26,95,28,96], [28,97,19,85,15,75,15,85,14,91,25,94], [32,93,31,100,32,91,33,96,30,100,31,101]],
+      back: [[65,99,66,98,66,96,67,98,65,99,64,92], [66,95,66,97,68,97,65,91,67,97,67,95], [68,98,77,85,79,76,80,88,80,94,71,96], [64,88,59,104,61,103,61,93,65,102,65,98]],
+      "front-right": [[66,94,65,91,66,95,66,94,66,95,65,94], [67,95,66,95,66,95,66,97,67,89,66,96], [67,97,73,83,78,72,77,86,75,80,69,88], [67,88,65,98,66,91,61,93,62,92,64,97]],
+      "back-right": [[63,97,63,95,64,92,63,95,63,96,62,97], [67,93,67,91,69,96,69,97,67,99,67,93], [65,100,77,85,79,70,71,85,76,93,69,95], [63,91,61,100,62,98,61,91,61,101,63,100]],
+    },
+    "boss-10-seigneur-riz-noir": {
+      left: [[63,93], [63,93,63,93,64,92,63,93,64,92,63,93], [9,73,65,72,32,103,42,98,11,44,23,108], [53,77,52,77,11,88,10,88,17,76,63,95]],
+      side: [[57,86,57,85,57,85,57,85,57,85,57,85], [56,84,57,83,58,84,58,82,57,84,56,85], [17,47,60,48,33,82,43,79,25,31,25,90], [52,58,51,46,15,62,16,63,23,51,59,80]],
+      front: [[21,99,24,101,26,98,23,99,21,100,22,99], [21,99,22,97,22,97,23,96,24,96,22,98], [22,93,17,86,24,102,18,88,21,89,16,99], [23,93,23,97,16,95,22,98,26,102,21,98]],
+      "front-left": [[21,97,20,94,21,95,21,96,20,97,22,96], [16,92,21,94,23,90,21,97,22,99,20,95], [20,86,17,93,20,105,13,93,18,84,15,98], [23,83,18,95,18,100,14,93,20,101,21,100]],
+      "back-left": [[24,96,23,95,23,94,23,94,23,96,25,97], [21,92,24,97,23,86,22,97,24,94,26,96], [12,83,13,87,23,106,10,90,16,85,14,107], [23,96,22,89,21,83,15,88,21,99,24,98]],
+      back: [[73,94,73,98,74,98,73,99,73,95,72,99], [71,94,73,97,73,96,73,95,73,96,72,90], [81,98,71,89,66,106,69,87,68,85,78,102], [74,92,72,102,77,94,75,100,76,100,72,97]],
+      "front-right": [[72,97,72,96,72,96,72,97,72,96,72,96], [74,93,74,88,71,96,69,97,73,91,68,96], [76,78,77,89,71,103,82,79,74,82,79,101], [71,91,72,97,73,100,78,97,75,97,71,97]],
+      "back-right": [[70,99,69,98,70,98,70,99,70,99,69,99], [71,97,74,85,72,96,69,97,74,86,71,96], [77,79,78,81,69,101,78,80,71,81,79,110], [70,90,71,99,73,102,74,93,72,103,70,98]],
+    },
+    "boss-11-brigadier-engeki": {
+      left: [[64,81,65,80,64,81,64,81,64,81,65,81], [9,71,9,85,9,83,9,87,9,86,9,88], [19,30,12,62,9,62,26,101,26,108,26,108], [22,58,21,55,16,64,47,73,16,76,20,75]],
+      side: [[56,79,56,78,56,79,56,80,56,80,57,80], [23,58,15,59,17,63,21,73,18,68,22,75], [33,34,21,39,20,40,31,84,28,91,31,94], [30,39,25,20,25,47,47,66,28,67,29,58]],
+      front: [[23,100,23,96,23,93,25,102,23,96,23,100], [24,90,30,104,27,85,33,98,24,101,31,91], [35,93,22,94,22,73,23,94,18,101,20,101], [21,88,19,87,22,89,23,89,22,95,20,92]],
+      "front-left": [[23,100,22,97,23,93,22,98,23,106,22,100], [15,90,16,102,19,93,20,97,17,103,18,93], [32,100,17,90,13,88,17,98,16,102,18,104], [21,87,18,105,23,94,31,95,24,94,22,99]],
+      "back-left": [[26,100,25,94,24,90,26,99,24,103,28,101], [16,92,17,92,18,87,17,100,16,92,19,95], [22,86,18,96,11,69,14,100,20,106,20,106], [21,83,21,104,20,88,23,87,24,98,22,103]],
+      back: [[70,103,70,100,70,96,69,103,70,105,70,103], [68,99,68,103,71,93,70,91,68,97,64,97], [68,100,73,96,24,65,71,96,73,104,71,104], [79,87,70,104,70,99,77,95,72,102,74,105]],
+      "front-right": [[71,99,72,98,67,98,72,99,72,104,72,102], [77,93,74,103,73,87,70,104,71,100,70,94], [73,96,78,102,25,65,72,94,72,108,71,106], [66,95,76,101,74,94,71,93,71,97,68,93]],
+      "back-right": [[70,99,68,96,68,90,68,99,70,100,67,99], [72,93,71,98,72,92,77,88,74,99,69,94], [67,100,73,94,82,73,80,110,72,105,72,108], [74,84,76,103,73,91,72,96,70,97,70,101]],
+    },
+    "boss-12-generale-murasaki": {
+      left: [[55,71,55,72,55,72,55,72,55,71,55,71], [13,67,19,67,28,62,17,73,17,72,15,73], [9,38,10,42,9,59,15,65,79,50,75,70], [18,64,13,62,13,61,11,89,13,78,63,69]],
+      side: [[52,70,52,71,52,71,53,71,52,70,52,70], [26,66,29,67,34,56,26,69,26,66,24,70], [20,35,23,44,14,38,24,58,70,43,72,51], [29,65,23,61,25,60,16,76,23,71,58,67]],
+      front: [[33,92,34,92,33,89,33,92,33,92,33,92], [31,91,31,91,29,89,30,92,31,91,30,92], [31,90,31,72,18,79,10,68,37,71,32,87], [35,80,31,90,32,101,32,98,31,96,32,94]],
+      "front-left": [[32,92,31,91,29,88,29,92,31,93,32,93], [25,90,26,90,26,92,23,94,22,92,23,92], [30,91,25,69,14,79,9,66,23,72,25,76], [33,82,31,92,30,102,31,100,31,96,30,95]],
+      "back-left": [[33,91,32,87,36,95,31,88,32,91,32,91], [29,89,27,89,33,92,27,90,26,90,26,90], [36,103,26,67,23,66,21,69,23,75,35,99], [32,87,31,83,28,95,32,86,29,91,29,92]],
+      back: [[61,90,62,90,59,96,57,95,62,89,61,91], [61,98,61,95,64,99,61,96,62,98,61,97], [59,94,58,91,78,74,74,68,66,101,63,95], [59,87,62,94,63,103,61,95,60,94,64,91]],
+      "front-right": [[64,92,64,91,65,88,65,92,64,91,64,92], [65,91,64,89,65,92,70,94,66,94,66,93], [63,91,69,84,80,65,77,68,70,73,67,88], [62,84,65,84,63,102,56,91,65,93,64,93]],
+      "back-right": [[61,91,62,90,63,88,61,91,61,91,60,91], [65,89,63,94,62,93,65,85,66,84,61,95], [56,104,65,65,72,72,80,68,68,71,62,102], [56,80,64,94,65,101,63,96,61,95,63,92]],
+    },
+    "boss-13-prieur-lotus-noir": {
+      left: [[26,47,26,47,26,47,26,47,27,49,26,47], [55,80,56,81,58,81,57,83,58,80,57,81], [9,47,7,56,19,72,13,68,40,79,7,74], [11,60,11,64,14,61,27,77,14,80,21,96]],
+      side: [[38,49], [52,79,53,70,53,77,53,80,53,76,52,76], [24,35,18,33,26,50,20,40,41,50,11,40], [26,53,22,47,26,45,33,60,23,60,22,71]],
+      front: [[44,76], [29,99,28,101,27,95,27,101,30,97,28,98], [28,95,27,100,41,74,32,71,28,100,28,93], [36,79,23,99,24,96,26,102,31,93,30,102]],
+      "front-left": [[40,75], [23,92,22,92,23,88,25,93,23,94,25,87], [25,95,18,79,19,81,18,82,19,101,26,101], [24,77,27,95,22,96,27,98,23,97,27,99]],
+      "back-left": [[31,72], [24,94,23,96,22,81,23,93,21,91,24,85], [29,92,18,73,13,77,11,79,22,80,23,74], [28,86,25,101,19,90,27,99,26,93,29,104]],
+      back: [[61,76,61,76,61,76,61,76,61,76,61,77], [67,95,67,95,69,98,66,94,68,95,65,97], [57,98,62,95,72,66,74,85,69,91,57,99], [66,90,66,103,70,97,63,100,61,100,56,98]],
+      "front-right": [[58,76], [70,87,71,90,71,94,72,90,69,94,69,90], [64,101,69,77,72,75,78,79,66,89,64,76], [68,87,71,85,72,97,64,104,65,96,67,98]],
+      "back-right": [[60,72], [70,94,70,91,70,93,73,96,73,93,71,93], [66,102,67,89,78,73,81,74,73,102,67,102], [66,91,64,100,77,81,70,96,67,98,65,99]],
+    },
+    "boss-14-maitre-shinobi-kumo": {
+      left: [[42,70,41,69,42,70,42,69,42,69,42,70], [14,88,9,79,48,80,15,72,17,69,13,87], [57,92,13,70,10,74,11,67,11,35,18,41], [40,64,41,63,41,64,62,80,46,32,59,90]],
+      side: [[44,69,43,68,44,69,44,68,44,68,44,69], [17,72,12,61,48,62,17,51,20,48,16,71], [56,76,16,49,14,54,14,45,24,39,27,40], [41,42,42,41,41,43,59,67,46,16,58,75]],
+      front: [[32,85,33,82,24,90,32,85,33,85,32,85], [30,94,28,90,25,98,33,95,31,90,30,89], [30,92,22,86,27,68,19,86,22,90,29,91], [25,86,35,86,35,86,23,95,22,95,32,90]],
+      "front-left": [[25,92,26,91,26,90,26,92,25,92,26,92], [19,98,15,86,29,105,22,91,21,90,21,99], [20,106,14,77,11,79,12,74,21,88,21,87], [21,77,42,78,42,78,24,102,22,100,26,102]],
+      "back-left": [[27,90,26,88,31,93,25,89,26,90,27,90], [22,97,16,83,23,97,21,92,22,95,24,99], [23,106,15,79,15,78,11,71,20,91,21,93], [24,76,29,79,29,81,24,102,22,98,26,106]],
+      back: [[62,93,65,90,67,90,65,92,64,90,63,91], [70,96,65,95,70,99,70,98,64,95,65,92], [71,98,77,80,80,89,83,87,73,89,72,93], [72,92,63,81,63,81,68,100,70,96,67,103]],
+      "front-right": [[71,92,71,91,70,89,70,91,71,92,71,92], [75,95,77,90,67,97,71,91,77,85,74,97], [72,90,76,69,75,76,81,70,77,87,72,94], [72,74,47,84,47,84,75,83,69,98,73,91]],
+      "back-right": [[69,94,68,94,69,93,69,94,71,90,71,90], [72,95,71,101,71,93,76,89,75,93,65,102], [68,95,77,86,77,74,84,68,74,90,70,93], [65,86,60,86,60,86,66,103,72,99,65,101]],
+    },
+    "boss-15-cavalier-kurogoma": {
+      left: [[59,70,59,70,59,71,59,71,59,71,59,71], [10,63,9,68,9,68,9,77,12,65,7,73], [8,74,8,86,17,63,13,47,17,61,7,71], [18,82,18,84,25,80,19,77,22,88,50,78]],
+      side: [[54,69,53,69,54,70,54,70,54,70,54,70], [25,63,23,64,22,62,22,71,24,55,17,60], [11,46,11,62,24,44,22,36,28,54,12,45], [27,76,27,75,34,76,28,68,30,78,49,63]],
+      front: [[30,92,30,90,30,86,30,91,30,93,30,92], [34,93,30,88,34,92,30,82,29,87,31,81], [34,103,25,84,43,89,29,70,43,86,31,71], [24,81,27,87,40,86,34,100,34,102,35,107]],
+      "front-left": [[29,91,29,89,29,89,29,89,29,92,29,90], [24,81,25,78,24,82,21,86,25,80,25,90], [14,71,8,86,39,89,21,76,23,85,19,74], [26,87,26,94,35,101,35,98,28,103,31,107]],
+      "back-left": [[31,93,37,89,36,88,36,91,37,93,37,89], [24,82,28,90,34,97,25,92,31,83,33,96], [11,71,5,82,39,89,21,75,23,85,18,70], [26,90,26,98,37,104,34,104,33,103,38,98]],
+      back: [[62,91,64,88,63,88,63,90,64,93,63,92], [62,92,61,93,60,92,61,93,61,93,59,93], [62,96,72,86,59,90,58,95,63,96,61,103], [68,85,71,93,61,98,62,90,59,91,60,94]],
+      "front-right": [[67,91,67,88,68,84,67,90,67,93,67,91], [72,83,65,89,69,80,68,89,65,86,65,72], [62,85,70,83,60,87,71,83,65,70,58,88], [71,81,63,85,58,87,59,94,55,90,64,96]],
+      "back-right": [[63,92,64,89,63,89,64,92,64,94,64,92], [67,83,67,79,60,91,72,88,66,88,61,91], [62,101,82,80,63,91,70,75,75,68,76,69], [66,86,65,99,56,106,55,105,60,102,61,106]],
+    },
+    "boss-16-emissaire-kagemori": {
+      left: [[54,80,55,78,55,78,55,79,55,78,55,78], [57,79,57,79,57,79,57,79,57,79,56,79], [9,54,14,54,21,53,8,52,8,45,10,68], [27,77,27,77,28,76,37,80,44,88,36,90]],
+      side: [[51,78,53,76,52,76,52,77,52,76,53,76], [54,77,53,77,53,77,53,77,54,77,53,77], [23,55,26,55,26,39,16,39,20,42,13,46], [33,75,34,76,35,73,38,64,44,71,37,74]],
+      front: [[32,92,33,92,32,89,32,92,33,89,33,92], [38,85,32,89,30,90,29,88,28,90,33,91], [30,75,34,86,33,71,34,70,34,70,29,73], [29,89,26,91,29,96,37,91,38,94,30,107]],
+      "front-left": [[33,94,32,94,32,91,33,93,33,94,33,94], [23,92,25,92,25,91,24,93,26,92,31,93], [28,103,29,85,29,72,26,73,24,73,18,73], [31,89,31,92,31,91,30,104,28,105,28,105]],
+      "back-left": [[35,91,35,90,34,90,34,95,35,93,34,97], [28,91,23,87,27,89,25,92,24,88,34,91], [30,81,28,83,25,74,24,75,23,75,12,74], [27,86,32,89,35,90,37,94,30,106,36,99]],
+      back: [[61,94,62,93,62,92,61,89,61,94,61,94], [58,95,60,98,63,93,62,94,61,96,60,91], [56,95,60,84,65,77,66,67,69,69,63,100], [65,88,69,85,63,82,59,100,58,100,60,104]],
+      "front-right": [[63,93,63,92,63,88,63,94,62,93,62,93], [65,89,67,87,64,89,54,91,59,89,62,90], [60,79,64,103,43,73,70,71,75,72,76,74], [62,87,66,97,64,100,62,102,65,103,70,106]],
+      "back-right": [[60,94,60,93,61,90,60,91,60,94,59,91], [60,91,71,86,68,82,67,92,73,84,64,93], [57,97,64,88,71,71,74,68,72,71,77,69], [64,88,65,97,63,86,59,90,63,104,61,107]],
+    },
+    "boss-17-yokozuna-ganryu": {
+      left: [[68,94,68,94,68,94,69,94,68,94,69,94], [75,85,70,83,63,87,9,95,62,86,62,87], [21,68,21,68,17,108,21,109,40,108,24,109], [53,88,52,88,54,88,53,88,54,88,52,98]],
+      side: [[62,80,62,81,62,81,63,80,62,81,63,79], [69,66,65,62,60,65,15,74,61,56,61,57], [24,31,23,28,20,89,23,91,41,89,26,91], [52,67,51,68,53,68,52,66,52,70,52,75]],
+      front: [[18,97,18,97,18,96,18,97,18,97,18,97], [22,100,21,88,22,94,20,89,17,91,24,103], [23,104,23,84,14,92,21,95,15,105,15,108], [22,89,23,104,22,105,21,97,23,101,21,103]],
+      "front-left": [[23,102,23,100,23,101,23,101,23,102,23,101], [21,94,21,95,21,101,23,101,18,102,20,108], [25,107,18,92,9,99,16,104,16,111,17,114], [23,92,20,95,26,109,20,101,19,104,21,106]],
+      "back-left": [[19,98,19,97,19,98,19,99,19,99,19,98], [23,96,21,95,19,97,22,101,26,111,21,106], [19,84,17,81,13,92,20,102,11,116,11,118], [22,89,21,87,24,106,20,102,19,103,21,104]],
+      back: [[75,97,75,97,75,97,75,97,75,98,75,97], [72,89,64,93,67,103,68,103,74,93,77,103], [70,97,70,85,81,89,75,93,75,102,76,105], [77,89,73,107,74,107,73,97,75,102,73,103]],
+      "front-right": [[77,97,76,96,76,96,76,97,76,98,76,97], [75,95,76,87,76,93,76,95,76,101,79,104], [71,106,79,84,87,93,77,99,81,106,82,110], [77,90,79,91,71,94,68,106,78,104,77,106]],
+      "back-right": [[73,97], [71,96,72,87,75,91,77,99,74,98,71,104], [72,82,75,81,81,88,70,99,80,115,82,116], [72,88,71,101,73,101,61,92,77,103,74,106]],
+    },
+    "boss-18-pretresse-cendres-suzaku": {
+      left: [[59,88,59,88,58,88,58,89,58,88,58,89], [66,80,70,82,69,82,66,85,66,85,65,86], [19,41,8,61,8,67,8,69,22,46,25,42], [31,55,31,55,30,56,29,55,26,70,28,88]],
+      side: [[53,86,54,86,53,86,52,87,53,86,53,87], [57,78,59,80,59,80,57,82,58,83,57,83], [33,45,19,41,18,45,17,44,29,22,32,19], [39,56,39,56,38,57,38,56,32,54,33,67]],
+      front: [[30,95,31,94,31,95,31,95,33,92,31,96], [29,92,29,92,28,88,30,93,29,90,29,93], [30,93,28,87,19,70,15,72,25,89,31,91], [32,88,29,97,33,95,30,95,31,92,32,94]],
+      "front-left": [[30,94,28,94,32,88,30,94,30,95,30,94], [29,90,30,92,31,88,25,94,30,90,30,88], [28,93,27,88,12,71,18,82,27,84,28,93], [29,91,23,95,30,101,29,97,28,96,29,104]],
+      "back-left": [[31,94,32,93,33,92,30,95,31,94,31,94], [31,94,30,92,27,95,29,95,31,93,28,97], [27,92,28,80,25,76,12,68,21,82,26,92], [29,88,29,95,26,99,28,97,27,97,30,95]],
+      back: [[64,95,65,94,64,94,64,95,64,95,64,95], [65,93,66,92,68,91,65,94,66,93,66,93], [66,93,71,91,79,72,78,87,75,87,65,91], [64,90,65,94,65,99,67,98,64,96,64,95]],
+      "front-right": [[63,94,63,93,63,92,62,94,62,94,62,94], [64,91,63,89,64,89,65,91,66,92,66,93], [64,92,66,89,76,70,76,69,67,83,65,91], [61,92,68,95,64,100,66,97,64,94,63,94]],
+      "back-right": [[61,94,63,94,64,93,62,92,62,94,62,92], [61,93,62,89,66,93,62,93,65,94,62,91], [62,91,65,79,70,77,80,68,67,84,63,91], [62,90,62,91,57,101,61,99,59,97,62,95]],
+    },
+    "boss-19-apothicaire-midori": {
+      left: [[64,73,64,74,65,73,65,73,65,73,65,73], [15,76,13,72,13,78,13,71,13,73,14,72], [10,85,11,92,11,86,12,94,12,91,11,73], [51,33,52,34,51,34,40,71,40,75,46,81]],
+      side: [[59,72,59,73,59,72,60,72,59,72,60,72], [26,74,25,71,26,75,19,57,22,66,20,58], [14,69,14,76,14,69,15,79,15,75,14,54], [50,37,50,38,50,38,42,68,42,66,47,77]],
+      front: [[24,93,26,87,26,84,25,92,25,93,25,92], [23,92,24,86,25,81,24,94,25,87,25,82], [22,96,19,83,20,80,17,81,13,86,23,94], [27,84,29,88,33,93,26,95,27,95,26,97]],
+      "front-left": [[24,86,25,82,25,81,25,84,25,85,24,86], [26,90,26,89,27,82,18,83,21,88,20,89], [20,90,12,91,12,77,10,83,12,90,17,88], [30,82,29,84,31,89,23,87,25,90,25,93]],
+      "back-left": [[27,92,28,90,28,87,28,91,27,92,27,92], [24,95,26,87,26,86,18,92,23,87,26,89], [19,92,13,87,10,82,11,73,10,89,19,93], [31,82,32,102,31,105,34,90,33,90,31,92]],
+      back: [[69,92,68,88,67,85,69,91,69,92,69,92], [70,86,66,94,66,94,70,87,70,85,68,96], [74,92,80,85,79,77,77,75,74,103,74,92], [63,90,65,98,66,100,65,98,65,98,66,91]],
+      "front-right": [[68,92,69,89,70,82,68,91,67,92,67,92], [69,89,69,90,70,85,73,86,70,91,71,87], [71,95,75,89,75,89,81,89,77,92,71,96], [67,88,63,88,63,94,67,94,67,95,68,95]],
+      "back-right": [[67,93,67,89,68,85,67,93,67,93,67,93], [70,94,70,90,69,82,70,92,70,91,70,84], [72,94,78,86,80,75,79,73,71,100,73,95], [62,93,64,100,67,104,64,100,63,99,62,86]],
+    },
+    "new-cyber-shogun-zero": {
+      left: [[57,81,57,81,57,80,58,80,57,81,57,80], [13,82,12,86,10,83,12,87,12,82,13,86], [10,52,31,73,25,86,9,94,47,96,6,94], [13,89,9,85,11,98,9,94,8,98,9,94]],
+      side: [[53,87,54,87,54,86,55,86,54,87,54,86], [21,80,17,81,17,79,17,80,20,81,18,80], [16,42,32,61,28,76,14,86,50,90,11,86], [19,82,14,76,20,97,12,86,10,88,12,85]],
+      right: [[38,81,38,81,38,80,37,80,38,81,38,80], [82,82,83,86,85,83,83,87,83,82,82,86], [85,52,66,73,70,86,86,94,53,96,88,94], [82,89,86,85,84,98,86,94,87,98,86,94]],
+      front: [[26,90,26,90,24,94,26,92,25,91,30,88], [28,92,24,92,20,96,24,95,23,95,23,93], [27,60,15,71,23,71,23,94,54,82,22,95], [23,81,24,100,25,90,22,95,22,99,22,101]],
+      "front-left": [[23,91,23,91,23,91,25,92,23,92,24,91], [22,91,20,89,21,90,21,88,22,90,21,91], [17,57,11,66,13,71,12,100,51,85,14,91], [22,84,20,93,21,90,22,95,24,96,18,96]],
+      "back-left": [[25,92,26,89,25,89,25,92,23,88,25,92], [21,90,18,89,25,95,25,96,25,95,19,90], [20,64,14,68,13,76,11,101,18,93,12,92], [24,87,26,89,24,94,20,93,22,99,21,96]],
+      back: [[66,92,65,93,67,92,66,92,65,93,66,93], [66,93,65,97,66,99,60,100,65,98,66,92], [68,60,82,73,78,64,84,103,67,88,72,95], [67,84,67,104,68,89,70,93,69,99,73,95]],
+      "front-right": [[72,88,70,90,71,90,72,88,71,90,71,91], [71,91,69,95,67,94,69,92,70,94,73,92], [78,60,80,69,79,68,80,100,63,88,77,78], [73,82,71,99,69,98,70,98,68,96,72,99]],
+      "back-right": [[69,93,71,93,70,93,71,93,71,92,70,92], [72,94,74,89,78,88,76,92,75,92,74,92], [74,61,76,74,84,68,81,101,56,89,78,95], [72,85,70,98,67,98,71,91,72,101,75,95]],
+    },
+    "boss-20-vaisseau-yomi": {
+      left: [[51,71,52,70,51,71,51,71,52,71,51,71], [18,64,21,67,18,67,18,67,18,68,25,78], [8,24,8,25,9,81,10,67,8,64,8,99], [24,49,21,51,21,57,21,58,21,51,28,48]],
+      side: [[50,70,51,70,50,70,50,70,50,70,50,70], [28,63,30,66,28,67,28,66,29,67,29,68], [22,27,18,20,12,64,13,46,11,43,11,85], [33,51,31,52,28,51,31,59,30,53,35,51]],
+      front: [[28,95,28,93,26,94,26,95,30,95,29,95], [26,90,32,89,29,96,27,93,32,93,26,103], [27,100,28,94,21,93,26,86,22,104,26,99], [29,89,30,99,29,100,23,91,29,102,28,102]],
+      "front-left": [[27,94,25,91,23,90,27,93,27,95,27,94], [20,90,27,93,27,97,23,95,27,95,18,97], [27,106,27,77,11,92,18,87,17,86,14,105], [24,89,27,103,28,105,20,93,29,101,29,100]],
+      "back-left": [[36,97,34,97,31,97,34,101,35,100,34,101], [37,100,35,98,35,95,21,90,24,96,21,93], [41,104,26,79,16,89,18,84,16,86,15,99], [29,93,37,99,42,104,35,103,30,100,29,102]],
+      back: [[62,97,63,95,63,95,63,96,61,97,61,97], [63,95,67,98,64,97,64,99,64,102,64,101], [62,102,63,97,73,90,69,86,71,102,67,94], [63,83,61,102,63,102,68,97,61,103,61,98]],
+      "front-right": [[61,95,62,99,62,97,63,96,62,95,62,98], [62,95,62,96,60,92,64,98,61,100,71,111], [61,103,64,104,81,93,78,86,77,88,72,98], [68,89,62,99,63,101,70,99,68,104,72,103]],
+      "back-right": [[58,99,59,97,59,96,58,98,58,99,58,97], [71,94,71,93,55,92,56,98,57,98,68,103], [54,101,54,100,78,90,79,86,79,85,75,95], [63,90,57,100,53,102,63,103,54,105,65,102]],
+    },
     "new-cyber-neon-shinobi": {
       left: [[63,77], [73,67,74,71,75,72,64,75,65,75,67,75], [10,77,10,77,10,82,11,83,10,86,11,76], [9,71,10,78,11,79,10,87,13,84,16,105]],
       side: [[58,83], [71,53,72,58,73,59,63,63,63,63,65,63], [13,66,13,65,13,71,14,73,13,76,14,64], [22,77,18,76,21,80,16,81,21,83,19,100]],
@@ -11078,14 +12017,29 @@
 
   // Longueur visible du grand côté du PNG, rapportée à la stature debout.
   // La pointe dépasse cette longueur quand le manche est peint en diagonale.
-  const REGULAR_WEAPON_SIZE = {
+  const FIGHTER_WEAPON_SIZE = {
     tanto: 0.26, hachiwari: 0.32, wakizashi: 0.4, tachi: 0.62,
     ono: 0.58, kanabo: 0.67, otsuchi: 0.59, chigiriki: 0.51, manrikigusari: 0.34,
     bo: 0.92, jo: 0.74, sodegarami: 0.85, "su-yari": 0.88, "kama-yari": 0.92, "kikuchi-yari": 0.89,
+    naginata: 0.88, "naginata-lourde": 0.91, "jumonji-yari": 0.89, sasumata: 0.91,
+    shakujo: 0.86, "holo-shakujo": 1.02, tetsubo: 0.72, nagamaki: 0.76, odachi: 0.78,
+    jitte: 0.37, kusarigama: 0.39, uchine: 0.34, masakari: 0.54, "fleau-cloche-enjin": 0.48,
+    "phase-nodachi": 0.89, "nodachi-geant-yomi": 0.79, "chaines-menottes-nuno": 0.42,
+    "tessen-ferme": 0.29, "tessen-ouvert": 0.34, "encensoir-spores-kinoko": 0.3,
+    "tanegashima-teppo": 0.79, bajozutsu: 0.4, "yumi-daikyu": 0.91,
   };
 
-  function regularHandRig(rig, entry, view, animation, frame) {
-    const hands = REGULAR_HANDS[entry.id];
+  function reversedEnemyProfile(id, animation) {
+    return levelContract?.enemyProfileMirror?.(id, "side", animation) ?? false;
+  }
+
+  function fpsEnemyRenderMirror(id, viewFacing, animation, hasDedicatedDirectionalBank) {
+    if (!hasDedicatedDirectionalBank) return viewFacing.mirror;
+    return levelContract?.enemyProfileMirror?.(id, viewFacing.direction, animation) ?? false;
+  }
+
+  function fighterHandRig(rig, entry, view, animation, frame) {
+    const hands = FIGHTER_HANDS[entry.id];
     const mirror = view === "right" && !hands.right;
     const poses = hands[mirror ? "left" : view];
     const points = poses?.[["idle", "move", "attack", "hurt"].indexOf(animation)];
@@ -11094,27 +12048,43 @@
     const x = mirror ? 95 - points[offset] : points[offset];
     const y = points[offset + 1];
     const axial = view === "front" || view === "back";
-    const chain = entry.weaponId === "manrikigusari";
+    const chain = ENEMY_WEAPON_GRIPS[entry.weaponId]?.hanging;
     const stature = view === "side" ? 0.87 : entry.fpsWeaponRig?.lateralRenderScales?.idle?.[0] ?? 0.67;
     const striking = animation === "attack";
     // Vue axiale : la pointe vient vers la caméra, le poing ne recule pas.
     // La chaîne enroulée pend sous la paume et suit le balancement du bras.
     const reach = chain ? 1 : axial ? (striking ? 0.49 : 0.61) : view.includes("-") ? 0.83 : 1;
-    const swing = striking && ["ono", "otsuchi", "kanabo", "hachiwari"].includes(entry.weaponId);
+    const swing = striking && ["ono", "otsuchi", "kanabo", "hachiwari", "tetsubo", "masakari",
+      "odachi", "nodachi-geant-yomi"].includes(entry.weaponId);
     let pitch = FPS_POLE_PITCH[animation][frame];
     if (swing) pitch = [-0.38, -0.69, -0.86, -0.28, 0.06, -0.2][frame];
     if (chain) pitch = striking ? -0.22 : 0;
+    // La cloche et la menotte libre sont suspendues au-delà du poing.
+    if (entry.weaponId === "fleau-cloche-enjin" || entry.weaponId === "chaines-menottes-nuno") {
+      pitch = striking ? [0.24, 0.1, -0.18, -0.04, 0.14, 0.28][frame] : 0.28;
+    }
+    // Quand la main touche presque terre, la hampe s'aligne sur le sol.
+    if (y > 103 && ["jumonji-yari", "wakizashi", "otsuchi", "kanabo"].includes(entry.weaponId)) {
+      pitch *= clamp((114 - y) / 11, 0, 1);
+    }
+    if (entry.weaponId === "phase-nodachi" && striking) pitch = [-0.88, -0.74, -0.25, 0.24, -0.08, 0.18][frame];
+    if (entry.weaponId === "yumi-daikyu") pitch = striking ? 0 : -0.06;
+    if (entry.weaponId === "bajozutsu" || entry.weaponId === "tanegashima-teppo") {
+      pitch = striking ? [-0.14, -0.05, 0, -0.09, -0.04, 0][frame] : -0.18;
+    }
     // Relever le fléau quand le palefrenier se penche. Sa boule dépasse
     // sous le manche et peut toucher le sol avant les pieds.
     if (entry.weaponId === "chigiriki") pitch = Math.min(pitch, -0.28 - Math.max(0, y - 97) * 0.035);
+    const profile = view === "side" || view === "left" || view === "right";
+    const left = view === "side" || view.endsWith("left") || (axial && poses[0][0] < 48);
     return {
       ...rig,
       primaryHand: [(x + 0.5) / 96, (y + 0.5) / 128],
       layer: view.startsWith("back") ? "behind-body" : "front-body",
       // Garder le sens au repos quand la main traverse l'axe du buste.
-      facing: view === "side" || view.endsWith("left") || (axial && poses[0][0] < 48) ? -1 : 1,
+      facing: left !== (profile && reversedEnemyProfile(entry.id, animation)) ? -1 : 1,
       pitch,
-      regularSize: stature * REGULAR_WEAPON_SIZE[entry.weaponId],
+      fighterSize: stature * FIGHTER_WEAPON_SIZE[entry.weaponId],
       reach,
     };
   }
@@ -11137,8 +12107,8 @@
     const bank = directionalFpsRig || (fps && enemy?.modularEntry?.fpsWeaponRig)
       || enemy?.modularEntry?.weaponRig;
     const rig = weaponRigFrame(bank, animation, frame);
-    if (rig && rig.layer !== "hidden" && REGULAR_HANDS[enemy.modularEntry?.id]) {
-      return regularHandRig(rig, enemy.modularEntry, directionalFpsRig ? enemy.viewDirection : "side", animation, frame % 6);
+    if (rig && rig.layer !== "hidden" && FIGHTER_HANDS[enemy.modularEntry?.id]) {
+      return fighterHandRig(rig, enemy.modularEntry, directionalFpsRig ? enemy.viewDirection : "side", animation, frame % 6);
     }
     const hands = GIANT_HANDS[enemy.modularEntry?.id];
     if (rig && hands && rig.layer !== "hidden") {
@@ -11147,38 +12117,7 @@
     if (rig && rig.layer !== "hidden" && ["giant-07-shiro-kabuto", "giant-08-nuno-kyojin"].includes(enemy.modularEntry?.id)) {
       return giantAccessoryRig(rig, enemy.modularEntry.id, directionalFpsRig ? enemy.viewDirection : "side", animation, frame % 6);
     }
-    if (rig && directionalFpsRig) {
-      const { id } = enemy.modularEntry;
-      const view = enemy.viewDirection;
-      const index = Math.abs(Math.floor(frame)) % 6;
-      const hand = FPS_POLE_HANDS[id]?.[animation]?.[view]?.[index];
-      if (hand) {
-        // fpsArtDirection échange uniquement les deux profils de la miko.
-        const flipped = id === "04-onryo-miko" && (view === "left" || view === "right");
-        return {
-          ...rig,
-          primaryHand: [(hand[0] + 0.5) / 96, (hand[1] + 0.5) / 128],
-          facing: view.endsWith("left") !== flipped ? -1 : 1,
-          pitch: FPS_POLE_PITCH[animation][index],
-        };
-      }
-    }
-    if (!rig || animation !== "attack" || enemy.modularEntry.id !== "new-cyber-shogun-zero") {
-      return rig;
-    }
-    const view = directionalFpsRig ? enemy.viewDirection : "side";
-    const x = SHOGUN_ATTACK_HAND_X[view];
-    if (!x) return rig;
-    const y = directionalFpsRig
-      ? [0.411, 0.578, 0.672, 0.740, 0.755, 0.740]
-      : [0.333, 0.484, 0.599, 0.672, 0.708, 0.672];
-    const index = frame % 6;
-    return {
-      ...rig,
-      primaryHand: [x[index], y[index]],
-      facing: view === "right" || view.startsWith("back") ? 1 : -1,
-      pitch: [-0.88, -0.74, -0.25, 0.24, -0.08, 0.18][index],
-    };
+    return rig;
   }
 
   function playerRosterEntry() {
@@ -11278,7 +12217,8 @@
     bajozutsu: { anchor: [0.112, 0.696], angle: 0, scale: 0.6 },
     "tanegashima-teppo": { anchor: [0.22, 0.445], angle: 0 },
     chigiriki: { anchor: [0.34, 0.573], angle: -0.81 },
-    kusarigama: { angle: -1.28, scale: 0.78 },
+    kusarigama: { angle: -1.28, scale: 0.78, floorDepth: 0.82 },
+    "jumonji-yari": { floorDepth: 0.17 },
     manrikigusari: { anchor: [0.5, 0.06], angle: 0, hanging: true },
     uchine: { anchor: [0.245, 0.496], angle: -0.37 },
     "yumi-daikyu": { angle: 0, upright: true, scale: 1.18 },
@@ -11494,9 +12434,9 @@
     let maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * mountScale
       * (fixed ? 1 : grip?.scale ?? presentation.scale);
     const anchor = enemyWeaponAnchor(weapon, enemy, kind);
-    const regularGrip = !fixed && rig?.regularSize;
-    if (regularGrip) maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * regularGrip;
-    const giantGrip = !fixed && rig?.reach && grip?.size;
+    const fighterGrip = !fixed && rig?.fighterSize;
+    if (fighterGrip) maxDimension = (spriteDimensions?.weaponHeight ?? spriteSize) * fighterGrip;
+    const giantGrip = !fixed && !fighterGrip && rig?.reach && grip?.size;
     if (giantGrip) {
       maxDimension = spriteSize * Math.min(grip.size, Math.max(0.01, -mountY) / grip.below);
     }
@@ -11549,17 +12489,23 @@
         Math.max(Math.abs(dx), spriteSize * 0.14),
       );
       const sourceFacing = !grip?.upright && anchor[0] > 0.6 ? -1 : 1;
-      if ((giantGrip || regularGrip) && rig.layer === "front-body" && !upright) {
+      if ((giantGrip || fighterGrip) && rig.layer === "front-body" && !upright) {
         // Le gant de la planche recouvre le manche. Laisser visible sa
         // partie centrale, sans déplacer le point de contact de l'arme.
         ctx.beginPath();
         ctx.rect(-spriteSize, -spriteSize, 2 * spriteSize, 2 * spriteSize);
-        const radius = spriteSize * (regularGrip ? (fps ? 0.014 : 0.019) : 0.028);
+        const radius = spriteSize * (fighterGrip ? (fps ? 0.014 : 0.019) : 0.028);
         ctx.ellipse(0, 0, radius, radius * 1.18, 0, 0, Math.PI * 2);
         ctx.clip("evenodd");
       }
       ctx.scale(facing, 1);
-      if (regularGrip) {
+      if (fighterGrip) {
+        if (grip?.floorDepth) {
+          // En glissade, la chaîne et le fer transversal de la lance se
+          // couchent au sol. Conserver la portée et le contact du poing.
+          const clearance = (-mountY - (fps ? 0 : 0.06)) * spriteSize;
+          ctx.scale(1, clamp(clearance / (maxDimension * grip.floorDepth), 0.04, 1));
+        }
         ctx.rotate(pitch);
         ctx.scale(rig.reach, 1);
       } else if (giantGrip) {
@@ -11577,7 +12523,7 @@
         + (attacking ? attackPhase * mount.arc : 0));
     }
     drawWeaponImage(weapon, { anchor, maxDimension });
-    if (!rig?.shell && !giantGrip && !regularGrip) drawWeaponGripOverlay(spriteSize, fps, kind);
+    if (!rig?.shell && !giantGrip && !fighterGrip) drawWeaponGripOverlay(spriteSize, fps, kind);
     ctx.restore();
   }
 
@@ -11870,7 +12816,7 @@
     }
     if (isPlayerGuarding()) {
       // La garde se ferme pendant la fenêtre de parade puis reste en place.
-      return timedPlayerPose("guard", game.parryTimer, PLAYER_PARRY_WINDOW);
+      return timedPlayerPose("guard", game.parryTimer, combatRules().parry);
     }
     if (game.hurtTimer > 0) return timedPlayerPose("hurt", game.hurtTimer, PLAYER_HURT_DURATION);
     if (game.interactionTimer > 0) {
@@ -12164,7 +13110,7 @@
     const center = Math.round(enemy.x + enemy.w / 2);
     const feet = Math.round(enemy.y + enemy.h);
     const width = Math.abs(Math.round(strike.end) - center);
-    const imminent = remaining <= PLAYER_PARRY_WINDOW;
+    const imminent = remaining <= combatRules().parry;
     const ink = "#180f1b";
     const accent = imminent ? "#fff3b7" : strike.low ? "#ffae6a" : "#ff7162";
     const label = enemy.attackKind === "kick" ? "RUADE"
@@ -12287,8 +13233,9 @@
       );
       ctx.save();
       ctx.translate(x + e.w / 2, y + e.h + bottomMargin);
-      // Les masters ennemis regardent vers la gauche, contrairement à Akio.
-      ctx.scale(e.facing < 0 ? 1 : -1, 1);
+      // Retourner la main et le corps ensemble autour du pivot des pieds.
+      const reversed = reversedEnemyProfile(e.modularEntry?.id, animation);
+      ctx.scale((e.facing < 0) !== reversed ? 1 : -1, 1);
       if (animation === "hurt") {
         // Les planches de réaction ont une silhouette plus large que l'idle.
         // On les ramène autour du même pivot de pieds pour éviter l'effet
@@ -12797,7 +13744,7 @@
     return fpsFloorRenderSurface;
   }
 
-  function drawFpsFloorFallback(player, scheme = currentFpsMaterialScheme()) {
+  function drawFpsFloorFallback(player, scheme, ctx) {
     ctx.fillStyle = `rgb(${scheme.fog})`;
     ctx.fillRect(0, 0, W, H / 2);
     const contemporary = scheme.atlasId === "contemporary";
@@ -13214,7 +14161,7 @@
       if (props.length >= limit) break;
       if (props.some(p => Math.hypot(p.x - x, p.y - y) < 2.45)) continue;
       const [file, width] = kit[props.length % kit.length];
-      props.push({ x, y, file, width, image: worldPropImageByFile(file) });
+      props.push({ id: `fps-${mission.id}-${file}-${x}-${y}`, x, y, file, width, image: worldPropImageByFile(file) });
     }
     return props;
   }
@@ -13250,12 +14197,13 @@
     for (const prop of interior.props) {
       // Même teinte sur le verre, le reflet et les parois voisines.
       const source = FPS_PROP_LIGHTS[prop.file];
-      if (!source) continue;
+      if (!source || game.brokenScenery.has(prop.id)) continue;
       const rgb = Number.parseInt(source.color.slice(1), 16);
       extra(prop, [rgb >> 16, rgb >> 8 & 255, rgb & 255], Math.min(0.45, source.radius * 0.8));
     }
     return rendering.module.bakeInterior({
       width: mission.map[0].length, height: mission.map.length,
+      previous: interior.light,
       open: (x, y) => isFpsWalkableCell(mission.map[y]?.[x]), sources,
     });
   }
@@ -13333,6 +14281,11 @@
     const h = Math.round(w * bounds.h / bounds.w);
     const left = Math.round(center - w / 2), top = ground - h;
     const opacity = ctx.globalAlpha;
+    if (game.brokenScenery.has(prop.id)) {
+      drawFpsPropFloor(null, center, ground, w, depth, focal, 0);
+      drawSceneryDebris(prop, left, ground, w, true);
+      return;
+    }
     const lamp = FPS_PROP_LIGHTS[prop.file];
     const still = game.settings?.reducedMotion;
     const time = (still ? 0 : game.elapsed) + prop.x * 17 + prop.y * 11;
@@ -13442,6 +14395,27 @@
         }
         ctx.globalAlpha = opacity * Math.min(1, (depth - 0.6) * 2, (9 - depth) / 4);
         drawFpsProp(prop, center, ground, w, depth, focal);
+        // Repère dans le même plan que la cible. Un ennemi plus proche
+        // le recouvre et le découpage des murs reste actif.
+        if (!game.duel && mission && prop.id && Math.abs(center - W / 2) <= w / 2
+            && depth < 6 && game.fps.zBuffer[W / 4] >= depth
+            && SCENERY_MATERIAL[prop.file] && !game.brokenScenery.has(prop.id)) {
+          const burst = SCENERY_BURSTS[SCENERY_MATERIAL[prop.file]];
+          const y = Math.round(Math.min(H - 48, ground - w * 0.39));
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = opacity;
+          ctx.translate(center, y);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = "#14101a";
+          ctx.fillRect(-6, -6, 12, 12);
+          ctx.strokeStyle = burst?.color || "#ffe6b4";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-4.5, -4.5, 9, 9);
+          if (burst) {
+            ctx.fillStyle = burst.core;
+            ctx.fillRect(-2, -2, 4, 4);
+          }
+        }
       }
       ctx.restore();
     }
@@ -13607,22 +14581,23 @@
     return source.mips[level];
   }
 
-  function drawFpsFloor(player, scheme, interior) {
+  function drawFpsFloor(player, scheme, interior, target) {
     const source = interior?.source;
     const render = ensureFpsFloorRenderSurface();
     if (!render) {
-      drawFpsFloorFallback(player, scheme);
+      drawFpsFloorFallback(player, scheme, target);
       return;
     }
 
     // En pause ou à l'arrêt, conserver les deux plans tant que l'angle,
     // le lieu et la position de la caméra ne changent pas.
-    if (interior && render.interior === interior && render.x === player.x
+    if (interior && render.interior === interior && render.light === interior.light && render.x === player.x
       && render.y === player.y && render.angle === player.angle) {
-      ctx.drawImage(render.canvas, 0, 0, W, H);
+      target.drawImage(render.canvas, 0, 0, W, H);
       return;
     }
     render.interior = interior;
+    render.light = interior?.light;
     render.x = player.x;
     render.y = player.y;
     render.angle = player.angle;
@@ -13665,7 +14640,14 @@
       let lit = false;
       let threshold = false;
       let ceiling;
-      for (let column = 0; column < renderWidth; column++) {
+      for (let column = 0; column < renderWidth; column++, worldX += stepX, worldY += stepY) {
+        // Les plans se partagent un texel 2 × 2. Garder les deux bords
+        // visibles quand la cloison finit au milieu d'un texel.
+        if (wallHalfHeights[column] >= 2 * (row + 1)) {
+          floor += 4;
+          roof += 4;
+          continue;
+        }
         const x = Math.floor(worldX);
         const y = Math.floor(worldY);
         if (x !== cellX || y !== cellY) {
@@ -13730,12 +14712,10 @@
         output[roof++] = ceiling ? ceiling[uv + 1] * exposure + fogG * fog : fogG;
         output[roof++] = ceiling ? ceiling[uv + 2] * exposure + fogB * fog : fogB;
         output[roof++] = 255;
-        worldX += stepX;
-        worldY += stepY;
       }
     }
     render.context.putImageData(render.image, 0, 0);
-    ctx.drawImage(render.canvas, 0, 0, W, H);
+    target.drawImage(render.canvas, 0, 0, W, H);
   }
 
   function fpsWallTileIndex(hit, scheme = currentFpsMaterialScheme()) {
@@ -13769,7 +14749,16 @@
     return scheme.coreWall;
   }
 
-  function drawFpsWallColumn(hit, columnX, top, wallHeight, corrected, scheme, interior) {
+  function wallTint(data, at) {
+    const r = data[at], g = data[at + 1], b = data[at + 2];
+    const level = Math.max(r, g, b, 0.001);
+    const shade = clamp(0.62 - level, 0, 0.5);
+    if (shade > 0.02) return `rgba(4, 5, 14, ${shade.toFixed(3)})`;
+    const [cr, cg, cb] = [r, g, b].map(c => Math.round(235 * c / level));
+    return `rgba(${cr}, ${cg}, ${cb}, ${clamp((level - 0.6) * 0.14, 0, 0.13).toFixed(3)})`;
+  }
+
+  function drawFpsWallColumn(hit, columnX, top, wallHeight, corrected, scheme, interior, ctx) {
     const atlas = fpsAtlasBitmap(scheme.atlasId);
     if (interior || bitmapReady(atlas)) {
       const tile = interior?.wallTiles[hit.mapY]?.[hit.mapX] ?? fpsWallTileIndex(hit, scheme);
@@ -13802,12 +14791,8 @@
         const lx = clamp(Math.floor((hit.x + back[0]) * baked.resolution), 0, baked.width - 1);
         const ly = clamp(Math.floor((hit.y + back[1]) * baked.resolution), 0, baked.height - 1);
         const at = (ly * baked.width + lx) * 3;
-        const r = baked.data[at], g = baked.data[at + 1], b = baked.data[at + 2];
-        const level = Math.max(r, g, b, 0.001);
-        const shade = clamp(0.62 - level, 0, 0.5);
-        const [cr, cg, cb] = [r, g, b].map(c => Math.round(235 * c / level));
-        ctx.fillStyle = shade > 0.02 ? `rgba(4, 5, 14, ${shade.toFixed(3)})`
-          : `rgba(${cr}, ${cg}, ${cb}, ${clamp((level - 0.6) * 0.14, 0, 0.13).toFixed(3)})`;
+        const tints = baked.wallTints ||= [];
+        ctx.fillStyle = tints[at / 3] ||= wallTint(baked.data, at);
         ctx.fillRect(columnX, top, 2, wallHeight);
       }
       const fogAlpha = clamp((corrected - 2.2) / 15, 0, 0.78);
@@ -14070,23 +15055,48 @@
     ctx.restore();
   }
 
+  const wallRays = Array.from({ length: W / 2 }, (_, i) => {
+    const offset = Math.atan(((i + 0.5) * 4 / W - 1) * Math.tan(FOV / 2));
+    return { offset, correction: Math.cos(offset), hit: null };
+  });
+  const wallHalfHeights = new Uint16Array(wallRays.length);
+
+  function drawFpsGeometry(mission, scheme, interior, target) {
+    const p = mission.player;
+    for (let i = 0; i < wallRays.length; i++) {
+      const ray = wallRays[i];
+      ray.hit = castRay(mission, p.angle + ray.offset);
+      const corrected = Math.max(0.08, ray.hit.dist * ray.correction);
+      game.fps.zBuffer[i] = corrected;
+      wallHalfHeights[i] = Math.round(H / (2 * corrected));
+    }
+    drawFpsFloor(p, scheme, interior, target);
+    for (let i = 0; i < wallRays.length; i++) {
+      const half = wallHalfHeights[i];
+      drawFpsWallColumn(wallRays[i].hit, i * 2, H / 2 - half, half * 2, game.fps.zBuffer[i], scheme, interior, target);
+    }
+  }
+
   function drawFps() {
     const mission = currentMission();
     const p = mission.player;
     const scheme = currentFpsMaterialScheme();
     const interior = fpsInteriorFor(mission, scheme);
-    drawFpsFloor(p, scheme, interior);
-
-    const rays = 320;
-    const plane = Math.tan(FOV / 2);
-    for (let i = 0; i < rays; i++) {
-      // Échantillonnage rectiligne, identique au sol et aux sprites.
-      const offset = Math.atan(((i + 0.5) * 2 / rays - 1) * plane);
-      const hit = castRay(mission, p.angle + offset);
-      const corrected = Math.max(0.08, hit.dist * Math.cos(offset));
-      game.fps.zBuffer[i] = corrected;
-      const halfHeight = Math.round(H / (2 * corrected));
-      drawFpsWallColumn(hit, i * 2, H / 2 - halfHeight, halfHeight * 2, corrected, scheme, interior);
+    // Un rayon correspond à quatre colonnes identiques du canevas HD.
+    // Les murs gardent la hauteur native et les 320 valeurs de profondeur.
+    const room = interior && touchDisplay?.matches && (interior.room ||= mobileLayer(wallRays.length));
+    if (room) {
+      if (room.x !== p.x || room.y !== p.y || room.angle !== p.angle || room.light !== interior.light) {
+        drawFpsGeometry(mission, scheme, interior, room.context);
+        room.x = p.x;
+        room.y = p.y;
+        room.angle = p.angle;
+        room.light = interior.light;
+      }
+      ctx.drawImage(room.canvas, 0, 0, W, H);
+    } else {
+      if (interior?.room) interior.room = null;
+      drawFpsGeometry(mission, scheme, interior, ctx);
     }
 
     // Les personnages et objets occultent le voile, les armes et le HUD
@@ -14123,7 +15133,7 @@
     const profile = fpsEnemyCombatProfile(enemy);
     const impact = enemy.attack - enemy.attackDuration * (1 - profile.activeAt);
     if (impact <= 0) return;
-    const imminent = impact <= PLAYER_PARRY_WINDOW;
+    const imminent = impact <= combatRules().parry;
     const x = Math.round(center);
     const y = Math.round(clamp(top + height * 0.12, 14, H - 12));
     const gap = game.settings.reducedMotion ? 9 : 5 + Math.round(14 * clamp(impact, 0, 0.7));
@@ -14160,7 +15170,6 @@
     const hasDedicatedDirectionalBank = Boolean(
       enemy.modularEntry?.fpsDirections?.[viewFacing.direction]?.animations,
     );
-    const renderMirror = hasDedicatedDirectionalBank ? false : viewFacing.mirror;
     const maxMassiveHeight = H * clamp(profile.maxHeightRatio || 0.62, 0.4, 0.62);
     const maxMassiveWidth = W * clamp(profile.maxWidthRatio || 0.56, 0.36, 0.6);
     const projectedHeight = massiveBoss
@@ -14202,6 +15211,7 @@
     const frame = fpsEnemyAnimationFrame(enemy, animation, spriteIndex);
     const reactionScale = animation === "hurt" ? ENEMY_HURT_RENDER_SCALE : 1;
     const lateral = viewFacing.direction === "left" || viewFacing.direction === "right";
+    const renderMirror = fpsEnemyRenderMirror(enemy.modularEntry?.id, viewFacing, animation, hasDedicatedDirectionalBank);
     const profileScale = !massiveBoss && lateral && hasDedicatedDirectionalBank
       ? enemy.modularEntry.fpsWeaponRig?.lateralRenderScales?.[animation]?.[frame] ?? 1
       : 1;
@@ -14299,6 +15309,11 @@
           ctx.restore();
         }
       } else if (hasDedicatedDirectionalBank) {
+        if (renderMirror) {
+          ctx.save();
+          ctx.translate(2 * Math.round(renderLeft) + renderWidth, 0);
+          ctx.scale(-1, 1);
+        }
         drawAnimationSprite(
           modularEnemy,
           animation,
@@ -14308,6 +15323,7 @@
           Math.round(renderWidth),
           Math.round(renderHeight),
         );
+        if (renderMirror) ctx.restore();
       } else {
         drawDirectionalAnimationSprite(
           modularEnemy,
@@ -14972,11 +15988,42 @@
     return `${mission.altarObjective} — E`;
   }
 
+  // Mesure locale, facultative. Les pauses et les changements de vue ne
+  // participent pas aux statistiques. Aucun tri dans la boucle de rendu.
+  let samples = null;
+  let previousView = null;
+
+  function frameReport(enabled) {
+    if (!enabled) {
+      samples = previousView = null;
+      return [];
+    }
+    samples ??= { side: [], fps: [] };
+    const report = [];
+    for (const [mode, times] of Object.entries(samples)) {
+      if (!times.length) continue;
+      const sorted = [...times].sort((a, b) => a - b);
+      report.push({ mode, frames: times.length,
+        fps: Math.round(1000 * times.length / times.reduce((a, b) => a + b, 0)),
+        p95: Math.round(sorted[Math.ceil(times.length * 0.95) - 1]) });
+    }
+    return report;
+  }
+
   function frame(now) {
     const activeSeconds = Math.max(0, (now - lastTime) / 1000);
     const dt = Math.min(0.033, activeSeconds);
     lastTime = now;
     const wasPlaying = game.status === "playing";
+    if (samples) {
+      const view = wasPlaying && !document.hidden && !game.transition ? game.mode : null;
+      if (view && previousView === view && activeSeconds > 0) {
+        const times = samples[view];
+        if (times.length === 120) times.shift();
+        times.push(activeSeconds * 1000);
+      }
+      previousView = view;
+    }
     controls?.poll(now, game.status === "playing", pressControl, releaseInputGuard, suspendControls);
     if (game.status === "playing") update(dt, wasPlaying ? activeSeconds : 0);
     else if (game.status === "dying") {
@@ -14986,7 +16033,11 @@
     }
     if (game.status === "playing") {
       streamSideWorld();
-      if (game.mode === "side" && activeRenderer()) rendering.governor?.sample?.(activeSeconds * 1000);
+      // Même en mode économe, l'automate doit mesurer le bénéfice du
+      // dernier changement avant de décider s'il peut le conserver.
+      if (game.mode === "side" && rendering.governor && !rendering.engine.lost) {
+        rendering.governor.sample(activeSeconds * 1000);
+      }
     }
     draw();
     rafId = requestAnimationFrame(frame);
@@ -15196,6 +16247,7 @@
   }
 
   function suspendControls() {
+    previousView = null;
     if (game.status === "playing") togglePause();
     else clearHeldControls();
   }
@@ -15343,6 +16395,10 @@
     game.settings.reducedMotion = Boolean(event.detail?.reducedMotion);
     game.settings.screenShake = event.detail?.screenShake !== false;
     if (event.detail?.quality) setRenderQuality(event.detail.quality);
+    if (Object.hasOwn(DIFFICULTIES, event.detail?.difficulty)) {
+      campaignDifficulty = event.detail.difficulty;
+      game.parryTimer = Math.min(game.parryTimer, combatRules().parry);
+    }
     if (game.settings.reducedMotion) game.shake = 0;
   });
   window.addEventListener("yomi:save-updated", () => {
@@ -15405,6 +16461,7 @@
   });
 
   window.KageGame = {
+    frameReport,
     start: startGame,
     continue: continueGame,
     newGame,
@@ -15447,6 +16504,7 @@
     }),
     interact,
     getState: () => ({
+      difficulty: game.duel ? "standard" : campaignDifficulty,
       status: game.status, mode: game.mode, chapter: game.chapter, health: game.health,
       stamina: game.stamina, ammo: game.ammo, seals: game.seals, kills: game.kills,
       legacySeals: game.seals,

@@ -4,7 +4,9 @@
 // Chaque zone repart du point ouest avec l'équipement initial. Par défaut,
 // seul Akio est invulnérable. Avec --damage, il doit parer pour survivre.
 const assert = require("node:assert/strict");
-const { game, levels, debug, walk, tap } = require("./combat-harness.cjs");
+const { game, levels, debug, walk, tap, chooseDifficulty } = require("./combat-harness.cjs");
+const difficulty = process.argv.find(arg => arg.startsWith("--difficulty="))?.split("=")[1] || "standard";
+chooseDifficulty(difficulty);
 const dt = process.argv.includes("--60hz") ? 1 / 60 : 0.033;
 const damage = process.argv.includes("--damage");
 const center = actor => actor.x + actor.w / 2;
@@ -14,6 +16,7 @@ async function clearArea(id) {
   global.KageSave.clear();
   await game.start();
   let state = debug.setSideArea(id, "campaignWest");
+  assert.equal(state.difficulty, difficulty);
   if (!damage) state = debug.setPlayerCombat({ invulnerable: 100 });
   assert.equal(state.sideAreaId, id);
   const reach = debug.progressionSnapshot().melee.sideReach;
@@ -46,7 +49,9 @@ async function clearArea(id) {
     else walk(approach ? (dx > 0 ? "d" : "a") : null);
     const threat = damage && living.some(e => e.ai?.state === "attack"
       && distance(e) < 120 && Math.abs(p.y + p.h - e.feetY) < 55);
-    if (threat && !state.parryTimer) tap("u");
+    // Comme dans le parcours FPS, renouveler la garde avant que le pas
+    // suivant dépasse la fin de la fenêtre. Un test séparé mesure un appui isolé.
+    if (threat && state.parryTimer <= dt) tap("u");
     else if (Math.abs(dx) < reach && Math.abs(dy) < 46 && state.stamina > 10 && !state.attackTimer) tap("j");
     state = debug.step(dt);
   }
@@ -54,15 +59,19 @@ async function clearArea(id) {
 }
 
 (async () => {
+  await new Promise(setImmediate);
+  assert.ok(debug.assetStatus().roster.ready);
   const { linearRoute } = levels.campaignRuntime;
   let kills = 0;
+  let lowestHealth = 100;
   let parries = 0;
   for (const id of linearRoute) {
     const result = await clearArea(id);
     kills += result.kills;
+    lowestHealth = Math.min(lowestHealth, result.health);
     parries += result.perfectParries;
   }
   if (damage) assert.ok(parries > 0, "Aucune parade réussie");
   const defense = damage ? `${parries} parades` : "invulnérabilité";
-  console.log(`Parcours 2D OK, ${linearRoute.length} zones, ${kills} ennemis, ${defense}, pas de ${(dt * 1000).toFixed(2)} ms`);
+  console.log(`Parcours 2D OK, ${difficulty}, ${linearRoute.length} zones, ${kills} ennemis, ${defense}, minimum en sortie ${Math.ceil(lowestHealth)} PV, pas de ${(dt * 1000).toFixed(2)} ms`);
 })();

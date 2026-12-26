@@ -111,9 +111,13 @@ async function audit() {
         enemy.detachablePartAttached = true;
         continue;
       }
-      // Le poing du Colosse au repos est sous la manche du bras proche.
-      const [u, v] = c.weaponId === "metro-car-door"
-        ? [47 / 96, 101 / 128] : c.weaponRig.animations.idle[frame].primaryHand;
+      // Poignets relevés sur les trois profils, dans la grille 96 × 128.
+      const [x, y] = {
+        "02-ashigaru-revenant": [[53, 72], [53, 73], [53, 72], [52, 72], [52, 73], [52, 72]][frame],
+        "new-cyber-shogun-zero": [[53, 87], [54, 87], [54, 86], [55, 86], [54, 87], [54, 86]][frame],
+        "new-modern-metro-colossus": [46.5, 100.5],
+      }[c.id];
+      const u = (x + 0.5) / 96, v = (y + 0.5) / 128;
       const start = Math.round(frame * image.width / 6);
       const end = Math.round((frame + 1) * image.width / 6);
       const hand = matrix.transformPoint({

@@ -17,7 +17,8 @@ route complète de la forêt de Kai au Shogun Zero :
 | Portails de campagne | 62 |
 | Objectifs | 28 |
 | Checkpoints | 28 |
-| Décors 2D | 817 placements, 120 modèles |
+| Décors 2D | 830 placements, 120 modèles |
+| Décors réactifs | 119 en 2D, 183 en FPS, 148 effets de zone au total |
 | Réserves facultatives | 28 zones sur 28, 14 soins et 14 recharges |
 | Accessoires FPS | 525 placements, 23 modèles, 38 lieux, 217 sources lumineuses et 25 bassins |
 | Plateformes | 264 |
@@ -125,6 +126,10 @@ d’opacité. Les vues de trois quarts et les mains cachées restent à examiner
 en mouvement. Les [charges d’Aka-Ushi](docs/arene-aka-ushi.jpg) sont testées
 avec destruction du décor, esquive et contre-attaque.
 
+Le [contrôle des 72 élites et boss](docs/armes-elites.png) couvre les 17 280
+poses armées de ces adversaires. La prochaine inspection visuelle porte sur
+les mains cachées et les transitions des armes à deux mains.
+
 Travail restant :
 
 - générer une matrice de rendu corps + arme pour chaque animation utilisée ;
@@ -176,11 +181,11 @@ des 17 intérieurs, ainsi qu’une lanterne pour chacun des cinq sauvetages.
 Les tests vérifient les sept coffres et les dix lanternes, la reprise après
 un repli ou une défaite et le retour à l’exploration après les sauvetages.
 
-Les [24 ajouts près des seuils](docs/seuils-2d.jpg) laissent quatre
-intervalles libres de 128 px ou plus quand on compte la largeur des entrées
-visibles. Les [13 portillons secondaires](docs/portillons-2d.jpg) préservent
+Après les [24 ajouts près des seuils](docs/seuils-2d.jpg), la [passe suivante](docs/raccords-seuils.jpg)
+ajoute 13 accessoires. Avec les entrées visibles, l’intervalle le plus long
+mesure 114 px. Les [13 portillons secondaires](docs/portillons-2d.jpg) préservent
 les accès des anciennes parties. Vérifier en partie libre la lisibilité des
-quatre intervalles et le rythme des soins sur la route entière.
+[réactions du décor](docs/decors-reactifs.jpg) et le rythme des soins sur la route entière.
 
 Travail restant :
 
@@ -373,7 +378,7 @@ Critères de sortie :
 - chaque boss de campagne possède au moins deux patterns exclusifs ;
 - aucune attaque obligatoire sans télégraphe ;
 - aucune phase de boss uniquement basée sur plus de points de vie ;
-- tests de difficulté sur les trois profils visés.
+- comparer les trois difficultés sur téléphone et au clavier en campagne continue.
 
 ### P1.6 — équilibrer économie, refuge et équipement
 

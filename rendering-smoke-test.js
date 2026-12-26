@@ -11,7 +11,7 @@ assert.equal(create(), null, "sans navigateur, le jeu garde son rendu Canvas");
 const map = ["1111111", "1001001", "1001001", "1000001", "1111111"];
 const open = (x, y) => map[y]?.[x] === "0";
 const lamp = { x: 1.5, y: 1.5, color: [1, 0.5, 0.25], power: 0.8 };
-const bake = sources => bakeInterior({ width: 7, height: 5, open, sources });
+const bake = (sources, previous) => bakeInterior({ width: 7, height: 5, open, sources, previous });
 const room = bake([lamp]);
 const at = (map_, x, y) => {
   const i = (Math.floor(y * 8) * map_.width + Math.floor(x * 8)) * 3;
@@ -27,6 +27,13 @@ assert.equal(at(room, 3.5, 1.5)[0], 0, "aucune lumière dans un mur");
 const both = bake([lamp, { ...lamp, x: 5.5 }]);
 assert.ok(Math.abs(at(both, 1.5, 1.5)[0] - r - at(bake([{ ...lamp, x: 5.5 }]), 1.5, 1.5)[0]) < 1e-5, "sources additives");
 assert.ok(bake([]).data.every(v => v === 0), "aucune énergie créée sans lampe");
+const single = bake([lamp], both);
+assert.deepEqual(single, room, "extinction partielle identique à un recalcul complet");
+assert.deepEqual(bake([], single), bake([]), "aucun rebond résiduel après la seconde extinction");
+const recolored = [{ ...lamp, color: [0.2, 0.6, 1] }];
+assert.deepEqual(bake(recolored, single), bake(recolored), "changement de teinte sans déplacement");
+map[1] = "1000001";
+assert.deepEqual(bake([lamp], single), bake([lamp]), "les rebonds traversent une nouvelle ouverture");
 
 const pixels = new Uint8ClampedArray([
   255, 180, 60, 255,  90, 60, 40, 255,  60, 220, 255, 255,  230, 230, 225, 255,  255, 180, 60, 0,
@@ -49,6 +56,8 @@ function run(cost) {
 assert.deepEqual(run({ high: 16.7, medium: 10, low: 5 }), { tier: "high", changes: [] });
 assert.deepEqual(run({ high: 30, medium: 17, low: 9 }), { tier: "medium", changes: ["medium"] });
 assert.deepEqual(run({ high: 60, medium: 35, low: 18 }), { tier: "low", changes: ["medium", "low"] });
+assert.deepEqual(run({ high: 50, medium: 31, low: 30 }), { tier: "medium", changes: ["medium", "low", "medium"] },
+  "restaurer l'éclairage si le palier économe n'apporte rien");
 assert.deepEqual(run({ high: 33.3, medium: 33.3, low: 33.3 }), { tier: "high", changes: ["medium", "high"] },
   "un écran bridé à 30 Hz garde la qualité élevée");
 

@@ -57,4 +57,8 @@ function walk(key) {
   held = key;
 }
 
-module.exports = { game, levels, debug, walk, tap };
+function chooseDifficulty(difficulty) {
+  listeners["yomi:settings-updated"]({ detail: { difficulty } });
+  if (game.getState().difficulty !== difficulty) throw new Error("Difficulté inconnue " + difficulty);
+}
+module.exports = { game, levels, debug, walk, tap, chooseDifficulty };

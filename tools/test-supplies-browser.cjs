@@ -99,7 +99,10 @@ async function audit() {
     } else strike(i % 3 === 1);
     requireState(game.openedSupplyIds.has(site.id), "sceau ouvert");
     paint();
-    const debris = () => side.particles.filter(p => p.kind === "splinter");
+    const debris = () => side.particles.filter(p => p.kind === "splinter" && p.supplyId === site.id);
+    if (game.settings.reducedMotion) {
+      requireState(!side.particles.some(p => p.kind === "splinter"), "aucun éclat en mode réduit");
+    }
     requireState(debris().length === (game.settings.reducedMotion ? 0 : 13), "mode réduit");
     for (let frame = 0; frame < 20; frame++) {
       probe.updateParticles(side.particles, 1 / 30);

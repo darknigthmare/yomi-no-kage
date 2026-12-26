@@ -4,7 +4,7 @@
  *
  * - sky()   : nuages volumétriques parcourus par lancer de rayons.
  * - light() : illumination globale 2D par cascades de radiance.
- * - bakeInterior() : radiosité des salles FPS, calculée une fois en JavaScript.
+ * - bakeInterior() : radiosité des salles FPS, mise à jour à l’extinction des lampes.
  */
 (function (host) {
   "use strict";
@@ -394,8 +394,7 @@
       return { emission: emission.context, occlusion: occlusion.context };
     }
 
-    // L'appelant remplit les deux plans entre beginLight() et light().
-    function light(ctx, view) {
+    function light(ctx, view, drawSources) {
       if (lost) return false;
       // Figer aussi les rebonds indirects en pause. Un nouveau décor chargé,
       // un changement de caméra ou de qualité invalide la carte figée.
@@ -403,6 +402,9 @@
       const due = !warm || (paused ? pausedLight !== view.pauseKey : frameCount++ % tier.lightEvery === 0);
       pausedLight = view.pauseKey;
       if (due) {
+        // En pause ou au palier moyen, les silhouettes et sources ne sont
+        // à repeindre que si la lumière va être recalculée.
+        drawSources?.(beginLight());
         for (const { canvas: c, texture: t } of [emission, occlusion]) {
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, t);
@@ -457,28 +459,54 @@
   // Radiosité sur la grille des salles FPS. Le direct est calculé par texel
   // avec occultation par les murs, les rebonds par case. Une valeur de 1
   // correspond au plein éclairage sous une lampe.
-  function bakeInterior({ width, height, open, sources, resolution = 8 }) {
+  const interiorLighting = new WeakMap();
+  function bakeInterior({ width, height, open, sources, resolution = 8, previous }) {
     const w = width * resolution, h = height * resolution;
-    const data = new Float32Array(w * h * 3);
+
+    // Une porte ouverte change les occultations. Valider le plan avant
+    // de réutiliser les liens entre cases après extinction d'une lampe.
     const cells = [];
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (open(x, y)) cells.push([x, y]);
+    const walkable = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (open(x, y)) {
+      walkable[y * width + x] = 1;
+      cells.push([x, y]);
+    }
+    const last = interiorLighting.get(previous);
+    const cache = last && previous.width === w && previous.height === h && previous.resolution === resolution
+      && walkable.every((v, i) => v === last.walkable[i]) ? last : null;
+    const data = cache?.data.slice() || new Float32Array(w * h * 3);
 
     function visible(ax, ay, bx, by) {
       const steps = Math.ceil(Math.hypot(bx - ax, by - ay) * 6);
       for (let i = 1; i < steps; i++) {
         const t = i / steps;
-        if (!open(Math.floor(ax + (bx - ax) * t), Math.floor(ay + (by - ay) * t))) return false;
+        const x = Math.floor(ax + (bx - ax) * t), y = Math.floor(ay + (by - ay) * t);
+        if (x < 0 || x >= width || !walkable[y * width + x]) return false;
       }
       return true;
     }
 
-    const direct = new Float32Array(width * height * 3);
+    const direct = cache?.direct.slice() || new Float32Array(width * height * 3);
+    // Seules les cases dont une source proche a changé demandent un
+    // nouveau lancer de rayons. Les rebonds restent calculés partout.
+    const keys = [];
+    const lamps = sources.map(s => ({ ...s, key: [s.x, s.y, s.power, ...s.color].join(",") }));
     for (const [cx, cy] of cells) {
-      const lights = sources.filter(s => Math.hypot(s.x - cx - 0.5, s.y - cy - 0.5) < 5);
-      const cell = (cy * width + cx) * 3;
+      const lights = lamps.filter(s => {
+        const dx = Math.abs(s.x - cx - 0.5), dy = Math.abs(s.y - cy - 0.5);
+        // Une source sous le seuil même au bord de la case est invisible.
+        const min2 = Math.max(dx - 0.5, 0) ** 2 + Math.max(dy - 0.5, 0) ** 2;
+        return dx * dx + dy * dy < 25 && s.power / (1 + min2) ** 2 >= 0.004;
+      });
+      const index = cy * width + cx;
+      keys[index] = lights.map(s => s.key).join("/");
+      if (cache?.keys[index] === keys[index]) continue;
+      const cell = index * 3;
+      direct[cell] = direct[cell + 1] = direct[cell + 2] = 0;
       for (let j = 0; j < resolution; j++) for (let i = 0; i < resolution; i++) {
         const x = cx + (i + 0.5) / resolution, y = cy + (j + 0.5) / resolution;
         const at = ((cy * resolution + j) * w + cx * resolution + i) * 3;
+        data[at] = data[at + 1] = data[at + 2] = 0;
         for (const s of lights) {
           const d2 = (s.x - x) ** 2 + (s.y - y) ** 2;
           // Cosinus au sol et inverse du carré, lampe à une hauteur de mur.
@@ -494,7 +522,7 @@
 
     // Trois rebonds. Les facteurs de forme sont normalisés par case, donc
     // l'énergie décroît à chaque passage avec un albédo inférieur à un.
-    const links = cells.map(([x, y]) => {
+    const links = cache?.links || cells.map(([x, y]) => {
       const near = [];
       let total = 0;
       for (const [u, v] of cells) {
@@ -520,6 +548,8 @@
       });
       bounce = next;
     }
+    const result = { data, width: w, height: h, resolution };
+    interiorLighting.set(result, { walkable, keys, direct, links, data: data.slice() });
     // Interpolation entre cases ouvertes seulement : pas de fuite sous un mur.
     for (const [cx, cy] of cells) for (let j = 0; j < resolution; j++) for (let i = 0; i < resolution; i++) {
       const u = (i + 0.5) / resolution - 0.5, v = (j + 0.5) / resolution - 0.5;
@@ -535,7 +565,7 @@
           + (1 - a) * b * indirect[py + c] + a * b * indirect[pxy + c];
       }
     }
-    return { data, width: w, height: h, resolution };
+    return result;
   }
 
   // Seuls les pixels réellement lumineux d'un dessin émettent : flamme,

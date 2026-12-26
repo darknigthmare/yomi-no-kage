@@ -181,12 +181,15 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Progression | 7/7 actes, 28/28 zones, 28/28 objectifs, 28/28 foyers, 7/7 sceaux | Trois parcours avec la logique du jeu, les transitions et la fin. La première traversée se déplace en 2D au clavier. Le test peut positionner le joueur et rapproche les ennemis à un point de vie. |
 | Missions FPS | 7 principales, 5 historiques et 5 sauvetages | Les sept plans de campagne contiennent 1 848 cases praticables sur 3 208. Accès aux 57 ennemis et aux sept autels au clavier avec IA figée et ennemis à 1 PV. Les 56 captures montrent 17 entrées, 17 rencontres, 17 autels et 5 lanternes. |
 | Rencontres | 152 placements 2D, 57 FPS obligatoires, 43 historiques, 31 en sauvetage | 209 éliminations sur les deux parcours principaux, 252 avec les missions historiques. Neuf boss liés à un objectif et 25 cibles d’interaction. |
-| Combat 2D au clavier | 28/28 zones, 152 adversaires | Départ indépendant à l’ouest de chaque zone, équipement initial et IA active. Avec `--damage`, Akio doit survivre en attaquant et en parant. Le test ne mesure pas la difficulté d’une campagne continue. |
+| Combat 2D au clavier | 168/168 essais, 28 zones et 152 adversaires par série | Trois difficultés à 33 et 16,67 ms. Départ indépendant à l’ouest de chaque zone, équipement initial, IA et dégâts actifs. Le pilote peut renouveler sa garde à l’approche de son expiration. |
+| Combat FPS | 84/84 essais, 7 missions et 57 adversaires par série | Trois difficultés, deux cadences et deux tactiques. Chaque mission part de son seuil avec les PV et l’équipement de départ. Le test vérifie les éliminations, le sceau et le retour. |
+| Parade à un seul appui | 36/36 impacts | Frappes à 5 ms de part et d’autre de la limite, en 2D et FPS, à trois cadences. Les fenêtres sont de 250, 180 et 130 ms. Les épreuves du refuge gardent 180 ms. |
 | Sauvegarde | Reprises sur plusieurs actes, morts et retours en arrière | Le chrono persiste à la pause et après défaite sans écraser les PV du foyer. Contrôle de la migration, de la récupération de la copie de secours, du quota et des doubles récompenses. Le secours en mémoire reste temporaire. |
-| Exploration 2D | 264/264 plateformes, 14/14 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 817 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
+| Exploration 2D | 264/264 plateformes, 14/14 parcours de fragments et 5/5 accès aux sauvetages | Simulation à 33 et 16,67 ms, sans ennemis. Contrôle spatial de 830 placements et vérification des 27 liaisons dans les deux sens. La campagne a 62 portails. |
 | Décors | 28 ambiances, 234 éléments modulaires, 4 panoramas supplémentaires | 84 captures. Vérification des cadrages, des proportions, des demi-tours et de la réduction du mouvement. Vingt zones utilisent six plans, les huit zones panoramiques en ont cinq. |
-| [Peuplement 2D](decors-2d.jpg) | 817 placements et 120 modèles sur les 28 zones | 265 placements supplémentaires, dont 204 utilisent les [16 nouveaux dessins](objets-du-quotidien.jpg). Hors fonds, la couverture de la route passe de 51,44 % à 66,69 %. Les intervalles libres de 128 px ou plus passent de 151 à 61. |
-| [Abords des portes](seuils-2d.jpg) | 24 ajouts dans 15 zones | En tenant compte des entrées visibles, les intervalles de 128 px ou plus passent de 12 à 4. En compatibilité, [13 portillons](portillons-2d.jpg) évitent les chevauchements. |
+| [Peuplement 2D](decors-2d.jpg) | 830 placements et 120 modèles sur les 28 zones | 278 ajouts, dont 214 utilisent les [16 nouveaux dessins](objets-du-quotidien.jpg). Hors fonds et portes, la couverture de la route passe de 51,44 % à 67,14 %. Les intervalles libres de 128 px ou plus passent de 151 à 57. |
+| [Abords des portes](raccords-seuils.jpg) | 13 ajouts après les [24 précédents](seuils-2d.jpg) | Avec les entrées visibles, les intervalles de 128 px ou plus passent de 12 à 4 puis à 0. En compatibilité, [13 portillons](portillons-2d.jpg) évitent les chevauchements. |
+| [Décors réactifs](decors-reactifs.jpg) | 119/119 objets dans 28 zones, 183/183 dans 17 intérieurs | 148 effets de zone. Contrôle de la portée, des interactions avec les obstacles et de la reprise des 302 destructions. Les réserves, les appuis et les arènes du refuge sont exclus. |
 | [Réserves](reserves.jpg) | 28/28 zones | Frappe dans les deux sens, tir traversant, porte fermée, stock plein, retour dans la zone, reprise et collecte unique. |
 | [Mobilier FPS](decors-fps.jpg) | 38/38 lieux, 525 placements et 23 modèles | Les objets projettent une ombre au sol. [217 décors lumineux et 25 bassins animés](lumieres-fps.jpg) ont été contrôlés à deux profondeurs. Les accessoires s’atténuent devant les cibles et conservent leur place à l’ouverture des sept raccourcis. |
 | Météo 2D | 12 ambiances dans 28 zones | Trois orages avec tonnerre retardé, rafales, pluie, reflets, neige, fuites et particules. Contrôle des rebonds sur les appuis, des effets aux réceptions et collectes et de la végétation sous le vent dans dix zones. |
@@ -197,6 +200,7 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | [Gestes d’Akio](akio-actions.jpg) | 108 poses en 2D et 96 en FPS | Les [trois frappes, la rupture de garde et l’interaction](combo-akio.jpg) ainsi que le [rangement et le dégainage](permutation-akio.jpg) ont chacun six poses par mode. Le test observe les 144 poses spécialisées et les 12 poses de la première frappe. Lecture normale et ralentie dans l’artbook. |
 | [Boss 2D](boss-2d.jpg) | 10/10 rencontres à 33 et 16,67 ms | Mesure de l’avertissement et de l’impact dans chaque rencontre. Tests ciblés sur la direction de charge, les coups bas, l’interruption au changement de phase et les parades successives. |
 | [Armes des ennemis ordinaires](armes-ordinaires.png) | 5 280/5 280 poses conformes aux tests de projection, contre 3 986 auparavant | Les 44 profils au repos ont une prise à trois pixels près de la paume. Le contrôle visuel des mains cachées reste partiel. |
+| [Armes des élites et boss](armes-elites.png) | 17 280/17 280 poses conformes, contre 13 639 auparavant | 72 personnages, 34 modèles d’arme. Vérification du sens, de la silhouette, de la perspective et du sol, avec 144 profils et 11 gestes de référence. |
 | [Arène du marché](arene-aka-ushi.jpg) | Deux décors cassables, deux fenêtres de contre-attaque | Destruction persistante de la charrette et de la paille. Sangles exposées après une charge manquée contre la palissade. Pattes arrière vulnérables après la ruade. |
 | [Harnais d’Aka-Ushi](harnais-aka-ushi.jpg) | 240 poses équipées, 240 après rupture et 60 à la mort | Ancrage au garrot, projection des lames, ordre des plans et appui des sabots dans les deux sens en 2D et les huit angles FPS. |
 | [Autres équipements massifs](equipements-geants.png) | 2 400 poses sur neuf géants et le Colosse du métro | 2 533 contacts vérifiés. Contrôle du sens de la pointe du bélier et de la garde au sol. |
@@ -204,10 +208,13 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Pack modulaire | 34 590 PNG et 509 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 16 signaux d’interaction | 191 rendus stéréo sans écrêtage. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 nouveaux sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
+| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 21 signaux d’interaction | 196 rendus stéréo sans écrêtage. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
+| [Rendu tactile](AUDIT_VISUEL.md#mesures-de-rendu-tactile) | 25/25 comparaisons identiques au pixel près | Comparaison avec et sans cache sous Chromium. Vérification des raccourcis, orages et extinctions de quatre sources. La mesure facultative en jeu couvre les 120 derniers intervalles par vue. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](petits-ecrans.jpg) sur 16 formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 64 configurations Chromium. Les 992 zones tactiles font au moins 44 × 44 pixels. [Riposte à deux doigts](riposte-tactile.jpg), bascule de course en 2D et permutation pendant la marche. |
-| Chargement | 35,96 Mo puis 6,93 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 895 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Chargement | 35,96 Mo puis 7,06 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
 | Distribution | 5 109/5 109 URL locales accessibles | Les 16 accessoires, les coordonnées du joug d’Aka-Ushi, le catalogue et les deux versions du registre du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
+
+En FPS, le pilote lit la grille et l’état des attaques. Il alterne katana et kunais à intervalles de 180 ms ou combat au katana seul à intervalles de 120 ms en laissant passer un premier coup. Le minimum observé en Vétéran est de 57,8 PV dans la Matrice du Yomi à 60 Hz. L’essai a révélé un chargeur qui cherchait encore un flanc à portée de frappe et des tireurs incapables de se défendre au contact. Les deux comportements sont corrigés. Ces essais indépendants ne mesurent ni la difficulté ressentie ni l’épuisement des ressources en campagne continue.
 
 Le chronomètre suit le temps actif de chaque acte en 2D et FPS. La pause, le journal et le dōjō suspendent le décompte. Pour une ancienne sauvegarde, le total antérieur reste acquis et le détail par acte commence à la première reprise avec cette version. Les tests automatiques accélèrent la simulation et ne fournissent aucune mesure de durée humaine.
 
@@ -239,8 +246,12 @@ Les contrôles suivants utilisent Node.js, Python et Pillow depuis la racine du 
 set -e
 python3 tools/materialize-frame-cache.py
 for test in *smoke-test.js tools/*smoke-test.mjs; do node "$test"; done
-node tools/test-side-walkthrough.cjs --damage
-node tools/test-side-walkthrough.cjs --damage --60hz
+for profile in story standard veteran; do
+  node tools/test-side-walkthrough.cjs --damage --difficulty="$profile"
+  node tools/test-side-walkthrough.cjs --damage --difficulty="$profile" --60hz
+done
+node tools/test-fps-campaign-combat.cjs
+node tools/test-fps-campaign-combat.cjs --60hz
 node tools/test-side-bosses.cjs
 node tools/test-fps-walkthrough.cjs
 node tools/test-fps-walkthrough.cjs --60hz
@@ -265,6 +276,7 @@ Pour vérifier le jeu servi par `python3 -m http.server 8765`, les tests suivant
 ```bash
 node tools/verify-http-assets.mjs http://127.0.0.1:8765/
 for test in tools/test-*browser.cjs; do node "$test" http://127.0.0.1:8765/; done
+node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
 node audio-effects-smoke-test.js --render
 node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py

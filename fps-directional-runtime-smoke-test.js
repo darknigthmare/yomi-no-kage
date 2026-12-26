@@ -52,6 +52,7 @@ assert.ok(
 );
 
 const sandbox = {
+  levelContract: require("./level-data.js").KageLevels,
   modularRoster: { fpsAnimationSets: new Map() },
   animationSetFromPaths(paths, cache, cacheId) {
     return { paths, cache, cacheId };
@@ -135,6 +136,19 @@ assert.equal(enemies.length, 105, "Le contrat FPS doit couvrir les 105 ennemis")
 assert.equal(registry.fps.authoredDirectionalCharacters, enemies.length,
   "Chaque adversaire doit avoir ses six vues originales en plus des deux profils");
 
+// Les planches de profil historiques du Daimyō, du Kabuto et du Sumotori
+// changent de sens selon l'action. Les autres vues conservent leur sens
+// natif, même lorsque le résolveur de secours réclame un miroir.
+const mirrorStart = gameSource.indexOf("  function reversedEnemyProfile");
+const mirrorEnd = gameSource.indexOf("  function fighterHandRig", mirrorStart);
+assert.ok(mirrorStart >= 0 && mirrorEnd > mirrorStart);
+vm.runInContext(gameSource.slice(mirrorStart, mirrorEnd), sandbox);
+const reversedProfiles = {
+  "06-daimyo-corrupted": ["idle", "move", "attack", "hurt", "death"],
+  "05-kabuto-brute": ["move", "attack", "hurt", "death"],
+  "s13-kegare-sumotori": ["idle"],
+};
+let mirroredProfiles = 0;
 let resolvedBanks = 0;
 let oppositePathPairs = 0;
 for (const entry of enemies) {
@@ -183,6 +197,16 @@ for (const entry of enemies) {
       `${entry.id}/${direction}: le runtime n'utilise pas la banque dediee`,
     );
     for (const animation of ["idle", "move", "attack", "hurt", "death"]) {
+      const reversed = ["left", "right"].includes(direction)
+        && Boolean(reversedProfiles[entry.id]?.includes(animation));
+      for (const mirror of [false, true]) {
+        const facing = { direction, mirror };
+        assert.equal(sandbox.fpsEnemyRenderMirror(entry.id, facing, animation, true), reversed,
+          `${entry.id}/${direction}/${animation}: miroir de banque dédié incorrect`);
+        assert.equal(sandbox.fpsEnemyRenderMirror(entry.id, facing, animation, false), mirror,
+          `${entry.id}/${direction}/${animation}: miroir de secours incorrect`);
+      }
+      if (reversed) mirroredProfiles++;
       const pngPath = resolved.paths[animation];
       assert.ok(pngPath?.endsWith(".png"), `${entry.id}/${direction}/${animation}: PNG absent`);
       assert.ok(
@@ -222,8 +246,8 @@ assert.match(
 );
 assert.match(
   gameSource,
-  /hasDedicatedDirectionalBank \? false : viewFacing\.mirror/,
-  "Une banque dediee ne doit jamais etre miroir au runtime",
+  /const renderMirror = fpsEnemyRenderMirror\(enemy\.modularEntry\?\.id, viewFacing, animation, hasDedicatedDirectionalBank\)/,
+  "Le rendu doit calculer le miroir du profil à partir de la pose effectivement chargée",
 );
 
 console.log("FPS eight-direction runtime smoke test passed.");
@@ -239,5 +263,6 @@ console.log(JSON.stringify({
     frontBackPathsCrossed: false,
   },
   cacheKey: "character-id:direction",
-  runtimeMirroring: "legacy-fallback-only",
+  runtimeMirroring: "legacy-fallback-and-reversed-profiles",
+  mirroredProfiles,
 }, null, 2));

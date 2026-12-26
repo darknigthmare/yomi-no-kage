@@ -1189,6 +1189,31 @@
       const noise = (delay, frequency, duration, gain, voice) =>
         this._noiseBurst({ start: now + delay, frequency, duration, gain, destination: this.sfxGain, ...voice });
       switch (cue) {
+        case "brazier":
+          noise(0, 980, 0.32, 0.19, { endFrequency: 180, type: "lowpass", pan: -0.15 });
+          noise(0.06, 3360, 0.19, 0.073, { endFrequency: 1150, pan: 0.18 });
+          tone(0.1, 770, 680, 0.26, 0.077, "triangle", 0.1);
+          break;
+        case "arc":
+          for (let i = 0; i < 4; i++) {
+            noise(i * 0.05, 4800 - 750 * i, 0.038, 0.134, { pan: i % 2 ? -0.21 : 0.21 });
+          }
+          tone(0.02, 1730, 87, 0.25, 0.087, "triangle");
+          break;
+        case "steam":
+          noise(0, 3800, 0.48, 0.12, { endFrequency: 1480, attack: 0.023, hold: 0.12, pan: -0.11 });
+          noise(0.04, 1120, 0.28, 0.09, { endFrequency: 540, pan: 0.16 });
+          break;
+        case "spores":
+          noise(0, 1320, 0.24, 0.11, { endFrequency: 530, pan: -0.16 });
+          tone(0.032, 318, 105, 0.41, 0.089, "sine", 0.15);
+          noise(0.11, 2430, 0.23, 0.067, { pan: 0.19 });
+          break;
+        case "cones":
+          tone(0, 363, 145, 0.087, 0.121, "triangle", -0.13);
+          noise(0.195, 1060, 0.075, 0.092, { pan: 0.17 });
+          tone(0.203, 289, 167, 0.118, 0.1, "triangle", 0.14);
+          break;
         case "supply-wood":
           noise(0, 1720, 0.075, 0.17, { endFrequency: 560, pan: -0.12 });
           tone(0.008, 272, 81, 0.134, 0.16, "triangle");

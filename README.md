@@ -45,10 +45,12 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | Portails de campagne | 62 |
 | Objectifs | 28 |
 | Checkpoints | 28 |
-| [Décors placés en 2D](docs/seuils-2d.jpg) | 817, avec 120 modèles |
+| [Décors placés en 2D](docs/raccords-seuils.jpg) | 830, avec 120 modèles |
+| [Objets réactifs](docs/decors-reactifs.jpg) | 119 en 2D et 183 en FPS, hors réserves |
 | [Réserves facultatives](docs/reserves.jpg) | 14 soins et 14 recharges |
 | [Accessoires FPS](docs/lumieres-fps.jpg) | 525, dont 217 éclairés et 25 bassins animés |
 | [Prises des ennemis ordinaires](docs/armes-ordinaires.png) | 22 personnages, 5 280 poses vérifiées |
+| [Prises des élites et boss](docs/armes-elites.png) | 72 personnages, 17 280 poses vérifiées |
 | Plateformes | 264 |
 | Parcours facultatifs en hauteur | 14 vers des fragments, 5 vers des sauvetages |
 | Fragments du Yomi | 21, trois par acte |
@@ -136,6 +138,25 @@ zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs 
 purifié les éventuels sceaux de ces zones. Le menu signale les fragments, les caches et
 les sauvetages restants. Le voyage est gratuit et se fait hors combat, en 2D.
 
+## Combat et difficulté
+
+Vise un brasero, une batterie, une conduite ou des racines infectées.
+Une frappe ou un projectile peut interrompre les attaques proches pendant
+0,8 à 1,15 seconde. Les murs et les portes fermées protègent les ennemis.
+Les boss et les géants résistent. En FPS, un losange plein signale un effet
+de zone. Un losange creux indique un objet qui se brise sans étourdir.
+Les débris restent après sauvegarde. Ces destructions sont facultatives et
+ne rapportent ni points ni butin. Les réserves scellées gardent leur contenu.
+
+Dans **Paramètres → Campagne**, change de difficulté à tout moment.
+Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
+
+| Difficulté | Dégâts reçus | Récupération du ki | Fenêtre de parade |
+|---|---:|---:|---:|
+| Récit | 70 % | 120 % | 250 ms |
+| Équilibré par défaut | 100 % | 100 % | 180 ms |
+| Vétéran | 125 % | 90 % | 130 ms |
+
 ## Ciel, lumière et chargement
 
 [Comparer quatre zones avant et après](docs/ciel-et-lumiere.jpg).
@@ -148,8 +169,8 @@ les sauvetages restants. Le voyage est gratuit et se fait hors combat, en 2D.
 - **Illumination globale 2D.** Flammes, lanternes et néons éclairent la rue par
   cascades de radiance, avec ombres portées et rebonds. C’est un équivalent
   de Lumen pour une scène latérale. Le jeu n’utilise pas Unreal Engine.
-- **Radiosité FPS.** Chaque salle calcule une fois ses lumières et trois
-  rebonds, sans traverser les murs. Ce calcul ne demande pas de GPU.
+- **Radiosité FPS.** Quand une lampe s’éteint, la salle recalcule la lumière
+  directe des cases touchées et trois rebonds, sans traverser les murs.
 - **Niveaux de détail.** Les murs, les sols et les accessoires FPS lointains
   utilisent des réductions moyennées qui limitent le scintillement.
 - **Streaming.** Six images au plus se chargent à la fois. Le décor situé
@@ -159,6 +180,12 @@ Le réglage **Paramètres → Qualité graphique** propose Automatique, Élevée
 Moyenne et Économe. En automatique, le jeu descend d’un palier sous
 45 images par seconde. Sans WebGL2 ni GPU, il garde le rendu Canvas. Le mode
 Économe désactive les nuages, l’éclairage 2D et les reflets.
+
+Dans **Paramètres → Affichage**, active **Mesurer la fluidité** puis joue
+en 2D et en FPS. Rouvre les paramètres depuis la pause pour lire la cadence
+moyenne et le temps sous lequel 95 % des images sont affichées. Chaque vue
+conserve au plus 120 intervalles en mémoire. Désactiver la mesure ou recharger
+la page efface les résultats.
 
 ## Défi des treize
 
@@ -408,6 +435,9 @@ node --check level-data.js
 node --check save.js
 node tools/audit-completion.mjs --json
 node tools/test-side-walkthrough.cjs --damage
+node tools/test-side-walkthrough.cjs --damage --difficulty=veteran --60hz
+node tools/test-fps-campaign-combat.cjs
+node tools/test-fps-campaign-combat.cjs --60hz
 node tools/test-fps-walkthrough.cjs
 node tools/test-fps-walkthrough.cjs --60hz
 node campaign-playthrough-smoke-test.js

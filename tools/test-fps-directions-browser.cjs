@@ -109,8 +109,36 @@ async function audit() {
     await page.goto(process.argv[2] || "http://127.0.0.1:8765/");
     await page.waitForFunction(() => window.directionProbe?.modularRoster.ready, null, { polling: 100 });
     const poses = await page.evaluate(audit);
+    await page.goto(new URL("assets.html", page.url()).href);
+    await page.waitForSelector(".asset-card", { state: "attached" });
+    const profiles = await page.evaluate(() => {
+      const select = selector => document.querySelector(selector);
+      let total = 0;
+      for (const [id, reversed] of [
+        ["04-onryo-miko", []], ["05-kabuto-brute", ["move", "attack", "hurt", "death"]],
+        ["06-daimyo-corrupted", ["idle", "move", "attack", "hurt", "death"]],
+        ["s13-kegare-sumotori", ["idle"]],
+      ]) {
+        select(`.asset-card[data-id="${id}"]`).click();
+        select("[data-compare]").click();
+        for (const animation of ["idle", "move", "attack", "hurt", "death"]) {
+          select(`[data-animation="${animation}"]`).click();
+          for (const angle of ["left", "right", "front"]) {
+            const icon = select(`[data-angle="${angle}"] i`);
+            const flipped = new DOMMatrix(getComputedStyle(icon).transform).a < 0;
+            if (flipped !== (angle !== "front" && reversed.includes(animation))) {
+              throw Error([id, angle, animation].join(" · "));
+            }
+            total++;
+          }
+        }
+        select("#dialog-close").click();
+      }
+      return total;
+    });
+    assert.equal(profiles, 60);
     assert.deepEqual(errors, []);
     assert.equal(poses, (2 + 2 * 4) * 2 * 6 * 8);
-    console.log("Transitions FPS — ombres, appuis et armes contrôlés sur", poses, "projections");
+    console.log("Transitions FPS — ombres, appuis et armes contrôlés sur", poses, "projections et", profiles, "vues de l’artbook");
   } finally { await browser.close(); }
 })();

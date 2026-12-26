@@ -14,24 +14,30 @@ Les colonnes reprennent la même caméra et la même pose. À gauche, les ajouts
 
 | Mesure sur les 28 zones 2D | Avant | Après |
 |---|---:|---:|
-| Placements | 552 | 817 |
+| Placements | 552 | 830 |
 | Modèles distincts | 104 | 120 |
-| Objets hors fonds | 336 | 601 |
-| Longueur de route couverte hors fonds | 51,44 % | 66,69 % |
-| Intervalles libres de 128 px ou plus | 151 | 61 |
+| Objets hors fonds | 336 | 614 |
+| Longueur de route couverte hors fonds | 51,44 % | 67,14 % |
+| Intervalles libres de 128 px ou plus | 151 | 57 |
 | Intervalle libre maximal | 784 px | 282 px |
 
-`node tools/audit-completion.mjs` mesure l’union des largeurs sur les 84 690 px praticables. Il exclut les murs et les façades lointaines selon leur profondeur (`depthBias` ≤ −35). Les intervalles libres comprennent aussi les aires de combat, les réceptions de saut et les abords des portes. Sur les 265 ajouts, 204 utilisent les seize nouveaux dessins et 61 réemploient les objets du lieu.
+`node tools/audit-completion.mjs` mesure l’union des largeurs sur les 84 690 px praticables. Il exclut les murs et les façades lointaines selon leur profondeur (`depthBias` ≤ −35). Les intervalles libres comprennent aussi les aires de combat, les réceptions de saut et les abords des portes. Sur les 278 ajouts, 214 utilisent les seize nouveaux dessins et 64 réemploient les objets du lieu.
 
-La [dernière passe](seuils-2d.jpg) ajoute 24 accessoires dans 15 zones. En comptant aussi les entrées visibles, le test Chromium mesure une couverture de 75,70 % contre 74,73 % avant cette passe. Les intervalles de 128 px ou plus passent de 12 à 4, le plus large de 184 à 155 px. Le test porte sur les rectangles projetés et inclut les seuils dans ce second calcul.
+En comptant aussi les entrées visibles, les [24 ajouts près des portes](seuils-2d.jpg) réduisent de 12 à 4 le nombre d’intervalles de 128 px ou plus. Les [13 ajouts suivants](raccords-seuils.jpg) ramènent ce nombre à zéro. Le plus grand intervalle passe de 155 à 114 px et la couverture de 75,70 % à 76,16 %. Le contrôle porte sur les rectangles projetés dans Chromium. Les gerbes du grenier passent derrière le butin. Les paniers de Kai et les caisses des rizières dégagent les accès. Les plateformes, points de départ, ennemis et portails conservent leurs coordonnées.
 
 En mode de compatibilité, 20 accessoires s’effacent pour dégager 17 anciens accès. Sur les 13 paires trop proches, un [portillon en bois ou en métal](portillons-2d.jpg) conserve le centre du passage historique. Les points d’interaction restent aux mêmes coordonnées.
 
 Les [six types de réserves](reserves.jpg) portent leur attache sur la face du contenant. L’ouverture casse les paniers et les fûts. Une trappe s’ouvre sur les équipements modernes. La simulation vérifie les 28 emplacements, les obstacles, la sauvegarde du contenu en attente et l’arrêt des éclats en mouvement réduit.
 
-En FPS, les huit ensembles de mobilier emploient 23 modèles. Les 320 placements des 17 intérieurs et les 205 des 21 arènes restent à distance des entrées, des objectifs et des raccourcis. Le jeu projette l’ombre au pied de l’objet et découpe le dessin colonne par colonne derrière les murs. Au premier plan, un meuble qui recouvre une cible s’atténue. Le mobilier reste décoratif et laisse passer les personnages et les tirs.
+En FPS, les huit ensembles de mobilier emploient 23 modèles. Les 320 placements des 17 intérieurs et les 205 des 21 arènes restent à distance des entrées, des objectifs et des raccourcis. Le jeu projette l’ombre au pied de l’objet et découpe le dessin colonne par colonne derrière les murs. Au premier plan, un meuble qui recouvre une cible s’atténue. Le mobilier laisse passer les personnages et les tirs.
 
 Les [comparaisons FPS](lumieres-fps.jpg) montrent les nouvelles ombres de contact, les ouvertures des lanternes et les reflets. Les 217 décors lumineux emploient la même teinte pour le verre, le sol et la lumière indirecte. Les 25 bassins ont un filet d’eau et des rides. Le test vérifie l’occultation, le mouvement réduit et l’atténuation devant une cible.
+
+### [Effets au contact du décor](decors-reactifs.jpg)
+
+Les trois colonnes montrent le même cadrage avant le choc, 170 ms après et une seconde après. Les cônes debout basculent séparément sur leur base et le troisième glisse au sol. En FPS, l’extinction d’un brasero ou d’un relais modifie aussi les murs et le sol. En mouvement réduit et à la reprise de partie, seul le résultat final apparaît.
+
+Les tests déclenchent les 119 objets de la route et les 183 des intérieurs. Sur les 148 sources d’étourdissement, la portée maximale est de 112 px en 2D et de 2,25 cases en FPS. Les tests de visée incluent 160 angles bloqués par des murs. Les arènes du refuge conservent leur mobilier intact.
 
 ### Appuis et passages
 
@@ -78,6 +84,12 @@ Si une charge manque Akio et percute une palissade, les sangles sont exposées p
 
 Le contrôle examine quatre animations de six poses, à gauche et à droite en 2D et sous huit angles FPS. Sur 5 280 poses, 3 986 satisfaisaient les critères de contact, de sens, de perspective et de dégagement du sol avant recalage. Les 5 280 les satisfont désormais. Au repos, 44 profils sur 44 visent le centre relevé de la paume à trois pixels près, contre 2 sur 44 auparavant. L’opacité seule ne permet pas de confirmer la prise anatomique des mains masquées.
 
+### [Prises des 72 élites et boss](armes-elites.png)
+
+Les neuf exemples comparent le même instant en 2D et en FPS. Sur 17 280 poses équipées, 3 641 échouaient à au moins un contrôle. Les 17 280 passent désormais les contrôles de projection, de contact, d’orientation et de dégagement du sol. Le détail des écarts initiaux comprend 3 168 perspectives axiales, 240 orientations du corps, 139 contacts de profil, 64 traversées de sol, 25 pivots hors silhouette, 18 inversions d’arme et 11 positions de poignet. Certaines poses cumulaient plusieurs écarts.
+
+Les 144 profils et les 11 gestes de référence complètent le contrôle d’opacité. Celui-ci ne distingue pas chaque doigt d’une manche. Le test de l’artbook compare aussi 60 vues de la miko, du Daimyō, du Kabuto et du Sumotori. L’affichage de la planche entière conserve les fichiers sources, la lecture animée reprend l’orientation du jeu.
+
 ### Prises d’armes des boss
 
 Les corrections portent sur **216 poses et 432 points de prise**. Les 96 premières couvrent le Maître Nō quand il est touché et le Brigadier pendant l’attaque, avec six images sous huit angles pour chacun. Les 120 suivantes couvrent les dix boss des alliances vus de face, au repos et en marche. La reconstruction vérifie que les deux points de chaque pose se trouvent sur des pixels du personnage. Les points cachés derrière le corps sont estimés à partir du poignet ou de la sortie de manche. Le contrôle dans Chromium à 128 px a vérifié les pivots et le dégagement au sol. Le moteur applique la correction de taille du profil au point d’attache et conserve la taille projetée de l’arme.
@@ -121,6 +133,23 @@ Sur le comparatif de chargement, les recadrages sont identiques à gauche et à 
 
 Deux mesures ciblées comparent la révision `6062668f` et les corrections. Pour 60 actualisations à état constant, le compteur de mutations du HUD passe de 780 à 0. Au camp abandonné, le jeu passe de 1 528 lectures de la sauvegarde à une seule en 60 pas de simulation de 33 ms. Ces compteurs ne mesurent pas la fréquence d’affichage sur un téléphone.
 
+## Mesures de rendu tactile
+
+Mesures locales en mode Économe sous Chromium avec écran tactile émulé de 812 × 375 et rapport de pixels de 2. Chaque valeur est la médiane de 11 séries alternées de 25 images. Elle mesure le temps de rendu dans ce banc d’essai. La fréquence réellement affichée sur téléphone dépend aussi du matériel et de la charge du navigateur.
+
+| Scène | Avant | Avec cache |
+|---|---:|---:|
+| Forêt de Kai | 7,72 ms | 4,00 ms |
+| Ruines du maglev | 6,61 ms | 4,44 ms |
+| Donjon, rotation | 6,18 ms | 4,65 ms |
+| Matrice du Yomi, rotation | 5,35 ms | 4,76 ms |
+| Donjon, caméra fixe | 4,87 ms | 1,02 ms |
+| Matrice du Yomi, caméra fixe | 3,90 ms | 1,45 ms |
+
+Le test de non-régression compare les pixels avec et sans cache sur 25 vues. Quand une source s’éteint, le calcul réutilise la visibilité entre cases, recalcule la lumière directe à proximité et les trois rebonds dans toute la salle. Le temps médian de destruction du relais passe de 26,2 à 3,8 ms sur 15 répétitions. Ouvrir un raccourci invalide la géométrie.
+
+Pour suivre une session réelle, activer la mesure de fluidité dans **Paramètres → Affichage** et consulter les résultats lors de la pause suivante. Les 120 derniers intervalles par vue restent sur l’appareil. Les pauses et les transitions sont exclues.
+
 ## Reproduire les contrôles
 
 Depuis la racine du dépôt, servir le jeu avec `python3 -m http.server 8765 --bind 127.0.0.1`. Dans un deuxième terminal avec Playwright et Chromium disponibles, lancer les contrôles ciblés.
@@ -131,7 +160,8 @@ python3 tools/validate-2d-spatial.py
 node campaign-objective-runtime-smoke-test.js
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips aka-ushi giant-equipment fps-depth bitmap-loading input controls; do
+node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

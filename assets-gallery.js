@@ -285,6 +285,7 @@
       stopPlayback();
     };
     dialogImage.crossOrigin = "anonymous";
+    dialogImage.style.transform = "";
     dialogImage.src = assetUrl(previewFile(asset));
     dialogImage.alt = asset.name;
     document.getElementById("dialog-type").textContent = typeLabel(asset.type);
@@ -334,6 +335,7 @@
       `<button type="button" data-animation="${escapeHtml(name)}">${escapeHtml(animationLabels[name] || name)}</button>`).join("");
 
     const bankForView = id => asset.fpsDirections?.[window.KageLevels.fpsArtDirection(asset.id, id)];
+    const mirror = id => window.KageLevels.enemyProfileMirror(asset.id, id, animation) ? "scaleX(-1)" : "";
     function renderComparison() {
       const pose = frame ?? 0;
       const cards = choices.slice(1).map(id => {
@@ -348,7 +350,7 @@
         const sprite = card.firstElementChild;
         sprite.style.backgroundImage = `url("${assetUrl(bank.animations[animation])}")`;
         sprite.style.backgroundPosition = `${pose * 20}% center`;
-        sprite.style.transform = `scale(${scale})`;
+        sprite.style.transform = `scale(${scale}) ${mirror(id)}`;
         return card;
       });
       comparison.replaceChildren(...cards);
@@ -364,6 +366,10 @@
       const actions = asset.actions?.[direction];
       if (!base[animation] && !actions?.[animation]) animation = "idle";
       const sheet = actions?.[animation]?.sheet || base[animation];
+      // Garder la planche source dans son ordre de lecture. Les poses
+      // isolées et la lecture animée ont la même orientation qu'en jeu.
+      preview.style.transform = mirror(direction);
+      dialogImage.style.transform = frame === null ? "" : mirror(direction);
       const description = `${asset.name} — ${directionLabels[direction]} · ${animationLabels[animation] || animation}`;
       play.onclick = () => {
         if (!preview.hidden) return renderSheet();
@@ -417,6 +423,7 @@
         </button>
       `).join("");
       for (const icon of framePicker.querySelectorAll("i")) {
+        icon.style.transform = mirror(direction);
         icon.style.backgroundImage = `url("${assetUrl(sheet)}")`;
       }
       dialogImage.hidden = compare;

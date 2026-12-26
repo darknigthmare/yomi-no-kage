@@ -83,6 +83,7 @@ async function run() {
     await page.keyboard.up("z");
     assert.equal(await page.textContent("#mode-toggle kbd"), "J");
     assert.equal(await page.evaluate(() => KageControls.prompt("J · RIPOSTE")), "E · RIPOSTE");
+    assert.equal(await page.evaluate(() => KageControls.prompt("J · Briser le sceau")), "E · Briser le sceau");
     const start = (await state()).player2d.x;
     await page.evaluate(() => { pad.axes[0] = 1; });
     await page.waitForFunction((from) => KageGame.getState().player2d.x > from + 24, start);
@@ -100,6 +101,7 @@ async function run() {
       KageGame.debug.step(0);
     });
     assert.equal(await page.textContent("#hud-weapon-slot"), "X · RIPOSTE");
+    assert.equal(await page.evaluate(() => KageControls.prompt("J · Étourdir les ennemis")), "X · Étourdir les ennemis");
     await hold(2, true);
     assert.equal((await state()).counterTimer, 0);
     await hold(2, false);

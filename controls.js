@@ -427,7 +427,7 @@
     },
     prompt(text) {
       if (device === "touch" && text === "J · RIPOSTE") return "RIPOSTE";
-      return String(text || "").replace(/(^| )(E(?= |$)|J(?= · RIPOSTE)|V(?= (?:pour|POUR)\b))/g,
+      return String(text || "").replace(/(^| )(E(?= |$)|J(?= · )|V(?= (?:pour|POUR)\b))/g,
         (_, space, id) => space + glyph(id.toLowerCase()));
     },
     hint(mode, nearby) {
