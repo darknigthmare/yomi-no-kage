@@ -83,6 +83,7 @@
     saveLabel: document.getElementById("campaign-save-label"),
     status: document.getElementById("campaign-status"),
     rest: screen.querySelector('[data-campaign-action="rest"]'),
+    resupply: screen.querySelector('[data-campaign-action="resupply"]'),
     weaponUpgrade: screen.querySelector('[data-campaign-action="upgrade-weapon"]'),
   };
 
@@ -498,7 +499,12 @@
     dom.residents.textContent = residents.join(" · ");
     dom.activeWeapon.textContent = snapshot.activeWeapon?.name || snapshot.activeWeapon?.id || "Kurokage";
     dom.weaponRank.textContent = `RANG +${Number(snapshot.activeWeapon?.upgradeLevel) || 0}`;
-    if (dom.rest) dom.rest.disabled = !snapshot.refugeServicesAvailable;
+    if (dom.rest) dom.rest.disabled = !snapshot.refugeServicesAvailable || !snapshot.restUseful || !snapshot.hub.supplies;
+    if (dom.resupply) {
+      const { quantity, cost } = snapshot.resupply;
+      dom.resupply.disabled = !snapshot.refugeServicesAvailable || !quantity || snapshot.currencies.mon < cost;
+      dom.resupply.textContent = quantity ? `MUNITIONS +${quantity} · ${cost} MON` : "MUNITIONS AU MAXIMUM";
+    }
     if (dom.weaponUpgrade) {
       const rank = snapshot.activeWeapon?.upgradeLevel || 0;
       const limited = rank >= (snapshot.hub?.facilities?.forge?.level || 1);
@@ -525,6 +531,7 @@
   function resultMessage(action, result) {
     if (result?.ok) {
       if (action === "rest") return "Akio est soigné. La souillure recule et une provision a été consommée.";
+      if (action === "resupply") return `Munitions +${result.quantity} pour ${result.cost} mon. L’arme de tir est chargée.`;
       if (action === "upgrade-weapon") return `Arme renforcée au rang +${result.level}. Les dégâts et la posture progressent.`;
       if (action === "upgrade-facility") return "Le refuge s’agrandit. Le service amélioré est actif immédiatement.";
       if (action === "accept-quest") return "Contrat accepté et ajouté au journal actif.";
@@ -535,7 +542,8 @@
       route: "Voyage indisponible. Vérifiez que les deux foyers sont sécurisés.",
       supplies: "Il manque une provision pour se reposer.",
       duel: "Le défi se lance depuis une zone 2D, une fois les personnages chargés.",
-      funds: "Ressources insuffisantes pour cette amélioration.",
+      funds: "Ressources insuffisantes pour cet achat.",
+      full: "Réserve déjà pleine. Aucune ressource dépensée.",
       forge: "Améliorez d’abord la forge pour dépasser ce rang.",
       max: "Cette amélioration a atteint son rang maximal.",
       state: "Cette action n’est pas disponible dans l’état actuel du contrat.",

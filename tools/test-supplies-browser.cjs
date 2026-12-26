@@ -93,7 +93,7 @@ async function audit() {
     } else if (i % 3 === 0) {
       position(85);
       game.attackCooldown = 0;
-      game.ammo = 2;
+      game.ammoByType.kunai = game.ammo = 2;
       probe.performRanged();
       probe.updateSideProjectiles(0.45);
     } else strike(i % 3 === 1);
@@ -112,7 +112,7 @@ async function audit() {
     position(0);
     strike();
     game.health = 100;
-    game.ammo = probe.rangedAmmoCapacity(probe.currentRangedWeapon());
+    game.ammoByType.kunai = game.ammo = probe.rangedAmmoCapacity(probe.currentRangedWeapon());
     probe.updateSidePickups();
     requireState(drops().length === 1 && drops()[0].sourceId === site.id, "réserve pleine, dépôt unique");
     side.enemies = enemies;
@@ -130,7 +130,7 @@ async function audit() {
     p.x = site.x - p.w / 2;
     p.y = 300 - p.h;
     fresh.health = 58;
-    fresh.ammo = 0;
+    fresh.ammoByType.kunai = fresh.ammo = 0;
     const score = fresh.score;
     probe.updateSidePickups();
     probe.updateSidePickups();
@@ -146,7 +146,67 @@ async function audit() {
     requireState(!probe.sealedSupply() && !probe.game.side.pickups.some(p => p.supply && !p.taken)
       && probe.game.takenPickupIds.has(KageLevels.areas[id].supply.id), "aucune duplication");
   }
-  return { counts, supplies: report.supplies, total: report.overall.total };
+  // Les objets ordinaires restent disponibles à pleine capacité, même
+  // quand ils ne proviennent pas d’une réserve scellée.
+  let ordinary = 0;
+  for (const id of route) {
+    probe.setCurrentSideArea(id, null, true);
+    const { game } = probe;
+    const player = game.side.player;
+    for (const item of game.side.pickups.filter(p => !p.supply && ["ammo", "health"].includes(p.kind))) {
+      player.x = item.x - player.w / 2;
+      player.y = item.y;
+      game.health = 100;
+      game.ammoByType.kunai = game.ammo = 8;
+      probe.updateSidePickups();
+      requireState(!item.taken && !game.takenPickupIds.has(item.sourceId), "objet perdu à pleine capacité");
+      game.health = 50;
+      game.ammoByType.kunai = game.ammo = 0;
+      probe.updateSidePickups();
+      requireState(item.taken && game[item.kind] === (item.kind === "ammo" ? 0 : 50) + item.amount,
+        "objet ordinaire indisponible après consommation");
+      ordinary++;
+    }
+  }
+
+  KageSave.clear();
+  await KageGame.start();
+  const { game } = probe;
+  const action = () => KageGame.campaignAction("resupply");
+  requireState(action().reason === "combat", "achat sans foyer");
+  KageGame.debug.setActiveCheckpoint();
+  requireState(KageGame.campaignAction("rest").reason === "full" && KageSave.load().hub.supplies === 2,
+    "repos inutile facturé");
+  const equip = ranged => KageGame.applyLoadout({ ...game.loadout, ranged });
+  const weapons = KageArsenal.weapons.filter(w => w.maxAmmo > 0);
+  const profile = KageSave.load();
+  profile.unlocks.weapons.push(...weapons.map(w => w.id));
+  KageSave.save(profile);
+  for (const { id, ammoType, maxAmmo } of weapons) {
+    equip(id);
+    game.ammoByType[ammoType] = game.ammo = 0;
+    requireState(action().reason === "funds", "achat sans fonds");
+    const budget = KageSave.load();
+    budget.currencies.mon = 120;
+    KageSave.save(budget);
+    requireState(action().ok && game.ammo === maxAmmo && KageSave.load().currencies.mon === 0,
+      id + " achat plein");
+    requireState(action().reason === "full", id + " achat répété");
+  }
+  for (const [small, large, type, total] of [["yumi-daikyu", "yumi-hankyu", "ya", 28],
+    ["tanegashima-teppo", "tanegashima-cavalerie", "tamade", 10]]) {
+    equip(large);
+    game.ammoByType[type] = game.ammo = total;
+    equip(small);
+    requireState(KageSave.load().ammo[type] === total, "perte au changement de capacité");
+    game.attackCooldown = 0;
+    probe.performRanged();
+    probe.updateHud();
+    requireState(Number(document.getElementById("hud-ammo").textContent) === total - 1, "stock commun affiché");
+    equip(large);
+    requireState(game.ammo === total - 1 && KageSave.load().ammo[type] === total - 1, "stock commun après tir");
+  }
+  return { counts, supplies: report.supplies, total: report.overall.total, ordinary, weapons: weapons.length };
 }
 
 async function test() {
@@ -161,7 +221,7 @@ async function test() {
       const body = (await response.text()).replace("window.KageGame =", `
         window.supplyProbe = { get game() {return game;}, ctx, currentWorldProps, requestBitmap,
           drawModularWorldProp, beginPlayerAttack, resolvePlayerAttack, performRanged, updateSideProjectiles,
-          updateSidePickups, sealedSupply, updateParticles, setCurrentSideArea, rangedAmmoCapacity, currentRangedWeapon };
+          updateSidePickups, sealedSupply, updateParticles, setCurrentSideArea, rangedAmmoCapacity, currentRangedWeapon, updateHud };
         window.KageGame =`);
       await route.fulfill({ response, body });
     });
@@ -170,7 +230,7 @@ async function test() {
     const result = await page.evaluate(audit);
     assert.deepEqual(errors, []);
     assert.deepEqual(result, { counts: { health: 14, ammo: 14, wood: 19, metal: 4, tech: 5 },
-      supplies: { done: 28, total: 28 }, total: 100 });
+      supplies: { done: 28, total: 28 }, total: 100, ordinary: 80, weapons: 10 });
     console.log("OK — 28 réserves, mêlée, tir, obstacles, reprise, animation réduite", result);
   } finally { await browser.close(); }
 }

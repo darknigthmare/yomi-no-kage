@@ -46,7 +46,9 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | Objectifs | 28 |
 | Checkpoints | 28 |
 | [Décors placés en 2D](docs/raccords-seuils.jpg) | 830, avec 120 modèles |
+| [Habitants et faune](docs/monde-vivant.jpg) | 92 groupes en 2D et 214 essaims dans les 17 intérieurs |
 | [Objets réactifs](docs/decors-reactifs.jpg) | 178 en 2D et 244 en FPS, hors réserves |
+| [Éclats et incendies](docs/incendies.jpg) | 277 objets se fragmentent et 108 peuvent déclencher un incendie |
 | [Réactions en chaîne](docs/chaines.jpg) | 28 zones et 17 intérieurs, jusqu’à trois relais après l’impact |
 | [Armes à deux mains d’Akio](docs/akio-prises.jpg) | 30 armes, 5 070 projections de la main d’appui |
 | [Réserves facultatives](docs/reserves.jpg) | 14 soins et 14 recharges |
@@ -136,10 +138,24 @@ en restant fixées au sol. Dans le métro, l’eau tombe du plafond.
 La réduction des mouvements fige les fonds et coupe les particules
 atmosphériques et les éclairs.
 
+Les [habitants et les animaux](docs/monde-vivant.jpg) réagissent aux combats,
+aux incendies et à l’orage. Les chats et les renards fuient, les oiseaux
+s’envolent, les guetteurs se tournent vers le danger. Ces silhouettes ne
+bloquent ni les déplacements ni les tirs. En intérieur, les papillons et les
+éclaireurs mécaniques se dispersent à ton approche.
+
 Ouvrir le refuge avec `C` puis le **Chemin des foyers** pour retourner dans une
 zone sécurisée. Il faut avoir activé les deux foyers, terminé les objectifs et
 purifié les éventuels sceaux de ces zones. Le menu signale les fragments, les caches et
 les sauvetages restants. Le voyage est gratuit et se fait hors combat, en 2D.
+
+Au **Pin Noir**, après activation d’un foyer et hors combat en 2D, tu peux
+[recharger l’arme de tir](docs/economie.jpg). Le prix dépend de ce qui manque.
+Une réserve vide coûte 120 mon à remplir, cinq kunais coûtent 75 mon. Le
+surplus reste disponible si tu passes à un arc ou un fusil de moindre capacité
+utilisant les mêmes munitions. À pleine capacité, les soins et les projectiles
+restent au sol. Le repos coûte une provision et reste désactivé quand la vie,
+le ki, la posture et la souillure ne demandent aucun soin.
 
 ## Combat et difficulté
 
@@ -153,6 +169,12 @@ Les flammes gagnent les objets inflammables. Les racines libèrent des spores.
 Une fuite peut mettre un générateur en court-circuit. Chaque choc peut
 atteindre le prochain objet compatible, jusqu’à trois fois. Une porte qui
 se ferme coupe la propagation.
+
+Les [braises](docs/incendies.jpg) restent actives huit secondes, quatre sous
+la pluie. Attire un garde dans le feu pour interrompre sa frappe une fois
+par foyer, sans lui retirer de vie. Les boss et les géants y résistent.
+Dans le laboratoire, le jet de la pompe peut éteindre un générateur en
+surchauffe. Reprendre une sauvegarde conserve le temps de combustion restant.
 
 Sur un objet sans effet de zone, utilise **l’attaque lourde** (`L` par défaut)
 pour projeter les débris dans la direction du coup. En 2D, le couvercle d’un
@@ -346,6 +368,10 @@ Les manifests sources déclarent :
 
 Akio dispose de 108 poses en 2D et de 96 en FPS. Les trois frappes du combo,
 la rupture de garde et les interactions sont [visibles dans les deux modes](docs/combo-akio.jpg).
+Les [gestes par famille](docs/gestes-akio.jpg) changent l’ordre des frappes
+selon l’arme. La naginata ouvre par un estoc, le marteau par une frappe
+verticale. La main saisit les objets au moment du contact et le recul suit
+le côté du choc.
 Les [gestes de défense, la riposte et la frappe lourde](docs/akio-actions.jpg)
 ont aussi six poses chacun. Le sprint et le saut complètent la vue latérale.
 Le [changement d’arme](docs/permutation-akio.jpg) enchaîne six poses de
@@ -454,6 +480,10 @@ node --check save.js
 node tools/audit-completion.mjs --json
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-enemy-tactics.cjs
+node tools/test-campaign-economy.cjs
+node tools/test-campaign-economy.cjs --60hz
+node tools/test-akio-gestures-browser.cjs
+node tools/test-roadside-life-browser.cjs
 node tools/test-reactive-scenery-browser.cjs
 node tools/test-side-walkthrough.cjs --damage --difficulty=veteran --60hz
 node tools/test-fps-campaign-combat.cjs

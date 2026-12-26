@@ -160,10 +160,15 @@ de relève et de tir à 33 et 16,67 ms. Une [réaction en chaîne](docs/chaines.
 est déclenchée par une frappe dans chacune des 28 zones et des 17 missions.
 Ces scénarios utilisent des départs indépendants.
 
+Le [parcours continu](docs/economie.jpg) va du premier pas à la fin de
+l’acte VII dans les trois difficultés, avec deux tactiques et deux cadences.
+Les 12 parties conservent les PV, les consommables et l’économie entre les
+zones. Le pilote lit les positions et les attaques pour se diriger et parer.
+
 Travail restant :
 
 - jouer les 28 zones dans l’ordre sans commande debug ;
-- accomplir les 28 objectifs et les sept missions FPS obligatoires ;
+- comparer le parcours automatisé à une partie humaine sans assistance ;
 - tester chaque porte avant et après l’objectif qui la verrouille ;
 - recharger au moins une sauvegarde par acte ;
 - mourir avant et après un checkpoint ;
@@ -194,6 +199,10 @@ ajoute 13 accessoires. Avec les entrées visibles, l’intervalle le plus long
 mesure 114 px. Les [13 portillons secondaires](docs/portillons-2d.jpg) préservent
 les accès des anciennes parties. Vérifier en partie libre la lisibilité des
 [réactions du décor](docs/decors-reactifs.jpg) et le rythme des soins sur la route entière.
+
+Les [passants et la faune](docs/monde-vivant.jpg) occupent 92 emplacements
+ou parcours dans les rues. Les [essais de destruction](docs/incendies.jpg)
+suivent les éclats de 277 objets et la durée du feu en 2D et FPS.
 
 Travail restant :
 
@@ -341,11 +350,12 @@ complètent les [gestes de défense et de déplacement](docs/akio-actions.jpg).
 Le [rangement et le dégainage](docs/permutation-akio.jpg) se rejoignent à la
 ceinture en 2D et en bas de l’écran en FPS. La course et le saut conservent
 leurs appuis pendant la permutation.
+Les [gestes spécialisés](docs/gestes-akio.jpg) couvrent huit enchaînements
+pour 44 armes, le contact de 18 types d’interactions et les réactions au choc.
 
 Prochaines animations à travailler
 
-1. Décliner les prises et le passage en garde par famille, de la lame courte
-   à l’arme à feu.
+1. Dessiner les variantes de garde et de visée par famille d’arme.
 2. Affiner les départs, les freinages et les réceptions, puis la charge
    et le relâchement des attaques lourdes.
 3. Dessiner les gestes d’ouverture, d’escalade et d’exécution.
@@ -389,6 +399,11 @@ Critères de sortie :
 - comparer les trois difficultés sur téléphone et au clavier en campagne continue.
 
 ### P1.6 — équilibrer économie, refuge et équipement
+
+Sur les douze essais sans répétition de zone, les quatre installations et
+le katana atteignent le niveau 5. Les vingt recharges facultatives du profil
+qui tire en 2D coûtent 2 175 à 2 220 mon. Il reste à comparer ce budget à
+celui de joueurs qui changent souvent d’arme ou manquent des contrats.
 
 Présent :
 

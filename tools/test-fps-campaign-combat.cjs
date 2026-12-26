@@ -50,6 +50,16 @@ async function play(mission, difficulty, contact) {
   assert.equal(state.difficulty, difficulty);
   assert.equal(state.engagementGrace, 0);
   assert.equal(state.health, 100);
+  const result = fightFps(mission, { difficulty, contact });
+  const after = game.getState();
+  assert.equal(after.campaignSeals, 1, mission.id);
+  assert.equal(after.kills, mission.enemies.length, mission.id);
+  if (!contact) assert.ok(result.shots > 0, mission.id + " sans tir");
+  return result;
+}
+
+function fightFps(mission, { difficulty, contact = false, step = debug.step }) {
+  let state = game.getState();
   assert.equal(state.mode, "fps");
   assert.equal(state.fpsMissionId, mission.id);
   assert.equal(state.fpsRemaining, mission.enemies.length);
@@ -97,10 +107,8 @@ async function play(mission, difficulty, contact) {
           assert.ok(hp < 100, context + " sans dégâts");
           assert.equal(shots, 0, context);
           assert.ok(!challenge, context + " sans riposte à courte portée");
-        } else assert.ok(shots > 0, context + " sans tir");
+        }
         assert.equal(after.sideAreaId, mission.sourceAreaId, context);
-        assert.equal(after.campaignSeals, 1, context);
-        assert.equal(after.kills, mission.enemies.length, context);
         return { difficulty, id: mission.id, seconds: +elapsed.toFixed(1),
           minHP: +hp.toFixed(1), shots, parries: state.perfectParries };
       }
@@ -123,14 +131,16 @@ async function play(mission, difficulty, contact) {
       nextAction = elapsed + cadence;
     }
     const ammo = state.ammo;
-    state = debug.step(dt);
+    state = step(dt);
     if (ammo > state.ammo) shots++;
     hp = Math.min(hp, state.health);
   }
   assert.fail(difficulty + " " + mission.id + " inachevée après trois minutes");
 }
 
-(async () => {
+module.exports = { fightFps };
+
+if (require.main === module) (async () => {
   await new Promise(setImmediate);
   assert.ok(debug.assetStatus().roster.ready);
   const missions = levels.campaignFpsMissions.filter(m => m.required);

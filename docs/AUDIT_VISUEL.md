@@ -47,6 +47,20 @@ En FPS, chaque point de la trajectoire est projeté à sa propre profondeur. Le 
 
 À 60 Hz puis à 33 ms avec mouvement réduit, le test place le personnage à portée d’une cible de chaque lieu, retire les ennemis et commande la frappe. Les 45 départs déclenchent 58 impacts supplémentaires par série. Les mêmes objets restent brisés après rechargement. Un essai avec un témoin au sol, un autre en hauteur et un boss contrôle séparément le passage du couvercle.
 
+### [Éclats et durée des incendies](incendies.jpg)
+
+Les quatre colonnes montrent le même cadrage avant la destruction, pendant la rupture, puis trois et dix secondes après le coup. Les captures isolent les objets en retirant les adversaires. Dans le donjon, les lanternes embrasent le tonneau puis le banc et les fûts de saké. Au laboratoire, la pompe atteinte par l’arc éteint les débris du générateur.
+
+Sur 112 placements en 2D et 165 en FPS, la texture se divise en six éclats. L’angle de chute et le rebond dépendent du matériau. Le test compare les pixels à la montée et après stabilisation. La réduction des mouvements laisse les débris au sol dès l’impact.
+
+Le feu dure huit secondes de jeu, quatre sous la pluie ou l’orage. La pause arrête le décompte et la reprise conserve le délai restant. Les 108 sources directes incluent les braseros, lanternes, feux de camp, batteries, générateurs et relais. Les objets en bois peuvent aussi s’enflammer par propagation. Le feu coupe une attaque pendant 0,55 seconde à la première traversée d’un garde, sans retirer de vie ni cumuler cet effet avec le choc initial.
+
+### [Sur les routes et sous les lampes](monde-vivant.jpg)
+
+Les 28 zones comptent 16 chats, sept renards, 16 volées d’oiseaux, 19 habitants, 18 guetteurs, huit drones et huit essaims. Les 21 captures isolent les réactions à l’approche et aux attaques d’Akio, sans les ennemis. Les passants se replient et les guetteurs s’arrêtent pour regarder vers le danger. Les tests contrôlent le retour au calme, les obstacles sur les trajets, la réaction des aigrettes à l’orage, celle des corbeaux à l’incendie des lanternes et la réduction des mouvements.
+
+En FPS, les 214 essaims des 17 intérieurs se dispersent à l’approche d’Akio ou au bruit de ses armes. Chaque papillon ou éclaireur mécanique suit sa propre profondeur. Le test vérifie l’occultation par les murs et l’absence d’essaims dans les 21 arènes du refuge.
+
 ### Appuis et passages
 
 | Point vérifié | Observation et correction | Contrôle |
@@ -109,6 +123,12 @@ Les doigts visibles passent devant le manche. Les poses où le personnage libèr
 Sur 30 armes à deux mains, le contrôle mesure la distance entre le centre de la prise d’appui et le pixel opaque le plus proche du manche après recadrage, rotation et retournement. Sur 5 070 projections, 72 dépassaient les limites de 2 px en 2D et de 5 px en FPS. Toutes sont désormais dans les limites. Le maximum passe de 3,81 à 1,41 px en 2D et de 8,06 à 3 px en FPS.
 
 Les tests couvrent 1 020 zones de doigts après superposition, 636 cas d’armes masquées à la chute et 318 au rangement ou au dégainage. Lorsqu’Akio libère une main ou qu’elle disparaît derrière le corps, l’animation conserve le geste dessiné.
+
+### [Gestes d’Akio en combat et en exploration](gestes-akio.jpg)
+
+Les 32 captures comparent les mêmes instants en 2D et en FPS sur fond neutre. Les huit enchaînements réutilisent les poses dessinées en changeant leur ordre selon la famille d’arme. Les temps de contact et les coûts de combat restent les mêmes. Les essais de taille ont révélé un passage de l’Ōtsuchi et de l’Ono sous le sol, corrigé en fin de geste.
+
+Les 18 interactions réemploient le geste de la main avec des objets et des instants de contact propres à chaque action. Les doigts passent devant l’objet saisi. Le recul dépend du côté de l’impact et disparaît en mouvement réduit. Le contrôle automatique vérifie les contacts et les transitions, y compris les permutations en sprint.
 
 ### Prises d’armes des boss
 

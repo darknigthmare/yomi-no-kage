@@ -508,7 +508,7 @@ async function measureSideAttack(weaponId, targetDistance) {
 
   let area = global.KageGame.debug.areaSnapshot();
   const persistentEnemyId = area.aliveEnemyIds[0];
-  const persistentPickupId = area.remainingPickupIds[0];
+  const persistentPickupId = "back-yomogi";
   const persistentPickup = global.KageLevels.areas[area.areaId].pickups.find(
     (pickup) => pickup.id === persistentPickupId,
   );
@@ -527,6 +527,14 @@ async function measureSideAttack(weaponId, targetDistance) {
     grounded: true,
   });
   global.KageGame.debug.step(0.05);
+  assert.equal(global.KageGame.getState().health, 100);
+  assert.ok(global.KageGame.debug.areaSnapshot().remainingPickupIds.includes(persistentPickupId),
+    "À pleine santé, le soin doit rester dans la rue");
+  global.KageGame.debug.setPlayerCombat({ invulnerable: 0 });
+  assert.ok(global.KageGame.debug.damagePlayer(18));
+  assert.ok(global.KageGame.getState().health < 100);
+  global.KageGame.debug.step(0.05);
+  assert.equal(global.KageGame.getState().health, 100);
   area = global.KageGame.debug.areaSnapshot();
   assert.equal(area.aliveEnemyIds.includes(persistentEnemyId), false);
   assert.equal(area.remainingPickupIds.includes(persistentPickupId), false);

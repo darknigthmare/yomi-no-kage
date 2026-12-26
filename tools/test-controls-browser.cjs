@@ -135,6 +135,8 @@ async function run() {
     await page.keyboard.press("Escape");
     await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
     assert.equal((await state()).status, "paused");
+    await page.reload();
+    await testResupply(page, tap);
     assert.deepEqual(errors, []);
     console.log("OK — manette standard simulée, menus, remappage, 2D, rotation FPS, déconnexion et mise en veille.");
     const url = page.url();
@@ -143,6 +145,49 @@ async function run() {
   } finally {
     await browser.close();
   }
+}
+
+async function testResupply(page, tap) {
+  await page.evaluate(async () => {
+    const profile = KageSave.load();
+    profile.ammo.kunai = 3;
+    profile.currencies.mon = 75;
+    KageSave.save(profile);
+    await KageGame.start();
+    KageGame.debug.setActiveCheckpoint();
+    KageGame.debug.setHealth(80);
+    KageGame.openCampaign();
+  });
+  const buy = page.locator('[data-campaign-action="resupply"]');
+  assert.equal(await buy.innerText(), "MUNITIONS +5 · 75 MON");
+  for (const [width, height] of [[320, 568], [568, 320], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await buy.scrollIntoViewIfNeeded();
+    assert.ok(await buy.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const label = document.createRange();
+      label.selectNodeContents(button);
+      const text = label.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
+        && box.height >= 44 && text.left >= box.left && text.right <= box.right
+        && text.top >= box.top && text.bottom <= box.bottom
+        && button === document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    }), `Ravitaillement masqué en ${width} × ${height}`);
+  }
+  await page.focus('[data-campaign-action="rest"]');
+  await tap(13);
+  assert.ok(await buy.evaluate(button => document.activeElement === button));
+  await tap(0);
+  assert.equal(await buy.isDisabled(), true);
+  assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".campaign-hub"))),
+    "La manette doit rester dans la colonne du refuge après l’achat");
+  assert.match(await page.innerText("#campaign-status"), /Munitions \+5 pour 75 mon/);
+  await page.reload();
+  assert.deepEqual(await page.evaluate(() => {
+    const saved = KageSave.load();
+    return [saved.ammo.kunai, saved.currencies.mon];
+  }), [8, 0]);
+  console.log("Ravitaillement à la manette, trois formats et reprise après achat OK");
 }
 
 async function testTouch(browser, url) {

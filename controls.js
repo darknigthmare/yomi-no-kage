@@ -271,7 +271,8 @@
     if (!menu || !Object.keys(button.dataset).length) return;
     const index = focusables(menu).indexOf(button);
     requestAnimationFrame(() => {
-      if (button.isConnected || !menu.classList.contains("active") || document.activeElement !== document.body) return;
+      if ((button.isConnected && !button.disabled)
+        || !menu.classList.contains("active") || document.activeElement !== document.body) return;
       const choices = focusables(menu);
       const matching = choices.find((el) => Object.entries(button.dataset)
         .every(([key, value]) => el.dataset[key] === value));

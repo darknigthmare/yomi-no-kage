@@ -74,6 +74,18 @@
   const PLAYER_INTERACTION_DURATION = 0.48;
   const LIGHT_ATTACK_POSES = ["attack", "combo2", "combo3"];
   const ATTACK_POSES = [...LIGHT_ATTACK_POSES, "counter", "heavy"];
+  // Taille, remontée, estoc et frappe verticale. L'ordre des gestes
+  // dépend du maniement, les dégâts et l'instant de contact restent ceux du coup.
+  const COMBO_POSES = {
+    katana: LIGHT_ATTACK_POSES,
+    shortBlade: ["combo2", "attack", "combo3"],
+    polearm: ["combo3", "combo2", "heavy"],
+    staff: ["combo2", "combo3", "heavy"],
+    heavy: ["heavy", "attack", "combo2"],
+    flexible: ["attack", "combo2", "heavy"],
+    fan: ["combo2", "combo3", "attack"],
+    throwing: ["combo3", "attack", "combo2"],
+  };
   const DIFFICULTIES = {
     story:    { damage: 0.70, recovery: 1.20, parry: 0.25 },
     standard: { damage: 1,    recovery: 1,    parry: 0.18 },
@@ -375,6 +387,18 @@
 
   function rangedAmmoCapacity(weapon) {
     return Math.max(1, Number(weapon?.maxAmmo || 12));
+  }
+
+  // Les deux arcs partagent leurs flèches et les armes à feu leurs balles.
+  // Une arme de moindre capacité ne détruit pas le surplus déjà acquis.
+  function changeAmmo(amount, weapon = currentRangedWeapon()) {
+    const type = rangedAmmoType(weapon);
+    const capacity = rangedAmmoCapacity(weapon);
+    const stock = game.ammoByType[type] ?? game.ammo;
+    if (!amount || (amount > 0 && stock >= capacity)) return 0;
+    game.ammoByType[type] = clamp(stock + amount, 0, Math.max(stock, capacity));
+    game.ammo = Math.min(capacity, game.ammoByType[type]);
+    return game.ammoByType[type] - stock;
   }
 
   function persistAmmoMap() {
@@ -2196,6 +2220,46 @@
     patrolWait: 0.8,
   });
 
+  // Couloirs du second plan, entre les accessoires et à l'écart des seuils.
+  // Les bornes portent sur le centre du corps, même quand il fait demi-tour.
+  const ROADSIDE_ROUTES = {
+    "kai-forest-pass": [["fox", 233, 345], ["raven", 1550, 1696], ["pilgrim", 2560, 2700]],
+    "forest-abandoned-camp": [["raven", 158, 272], ["watch", 1568, 1702], ["fox", 2560, 2744]],
+    "forest-root-sanctuary": [["moth", 156, 268], ["fox", 1330, 1570], ["pilgrim", 2615, 2673]],
+    "shigure-bamboo-grove": [["raven", 728, 750], ["pilgrim", 1232, 1293], ["fox", 1666, 1776], ["watch", 2724, 2774]],
+    "bamboo-hollow-path": [["umbrella", 150, 265], ["fox", 1550, 1650], ["raven", 2340, 2458]],
+    "bamboo-moon-clearing": [["moth", 222, 336], ["pilgrim", 1150, 1282], ["fox", 1750, 1864], ["raven", 2266, 2340]],
+    "tsuru-rice-fields": [["egret", 284, 324], ["farmer", 1700, 1854], ["fox", 2840, 2965]],
+    "fields-drowned-paddies": [["umbrella", 162, 274], ["egret", 1420, 1650], ["watch", 2614, 2740]],
+    "fields-mill-road": [["farmer", 330, 358], ["cat", 914, 1030], ["egret", 1722, 1733], ["watch", 2110, 2248]],
+    "fields-burning-granary": [["raven", 266, 347], ["farmer", 1170, 1308], ["cat", 1550, 1640], ["watch", 2634, 2733]],
+    "kurokawa-main-street": [["cat", 444, 478], ["pilgrim", 1158, 1260], ["raven", 1854, 1958, 254], ["watch", 1645, 1693]],
+    "kurokawa-back-street": [["umbrella", 704, 757], ["cat", 872, 934], ["raven", 1430, 1484]],
+    "kurokawa-market-east": [["cat", 1045, 1092], ["watch", 636, 680, 226], ["raven", 2263, 2296]],
+    "city-castle-approach": [["raven", 154, 168], ["pilgrim", 600, 756], ["watch", 1318, 1508], ["cat", 2310, 2406]],
+    "castle-lower-court": [["watch", 1250, 1361, 264], ["raven", 1527, 1578], ["cat", 1661, 1683]],
+    "castle-residence": [["watch", 476, 584], ["moth", 1290, 1330], ["cat", 1987, 2012]],
+    "castle-armory": [["watch", 222, 321], ["cat", 1530, 1624, 258], ["moth", 2240, 2323]],
+    "castle-donjon": [["moth", 902, 928], ["watch", 1458, 1496], ["cat", 1750, 1798]],
+    "castle-yomi-rift": [["moth", 155, 270], ["watch", 946, 1080], ["raven", 1611, 1741]],
+    "tokyo-contemporary-rift": [["umbrella", 326, 486], ["cat", 1082, 1186], ["watch", 1565, 1690], ["raven", 2056, 2120]],
+    "modern-subway-station": [["cat", 223, 345], ["commuter", 829, 857], ["watch", 2385, 2576]],
+    "modern-quarantine-hospital": [["commuter", 1214, 1358], ["moth", 970, 1138], ["watch", 2197, 2398], ["cat", 2584, 2760]],
+    "modern-metropolitan-lab": [["watch", 228, 357], ["commuter", 1655, 1820], ["drone", 2260, 2560]],
+    "neo-edo-cyber-rift": [["drone", 746, 994], ["commuter", 1272, 1398], ["cat", 2140, 2336]],
+    "cyber-neon-market": [["umbrella", 172, 212], ["drone", 640, 826], ["cat", 1597, 1812]],
+    "cyber-maglev-ruins": [["cat", 178, 318], ["commuter", 1150, 1356], ["drone", 2692, 2930]],
+    "cyber-yomi-datacenter": [["drone", 188, 307], ["watch", 942, 1095], ["drone", 2396, 2622]],
+    "cyber-shogun-core": [["drone", 181, 288], ["drone", 949, 1108], ["moth", 1822, 1950]],
+  };
+
+  function roadsideLife(areaId) {
+    return (ROADSIDE_ROUTES[areaId] || []).map(([kind, left, right, y = SIDE_GROUND_Y], i) => ({
+      kind, left, right, y, x: (left + right) / 2, facing: i % 2 ? -1 : 1,
+      wait: 0, alarm: 0, time: left % 11, stride: 0, lift: 0, walking: false,
+    }));
+  }
+
   let game = createGameState();
   let lastTime = performance.now();
   let rafId = 0;
@@ -2235,6 +2299,8 @@
       comboTimer: 0,
       comboQueued: false,
       interactionTimer: 0,
+      interaction: null,
+      recoil: null,
       weaponSwap: null,
       guardBroken: false,
       guardHeld: false,
@@ -2264,6 +2330,7 @@
       takenPickupIds: new Set(),
       openedSupplyIds: new Set(),
       brokenScenery: new Map(),
+      sceneryFires: new Map(),
       sceneryFlights: [],
       restoringProgress: false,
       loadout,
@@ -2831,7 +2898,7 @@
     });
     const target = area.objectiveTargets?.find((entry) => entry.id === portal.objectiveTargetId);
     const cue = OBJECTIVE_CUES[target?.propFile];
-    performInteraction(portal.x);
+    performInteraction(cue, portal.x, portal.floorY ?? SIDE_GROUND_Y);
     signalAt("objective", portal.x, portal.floorY ?? SIDE_GROUND_Y);
     if (cue && window.gameAudio?.playObjectiveCue) playAudio("playObjectiveCue", cue);
     else playAudio("playPickup");
@@ -2876,6 +2943,7 @@
         takenPickupIds: [...game.takenPickupIds],
         openedSupplyIds: [...game.openedSupplyIds],
         brokenSceneryIds: [...game.brokenScenery.keys()],
+        sceneryFireEnds: Object.fromEntries(Array.from(game.sceneryFires, ([id, fire]) => [id, fire.end])),
         consumedCheckpointIds: [...game.consumedCheckpointIds],
         started: patch.started !== false,
         completed: Boolean(game.epilogue || patch.completed),
@@ -2924,6 +2992,7 @@
     game.takenPickupIds = new Set(progress.takenPickupIds || []);
     game.openedSupplyIds = new Set(progress.openedSupplyIds || []);
     game.brokenScenery = new Map((progress.brokenSceneryIds || []).map(id => [id, -1]));
+    game.sceneryFires = new Map(Object.entries(progress.sceneryFireEnds || {}).map(([id, end]) => [id, { end }]));
     for (const mission of game.fps.missions) {
       if (mission.detour && game.takenPickupIds.has(mission.detour.id)) openFpsShortcut(mission);
     }
@@ -3288,6 +3357,7 @@
     const pickups = makeSidePickupsForArea(areaId, 0);
     return {
       areaId,
+      roadside: roadsideLife(areaId),
       width: area?.width || 2500,
       cameraX: 0,
       player: {
@@ -3915,6 +3985,7 @@
     });
     if (side.areaId !== areaId && !game.restoringProgress) game.activeCheckpointId = null;
     side.areaId = areaId;
+    side.roadside = roadsideLife(areaId);
     side.width = targetArea.width || 2500;
     side.enemies = runtime.enemies;
     side.pickups = runtime.pickups;
@@ -4404,6 +4475,8 @@
       },
       save: window.KageSave?.storageStatus?.() || {},
       refugeServicesAvailable: refugeServicesAvailable(),
+      restUseful: restUseful(profile),
+      resupply: refugeAmmoOffer(),
     };
   }
 
@@ -4479,10 +4552,39 @@
     return true;
   }
 
+  function refugeAmmoOffer() {
+    const weapon = currentRangedWeapon();
+    const capacity = rangedAmmoCapacity(weapon);
+    const quantity = Math.max(0, capacity - game.ammo);
+    return { quantity, cost: Math.ceil(120 * quantity / capacity), capacity, type: rangedAmmoType(weapon) };
+  }
+
+  function resupplyAtRefuge() {
+    if (!refugeServicesAvailable()) return { ok: false, reason: "combat" };
+    const { quantity, cost, capacity, type } = refugeAmmoOffer();
+    if (!quantity) return { ok: false, reason: "full" };
+    try {
+      const profile = window.KageSave.load();
+      if (profile.currencies.mon < cost) return { ok: false, reason: "funds" };
+      profile.currencies.mon -= cost;
+      profile.ammo[type] = capacity;
+      window.KageSave.save(profile);
+      game.ammoByType[type] = game.ammo = capacity;
+      return { ok: true, cost, quantity };
+    } catch (_) {
+      return { ok: false, reason: "storage" };
+    }
+  }
+
+  function restUseful(profile) {
+    return game.health < 100 || game.stamina < 100 || game.playerPosture > 0 || profile.contamination > 0;
+  }
+
   function restAtRefuge() {
     if (!refugeServicesAvailable()) return { ok: false, reason: "combat" };
     try {
       const profile = window.KageSave.load();
+      if (!restUseful(profile)) return { ok: false, reason: "full" };
       if (profile.hub.supplies < 1) return { ok: false, reason: "supplies" };
       profile.hub.supplies -= 1;
       const effects = progressionServiceEffects(profile);
@@ -4729,6 +4831,7 @@
       return { ok: closeCampaignScreen(), reason: "" };
     }
     if (action === "rest") result = restAtRefuge();
+    else if (action === "resupply") result = resupplyAtRefuge();
     else if (action === "upgrade-facility") result = upgradeHubFacility(id);
     else if (action === "upgrade-weapon") result = upgradeActiveWeapon();
     else if (action === "accept-quest") result = acceptQuest(id);
@@ -4889,6 +4992,7 @@
       return;
     }
     if (game.sceneryFlights.length) updateSceneryFlights(dt);
+    if (game.sceneryFires.size) updateSceneryFires();
 
     if (
       previousAttackTimer > 0
@@ -4913,6 +5017,55 @@
     updateHud();
   }
 
+  // La foule réagit au monde mais n'entre ni dans les collisions, ni dans les cibles.
+  function updateRoadsideLife(side, dt) {
+    if (game.settings?.reducedMotion || previewEnvironmentIndex != null) return;
+    const px = side.player.x + side.player.w / 2;
+    const fighting = game.attackTimer > 0 || game.rangedViewTimer > 0 || game.hurtTimer > 0;
+    const storm = currentSideArea()?.scenery?.weather === "storm" && sideClimate()?.flash > 0.1;
+    for (const actor of side.roadside) {
+      const { x, left, right, kind } = actor;
+      const pet = kind === "fox" || kind === "cat";
+      const guard = kind === "watch" || kind === "drone";
+      const bird = kind === "egret" || kind === "raven";
+      const range = fighting ? 195 : bird ? 100 : pet || kind === "drone" ? 75 : 0;
+      let danger = Math.abs(px - x) < range && !sideStrikeBlocked(px, x) ? px : null;
+      if (danger === null) {
+        const foe = side.enemies.find(e => isEnemyAlive(e) && (e.attack > 0 || e.hurtTimer > 0)
+          && Math.abs(e.x - x) < 144 && !sideStrikeBlocked(e.x, x));
+        if (foe) danger = foe.x;
+      }
+      if (game.sceneryFires.size) {
+        const fire = currentSideArea()?.props.find(p => game.sceneryFires.has(p.id)
+          && Math.abs(sceneryX(p) - x) < 132 && !sideStrikeBlocked(sceneryX(p), x));
+        if (fire) danger = sceneryX(fire);
+      }
+      actor.time += dt;
+      if (storm || danger !== null) {
+        if (!actor.alarm) actor.wait = 0;
+        // Une volée déjà en l'air garde son cap quand Akio passe dessous.
+        if (danger !== null && (!bird || !actor.lift)) actor.facing = (danger < x ? -1 : 1) * (guard ? 1 : -1);
+        actor.alarm = 1.65;
+      } else actor.alarm = Math.max(0, actor.alarm - dt);
+      const alarm = actor.alarm > 0;
+      actor.lift = approach(actor.lift, alarm ? 1 : 0, (alarm ? 2 : 0.65) * dt);
+      actor.walking = false;
+      if (bird || kind === "moth" || (alarm && guard)) continue;
+      if (actor.wait > 0) {
+        actor.wait = Math.max(0, actor.wait - dt);
+        continue;
+      }
+      const speed = alarm ? (pet ? 85 : 46) : pet ? 23 : kind === "drone" ? 36 : 17;
+      actor.x = approach(x, actor.facing > 0 ? right : left, speed * dt);
+      actor.stride += Math.abs(actor.x - x);
+      actor.walking = actor.x !== x;
+      if (!alarm && (actor.x === left || actor.x === right)) {
+        actor.facing *= -1;
+        actor.wait = guard ? 1.25 : 2.4;
+      }
+    }
+  }
+
   function updateSide(dt) {
     const side = game.side;
     const p = side.player;
@@ -4925,7 +5078,10 @@
       && game.stamina > 1 && (left || right);
     const speed = guarding ? 54 : (sprint ? 178 : 112);
     const dir = controlsLocked ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
-    if (dir || input.jumpQueued || !p.grounded) game.interactionTimer = 0;
+    if (dir || input.jumpQueued || !p.grounded) {
+      if (game.interactionTimer && PICKUP_COLORS[game.interaction.kind]) game.interaction.carry = true;
+      else game.interactionTimer = 0;
+    }
 
     if (sprint) game.stamina = Math.max(0, game.stamina - 28 * dt);
     else {
@@ -5022,6 +5178,7 @@
     updateSideProjectiles(dt);
     updateSidePickups();
     updateSideCheckpoint();
+    updateRoadsideLife(side, dt);
     updateParticles(side.particles, dt);
     const cameraMin = activeEncounter?.bounds
       ? Math.max(chapterRules.cameraMinX, activeEncounter.bounds.x)
@@ -6021,6 +6178,19 @@
     const kind = SCENERY_BURSTS[material] ? material : previous?.kind || (heavy ? "impact" : null);
     const burst = SCENERY_BURSTS[kind];
     game.brokenScenery.set(prop.id, game.settings?.reducedMotion ? -1 : { time: game.elapsed, kind });
+    // Un jet qui atteint l'alimentation produit toujours un arc, mais
+    // le liquide empêche les débris chauds de s'enflammer.
+    const overheats = kind === "arc" && previous?.kind !== "mist"
+      && ["battery-bank", "damaged-power-relay", "emergency-generator"].includes(prop.file);
+    if (kind === "fire" || overheats) {
+      const wet = !mission && ["rain", "storm"].includes(currentSideArea()?.scenery?.weather);
+      game.sceneryFires.set(prop.id, { end: game.elapsed + (wet ? 4 : 8) });
+    } else if (mission && kind === "mist") {
+      for (const other of fpsInterior.props) {
+        if (game.sceneryFires.has(other.id) && Math.hypot(prop.x - other.x, prop.y - other.y) <= 3.2
+            && sceneryPathClear(mission, prop, other)) game.sceneryFires.delete(other.id);
+      }
+    }
     if (burst) {
       playAudio("playObjectiveCue", burst.cue);
       sceneryImpulse(prop, mission, burst.stun, kind === "spores" ? 0.3 : kind === "mist" ? 1.2 : 0.85);
@@ -6037,8 +6207,54 @@
       const pan = mission ? Math.sin(next.heading - mission.player.angle) : Math.cos(next.heading);
       playAudio("playObjectiveCue", "link-" + kind, { pan: pan * 0.65 });
     }
-    if (mission && FPS_PROP_LIGHTS[prop.file]) fpsInterior.light = bakeFpsLight(fpsInterior);
+    if (mission && (kind === "fire" || kind === "mist" || FPS_PROP_LIGHTS[prop.file])) {
+      fpsInterior.light = bakeFpsLight(fpsInterior);
+    }
     persistRunProgress();
+  }
+
+  function updateSceneryFires() {
+    let relight = false;
+    for (const [id, fire] of game.sceneryFires) {
+      if (fire.end > game.elapsed) continue;
+      game.sceneryFires.delete(id);
+      if (fpsInterior?.props.some(p => p.id === id)) relight = true;
+    }
+    if (relight) fpsInterior.light = bakeFpsLight(fpsInterior);
+    if (!game.sceneryFires.size || game.duel || game.transition > 0) return;
+    const mission = game.mode === "fps" ? currentMission() : null;
+    if (mission && mission !== fpsInterior?.mission) return;
+    const area = mission ? null : currentSideArea();
+    const field = mission || game.side;
+    const player = field.player;
+    let volume = 0;
+    for (const prop of (mission ? fpsInterior.props : area?.props || [])) {
+      const fire = game.sceneryFires.get(prop.id);
+      if (!fire || (area && !isReactiveDetail(prop, area))) continue;
+      const x = sceneryX(prop, mission);
+      const px = mission ? player.x : player.x + player.w / 2;
+      const distance = Math.hypot(px - x, mission ? player.y - prop.y : 0);
+      const strength = (1 - distance / (mission ? 4 : 280)) * Math.min(1, fire.end - game.elapsed);
+      if (strength > volume && (mission ? lineOfSight(mission, x, prop.y, px, player.y) : !sideStrikeBlocked(x, px))) {
+        volume = strength;
+      }
+      // Une seule interruption par garde et par foyer, sans cumul avec la détonation.
+      const radius = mission ? 0.78 : prop.width * 0.5 + 9;
+      for (const e of field.enemies) {
+        if (!isEnemyAlive(e) || e.boss || isMassiveEnemy(e) || fire.struck?.has(e)) continue;
+        const ex = mission ? e.x : e.x + e.w / 2;
+        if (mission ? Math.hypot(ex - x, e.y - prop.y) > radius || !lineOfSight(mission, x, prop.y, ex, e.y)
+            : Math.abs(ex - x) > radius || Math.abs(e.y + e.h - SIDE_GROUND_Y) > 16 || sideStrikeBlocked(x, ex)) continue;
+        (fire.struck ||= new WeakSet()).add(e);
+        if (e.hurtTimer > 0) continue;
+        staggerByScenery(e, 0.55);
+        if (mission) {
+          e.knockbackX = Math.sign(ex - x) * 0.85;
+          e.knockbackY = Math.sign(e.y - prop.y) * 0.85;
+        } else e.knockbackVx = Math.sign(ex - x) * 96;
+      }
+    }
+    if (volume > 0) playAtmosphereSound("fire", volume * 0.72);
   }
 
   function sideSceneryTarget(reach, projectile = null) {
@@ -6217,25 +6433,19 @@
     const p = game.side.player;
     for (const item of game.side.pickups) {
       if (!item.taken && Math.abs(item.x - (p.x + p.w / 2)) < 20 && Math.abs(item.y - p.y) < 36) {
-        if (item.supply && (sideStrikeBlocked(p.x + p.w / 2, item.x)
-            || (item.kind === "health" ? game.health >= 100 : game.ammo >= rangedAmmoCapacity(currentRangedWeapon())))) continue;
+        if (item.supply && sideStrikeBlocked(p.x + p.w / 2, item.x)) continue;
+        if (item.kind === "health" && game.health >= 100) continue;
+        if (item.kind === "ammo" && game.ammo >= rangedAmmoCapacity(currentRangedWeapon())) continue;
         item.taken = true;
         game.takenPickupIds.add(item.sourceId);
         let pickupMessage;
+        if (!game.weaponSwap) performInteraction(item.kind, item.x, item.y);
         if (item.kind === "fragment") {
-          performInteraction(item.x);
           pickupMessage = `FRAGMENT · ${item.title.toUpperCase()} — JOURNAL DU REFUGE`;
         } else if (item.kind === "ammo") {
-          const rangedWeapon = currentRangedWeapon();
-          const ammoType = rangedAmmoType(rangedWeapon);
-          const before = game.ammo;
-          game.ammo = Math.min(
-            rangedAmmoCapacity(rangedWeapon),
-            game.ammo + (item.amount || 4),
-          );
-          game.ammoByType[ammoType] = game.ammo;
+          const added = changeAmmo(item.amount || 4);
           persistAmmoMap();
-          pickupMessage = `PROJECTILES +${game.ammo - before}`;
+          pickupMessage = `PROJECTILES +${added}`;
         } else if (["tamahagane", "yomiAsh"].includes(item.kind)) {
           const profile = window.KageSave?.load?.();
           if (profile?.currencies) {
@@ -6278,7 +6488,7 @@
         profile.progress.takenPickupIds = [...game.takenPickupIds];
         window.KageSave.save(profile);
       }
-      performInteraction();
+      performInteraction("lantern");
       playAudio("playObjectiveCue", "lantern");
       announce(lanternCount(mission) === mission.lanterns.length
         ? "DEUX LANTERNES · REJOIGNEZ L’AUTEL" : "PREMIÈRE LANTERNE RECUEILLIE");
@@ -6319,7 +6529,7 @@
       });
       window.KageSave.save(profile);
     }
-    performInteraction();
+    performInteraction("cache");
     if (opened) playAudio("playObjectiveCue", "shortcut", { surface: fpsFootstepSurface() });
     else playAudio("playPickup");
     announce(`${item.label.toUpperCase()} · +1 CENDRE DU YOMI${opened ? " · RACCOURCI OUVERT" : ""}`);
@@ -6371,6 +6581,7 @@
       if (mission.rescue && !mission.purified) collectLanterns(mission);
       updateFpsEnemies(mission, dt);
     }
+    updateLampWings(mission, dt);
     updateParticles(mission.particles, dt);
   }
 
@@ -7127,19 +7338,23 @@
       && !(game.attackTimer > 0 && game.attackSpec?.counter);
   }
 
-  function performInteraction(x) {
+  function performInteraction(kind, x, y) {
     // Les objets restent ramassables en plein saut et pendant un combat.
     // Le geste est cosmétique et ne retarde ni la collecte ni la sauvegarde.
-    if (game.attackTimer || game.rangedViewTimer || game.playerStagger
+    if (game.attackTimer || game.rangedViewTimer || game.playerStagger || game.hurtTimer
         || game.dodgeTimer || isPlayerGuarding() || game.counterTimer) return;
+    let carry = false;
     if (game.mode === "side") {
       const p = game.side.player;
-      if (!p.grounded || Math.abs(p.vx) > 8) return;
+      carry = !p.grounded || Math.abs(p.vx) > 8;
+      if (carry && !PICKUP_COLORS[kind]) return;
       const dx = x - (p.x + p.w / 2);
-      if (Math.abs(dx) > 3) p.facing = Math.sign(dx);
+      if (!carry && Math.abs(dx) > 3) p.facing = Math.sign(dx);
     }
     game.weaponSwap = null;
+    game.interaction = { kind, x, y, carry };
     game.interactionTimer = PLAYER_INTERACTION_DURATION;
+    if (carry) return;
     requestBitmap((game.mode === "fps" ? ensureFpsPlayerAssets() : bitmapAssets.akioModular).interact);
   }
 
@@ -7152,6 +7367,7 @@
   }
 
   function stopActionsForTravel() {
+    game.recoil = null;
     // Une attaque lancée devant une porte ne doit pas toucher dans la salle suivante.
     game.sceneryFlights.length = 0;
     clearHeldControls();
@@ -7271,8 +7487,9 @@
       game.comboStep = comboStep;
       // Même une arme lente laisse un battement après sa récupération.
       game.comboTimer = Math.max(PLAYER_COMBO_WINDOW, spec.cooldown + 0.18);
-      requestBitmap(set[LIGHT_ATTACK_POSES[comboStep - 1]]);
-      if (comboStep < 3) requestBitmap(set[LIGHT_ATTACK_POSES[comboStep]]);
+      const poses = COMBO_POSES[spec.family] || LIGHT_ATTACK_POSES;
+      requestBitmap(set[poses[comboStep - 1]]);
+      if (comboStep < 3) requestBitmap(set[poses[comboStep]]);
     } else {
       requestBitmap(counter ? set.counter : set.heavy);
     }
@@ -7406,11 +7623,10 @@
     const rangedSpec = rangedAttackSpec(rangedWeapon);
     const rangedStats = rangedSpec.stats;
     const rangedDamage = rangedSpec.damage;
-    game.ammo -= 1;
+    changeAmmo(-1, rangedWeapon);
     interruptPlayerAction();
     game.counterTimer = 0;
     if (game.duel?.oath) game.duel.fired = true;
-    game.ammoByType[rangedAmmoType(rangedWeapon)] = game.ammo;
     persistAmmoMap();
     game.attackCooldown = rangedSpec.cooldown;
     game.hurtTimer = 0;
@@ -7698,6 +7914,21 @@
     return Math.abs(normalizeAngle(heading - player.angle)) <= Math.PI * 0.58;
   }
 
+  function hitRecoil(source, damage) {
+    let direction = source.direction || -game.side.player.facing;
+    if (game.mode === "fps") {
+      const p = currentMission().player;
+      const dx = (source.sourceX ?? source.attacker?.x ?? p.x) - p.x;
+      const dy = (source.sourceY ?? source.attacker?.y ?? p.y) - p.y;
+      direction = dx || dy ? -Math.sin(Math.atan2(dy, dx) - p.angle) : 0;
+    }
+    return {
+      direction,
+      strength: source.attackKind === "charge" ? 1 : clamp(damage / 24, 0.4, 1),
+      spirit: source.material === "spirit",
+    };
+  }
+
   function damagePlayer(amount, source = {}) {
     if (game.invulnerable > 0 || game.engagementGrace > 0 || game.status !== "playing") return false;
     const material = source.material || "flesh";
@@ -7764,6 +7995,7 @@
         const chipDamage = material === "spirit" ? incomingDamage * 0.18 : incomingDamage * 0.06;
         game.health = Math.max(1, game.health - chipDamage);
         game.invulnerable = 0.14;
+        game.recoil = null;
         game.hurtTimer = Math.max(game.hurtTimer, 0.1);
         game.shake = Math.max(game.shake, 2.4);
         playGuardSound("block", material);
@@ -7786,6 +8018,7 @@
       material,
     });
     game.invulnerable = PLAYER_HURT_DURATION;
+    game.recoil = hitRecoil(source, incomingDamage);
     game.hurtTimer = game.guardBroken ? 0 : PLAYER_HURT_DURATION;
     game.playerStagger = Math.max(game.playerStagger, 0.24);
     interruptPlayerAction();
@@ -7821,12 +8054,9 @@
     const ammo = Math.max(0, Number(reward.ammo) || 0);
     const rangedWeapon = currentRangedWeapon();
     const ammoType = rangedAmmoType(rangedWeapon);
-    const ammoCapacity = rangedAmmoCapacity(rangedWeapon);
-
     game.score += score;
     game.health = Math.min(100, game.health + health);
-    game.ammo = Math.min(ammoCapacity, game.ammo + ammo);
-    game.ammoByType[ammoType] = game.ammo;
+    changeAmmo(ammo, rangedWeapon);
 
     try {
       const profile = window.KageSave?.load?.();
@@ -7842,7 +8072,7 @@
         }
         profile.ammo = {
           ...profile.ammo,
-          [ammoType]: game.ammo,
+          [ammoType]: game.ammoByType[ammoType],
         };
         if (reward.unlockWeapon) {
           profile.unlocks = profile.unlocks || {};
@@ -7934,7 +8164,7 @@
       // suivent pas les ennemis qui se déplacent ensuite dans les couloirs.
       mission.echoes = mission.enemies.filter(isEnemyAlive).map(enemy =>
         ({ enemy, x: enemy.x, y: enemy.y }));
-      performInteraction();
+      performInteraction("echo");
       playAudio("playObjectiveCue", "echo");
       announce("L’AUTEL RÉSISTE · ÉCHOS ROUGES SUR LE PLAN");
       return;
@@ -7992,10 +8222,7 @@
           prepareSideChapter(1);
         }
         applyRosterToGame(game);
-        const rangedWeapon = currentRangedWeapon();
-        const ammoType = rangedAmmoType(rangedWeapon);
-        game.ammo = Math.min(rangedAmmoCapacity(rangedWeapon), game.ammo + 3);
-        game.ammoByType[ammoType] = game.ammo;
+        changeAmmo(3);
         persistAmmoMap();
         game.health = Math.min(100, game.health + 18);
         persistRunProgress({
@@ -8256,6 +8483,7 @@
     const props = currentWorldProps();
     sideEmitters = scene && activeRenderer() ? [] : null;
     drawVillage(side, props);
+    drawRoadsideLife(side);
     drawSideEntranceWorld();
     drawActiveSideEncounterBarriers(props);
     drawSideDepthScene(side, props);
@@ -10739,6 +10967,86 @@
     ctx.restore();
   }
 
+  // Découper la texture en six éclats. La trajectoire est calculée dans
+  // le repère du meuble pour retrouver les mêmes débris après une reprise.
+  function drawFurnitureFragments(prop, x, ground, width, material, age) {
+    const b = opaqueGroundBoundsForImage(prop.image);
+    const surface = scenerySurface(prop.image);
+    const height = width * b.h / b.w;
+    const metal = material === "arc" || material === "metal" || material === "mist";
+    const edge = metal ? "#94b2c3" : material === "straw" ? "#f8d783" : "#c58d50";
+    const sway = Math.round(prop.x * 17) % 7;
+    ctx.save();
+    ctx.translate(x + width / 2, ground);
+    ctx.fillStyle = "rgba(14,8,17,.47)";
+    ctx.beginPath();
+    ctx.ellipse(0, -width * 0.045, width * 0.77, width * 0.074, 0, 0, 2 * Math.PI);
+    ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const col = i % 3, row = i < 3 ? 0 : 1;
+      const seed = (sway + i * 5) % 7;
+      const sign = col === 1 ? (row ? 1 : -1) : col - 1;
+      const fall = 0.32 + seed * 0.025;
+      const t = Math.min(1, age / fall);
+      const bounce = clamp((age - fall) / (metal ? 0.14 : 0.09), 0, 1);
+      const lift = t * (1 - t) * (1.45 + seed * 0.19) + bounce * (1 - bounce) * (metal ? 0.46 : 0.24);
+      const dx = (col - 1) / 3 + sign * (0.1 + seed * 0.035) * (t + bounce * 0.24);
+      const turn = sign * (Math.PI + (seed - 3) * (metal ? 0.29 : 0.14)) * (0.92 * t + 0.08 * bounce);
+      const w = width / 3 * (1 - 0.16 * t);
+      const h = height * (1 - t) / 2 + Math.min(height / 2, width * 0.16) * t;
+      // Même le coin le plus bas reste sur le sol après rotation.
+      const foot = (Math.abs(w * Math.sin(turn)) + Math.abs(h * Math.cos(turn))) / 2;
+      const up = Math.max(foot, height * (0.75 - row / 2) * (1 - t)) + width * lift;
+      ctx.save();
+      ctx.translate(width * dx, -up);
+      ctx.rotate(turn);
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w * 0.22, -h * 0.33);
+      ctx.lineTo(w / 2, -h / 2);
+      ctx.lineTo(w / 2, h / 2);
+      ctx.lineTo(-w * 0.2, h * 0.3);
+      ctx.lineTo(-w / 2, h / 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.fillStyle = metal ? "#222532" : "#42262a";
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.drawImage(surface, b.x + col * b.w / 3, b.y + row * b.h * 0.43,
+        b.w / 3, b.h * 0.43, -w / 2, -h / 2, w, h);
+      ctx.fillStyle = edge;
+      ctx.fillRect(-w / 2, -h / 2, w, Math.max(1, width * 0.027));
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawSceneryFire(prop, x, ground, width, remaining) {
+    const still = game.settings?.reducedMotion;
+    const phase = (still ? 0 : Math.floor(game.elapsed * 12) / 12) + prop.x;
+    const heat = Math.min(1, remaining);
+    ctx.save();
+    ctx.translate(x + width / 2, ground);
+    ctx.scale(width / 48, width / 48);
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha *= heat;
+    fpsPropGlow(0, -9, 41 + 3 * Math.sin(phase * 9), "#bc3910");
+    for (let i = 0; i < 9; i++) {
+      const offset = (i - 4) * 4;
+      const flicker = phase * 7 + i * 2.4;
+      const high = Math.round(heat * (19 - Math.abs(offset) * 0.68 + 5 * Math.sin(flicker)));
+      for (let j = 0; j < high; j += 2) {
+        const half = Math.max(1, Math.round(4 * (1 - j / high)));
+        const drift = Math.round(j * 0.18 * Math.sin(flicker + j * 0.29));
+        ctx.fillStyle = j < high * 0.3 ? "#fff294" : j < high * 0.65 ? "#ff8e14" : "#da340d";
+        ctx.fillRect(offset + drift - half, -6 - j, 2 * half, 2);
+      }
+      const spark = (phase * 0.94 + i * 0.36) % 1;
+      ctx.fillStyle = spark > 0.62 ? "#ba3b20" : "#ffd871";
+      ctx.fillRect(offset + Math.round(5 * Math.sin(flicker)), -5 - Math.round(spark * 38), 1, 2);
+    }
+    ctx.restore();
+  }
+
   // Origine au pied du décor. Le même effet suit la caméra en vue de côté
   // et la profondeur en FPS, dans le découpage des murs de son support.
   function drawSceneryDebris(prop, x, bottomY, width, fps = false) {
@@ -10785,7 +11093,14 @@
       } else ctx.filter = "grayscale(1) brightness(0.65)";
       drawOpaqueBitmap(prop.image, x, bottomY - height, width, height, bounds);
       ctx.restore();
-    } else drawBrokenProp(prop.image, x, bottomY, width, false, material);
+    } else {
+      drawBrokenProp(prop.image, x, bottomY, width, false, material);
+      if (material !== "spores" && material !== "fire") {
+        drawFurnitureFragments(prop, x, bottomY, width, material, moving ? age : Infinity);
+      }
+    }
+    const fire = game.sceneryFires.get(prop.id);
+    if (fire?.end > game.elapsed) drawSceneryFire(prop, x, bottomY, width, fire.end - game.elapsed);
     if (!moving || (!burst && !fps)) return;
     const t = age / 0.72;
     const mist = hit.kind === "mist" || hit.kind === "spores";
@@ -10998,6 +11313,347 @@
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
       else if (entry.kind === "enemy") drawZombie2d(entry.payload);
       else drawSamurai2d(entry.payload);
+    }
+  }
+
+  function roadPixel(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(2 * x) / 2, Math.round(2 * y) / 2, w, h);
+  }
+
+  function roadsideShadow(x, radius, alpha) {
+    ctx.fillStyle = "rgba(12,9,23," + alpha + ")";
+    ctx.beginPath();
+    ctx.ellipse(x, -0.5, radius, 1.5, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  // Les deux paires de pattes travaillent en diagonale. Le balancement
+  // dépend du chemin parcouru pour conserver les appuis pendant la fuite.
+  function drawRoadAnimal({ kind, time, walking, stride, lift }) {
+    const fox = kind === "fox";
+    const ink = "#171224", fur = fox ? "#bc5b31" : "#59637b";
+    const light = fox ? "#fcab50" : "#b3c2ce", cream = "#f4deb2";
+    const step = walking ? Math.sin(stride * 0.48) : 0;
+    const low = walking ? Math.round(Math.abs(step)) : Math.round(2 * lift);
+    roadsideShadow(0, 12, 0.62);
+    for (const hip of [-6, 5]) {
+      for (const side of [-1, 1]) {
+        const paw = hip + (step * 3 + 1) * side * Math.sign(hip);
+        const up = walking && Math.cos(stride * 0.48) * side * hip > 0 ? 2 : 0;
+        roadPixel(paw - 1, -6, 2, 6 - up, ink);
+        roadPixel((hip + paw) / 2 - 1, -7, 3, 4, side > 0 ? fur : ink);
+        roadPixel(paw, -1 - up, 2, 1, side > 0 ? cream : ink);
+      }
+    }
+    ctx.translate(0, low);
+    for (let i = 9; i >= 0; i--) {
+      const x = -6 - i * (fox ? 1.35 : 0.76);
+      const y = -8 - (fox ? 0.2 * i + 1.5 * Math.sin(i * 0.48 + time * 3) : i + Math.sin(time * 2 + i * 0.55));
+      const size = fox ? Math.round(Math.sin(i / 10 * Math.PI) * 3) + 2 : 1;
+      roadPixel(x - 0.5, y - 0.5, 3, size + 1, ink);
+      roadPixel(x, y, 2, size, i > 7 ? cream : fur);
+      roadPixel(x, y, 2, 1, i > 7 ? cream : light);
+    }
+    roadPixel(-8, -10, 16, 6, ink);
+    roadPixel(-7, -10, 14, 5, fur);
+    roadPixel(-7, -11, 5, 2, fur);
+    roadPixel(-6, -11, 5, 1, light);
+    roadPixel(-3, -10, 7, 0.5, light);
+    roadPixel(-8, -8, 2, 3, fur);
+    for (let i = 0; i < 4; i++) {
+      roadPixel(-6 + i * 2, -10 + (i % 2), 0.5, 2.5, fox ? "#f48d4d" : "#33324e");
+      roadPixel(-4 + i * 2, -6.5 + (i % 2), 2, 1, fox ? "#80302b" : "#30344f");
+    }
+    roadPixel(-2, -6, 9, 2, cream);
+    roadPixel(3, -12, 5, 7, fur);
+    roadPixel(5, -14, 7, 6, ink);
+    for (const x of [5, 9]) {
+      roadPixel(x, -16, 1, 4, ink);
+      roadPixel(x, -15, 2, 2, fur);
+      roadPixel(x + 1, -14, 1, 3, light);
+    }
+    roadPixel(5, -13, 6, 4, fur);
+    roadPixel(5, -13, 6, 1, light);
+    roadPixel(4, -11, 3, 1, light);
+    roadPixel(11, -12, 1.5, 2, fur);
+    roadPixel(9, -12, 2, 2, ink);
+    roadPixel(9.5, -12, 1, 1, "#ffe893");
+    roadPixel(8, -10, 5, 0.5, light);
+    roadPixel(7, -10, fox ? 7 : 5, 2, cream);
+    roadPixel(fox ? 13 : 11, -11, 2, 2, ink);
+    roadPixel(5, -9, 3, 3, cream);
+    if (!fox) {
+      roadPixel(4, -10, 3, 1, "#dd5948");
+      roadPixel(7, -8, 1, 1, "#ffcb54");
+    }
+  }
+
+  function drawRoadBirds({ kind, time, lift }) {
+    const white = kind === "egret";
+    const ink = "#100e1f", wing = white ? "#c4d2e1" : "#364163";
+    const edge = white ? "#ffeed0" : "#929ac0";
+    for (let i = -1; i <= 1; i++) {
+      const rise = clamp(lift * 1.3 - (i + 1) * 0.145, 0, 1);
+      const phase = time * 15 + i * 2;
+      ctx.save();
+      const dx = i * (17 + rise * 27) + rise * (48 + Math.sin(phase * 0.18) * 9);
+      if (rise < 0.25) roadsideShadow(dx, 6, 0.5 - rise * 2);
+      ctx.translate(Math.round(dx), Math.round(-rise * (116 + 28 * i + Math.sin(phase / 2) * 3)));
+      if (i === -1 && !rise) ctx.scale(-1, 1);
+      if (!rise) {
+        roadPixel(-1, -5, 1, 5, ink);
+        roadPixel(2, -5, 1, 5, ink);
+      }
+      ctx.translate(0, white ? -4 : 0);
+      if (!rise && white) for (const x of [-1, 2]) roadPixel(x, -4, 1, 4, "#926139");
+      const neck = white && !rise ? 6 : 1;
+      const peck = !rise && Math.sin(time * 4 + i * 3) > 0.64;
+      roadPixel(-6, -7, 10, 5, ink);
+      roadPixel(-5, -7, 9, 4, wing);
+      roadPixel(-8, -6, 5, 2, ink);
+      roadPixel(-4, -7.5, 6, 1, edge);
+      roadPixel(-6, -5, 8, 1, white ? "#8d94b0" : "#222445");
+      roadPixel(-6, -4, 3, 0.5, edge);
+      roadPixel(3, peck ? -6 : -6 - neck, 2, peck ? 3 : neck + 2, wing);
+      const head = peck ? -4 : -9 - neck;
+      roadPixel(3, head, 4, 4, ink);
+      roadPixel(3, head, 4, 2, edge);
+      roadPixel(5, head + 1, 1, 1, ink);
+      roadPixel(7, head + 2, white ? 5 : 3, 1, white ? "#ffbf5d" : ink);
+      if (rise) {
+        const flap = Math.sin(phase);
+        for (let j = 0; j < 10; j++) {
+          const y = -7 - flap * (j + 1) + Math.max(j - 5, 0) * Math.cos(phase);
+          roadPixel(-j, y, 6 - Math.floor(j / 2), 3, wing);
+          roadPixel(-j, y - 1, 6 - Math.floor(j / 2), 1, edge);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawPasserby({ kind, time, lift, stride, walking }, era) {
+    const guard = kind === "watch", umbrella = kind === "umbrella";
+    const modern = era === 3 || era === 4;
+    const neon = era === 4;
+    const ink = "#161224", shade = "#242038", skin = "#d09772";
+    const coat = guard ? "#34465b" : umbrella ? "#8f4048" : kind === "farmer" ? "#966039" : "#40636c";
+    const trim = guard ? "#c8874e" : umbrella ? "#de765e" : kind === "farmer" ? "#d29c54" : "#79a19d";
+    const accent = neon ? "#fb74d4" : modern ? "#80e3ea" : "#f9bf64";
+    const phase = stride * 0.27;
+    const step = walking ? Math.sin(phase) : 0;
+    const duck = !walking && !guard ? Math.round(lift * 9) : 0;
+    const bob = duck || (walking ? Math.round(Math.abs(step) * 2) : Math.round(Math.sin(time * 2.2)) / 2);
+    roadsideShadow(0, 14, 0.56);
+    // Sabots et revers de pantalon, puis ourlet par-dessus le genou en flexion.
+    for (const sign of [-1, 1]) {
+      const knee = 3 * sign + step * sign * 2 + duck / 2;
+      const foot = sign * (2 + step * 6);
+      const rise = walking && Math.cos(phase) * sign > 0 ? 2 : 0;
+      roadPixel(foot - 2, -8, 4, 8 - rise, ink);
+      roadPixel(foot, -5, 1, 4 - rise, sign > 0 ? trim : shade);
+      roadPixel(foot - 1, -3 - rise, 6, 3, ink);
+      roadPixel(foot, -3 - rise, 4, 1, sign > 0 ? "#ac845d" : "#635369");
+      roadPixel(knee - 3, -13 + duck * 0.5, 6, 7, ink);
+      roadPixel(knee - 2, -11 + duck * 0.5, 3, 5, sign > 0 ? "#4c4660" : shade);
+    }
+    ctx.translate(0, bob);
+    roadPixel(-7, -31, 14, 21, ink);
+    roadPixel(-6, -29, 12, 17, coat);
+    roadPixel(-8, -15, 16, 5, ink);
+    roadPixel(-7, -15, 14, 4, coat);
+    roadPixel(-7, -12, 14, 1, trim);
+    for (let i = 0; i < 7; i++) {
+      const flare = i / 2 + step;
+      roadPixel(-6 - flare, -17 + i, 4 + flare, 1, shade);
+      roadPixel(-6 - flare, -17 + i, 0.5, 1, trim);
+      roadPixel(-2 - flare * 0.65, -17 + i, 1.5, 1, coat);
+      roadPixel(2 + flare, -17 + i, 1, 1, trim);
+      roadPixel(1 + flare, -17 + i, 1, 1, shade);
+    }
+    roadPixel(-6, -21, 12, 3, shade);
+    roadPixel(-6, -21, 12, 1, accent);
+    roadPixel(3, -22, 3, 3, trim);
+    // Bras éloigné puis baluchon ou plaques de la ronde.
+    if (!guard) {
+      roadPixel(-11, -29, 8, 13, ink);
+      roadPixel(-10, -28, 6, 11, modern ? "#383956" : "#835033");
+      roadPixel(-10, -28, 6, 2, modern ? "#705a85" : "#c69055");
+      roadPixel(-8, -28, 1, 11, trim);
+      roadPixel(-10, -24, 6, 1, modern ? accent : "#dcb273");
+      roadPixel(-10, -26, 6, 0.5, ink);
+      roadPixel(-9, -22, 4, 4, shade);
+      roadPixel(-9, -21, 3, 2, modern ? "#60526e" : "#96563d");
+      roadPixel(-8.5, -22, 1, 1, accent);
+    } else {
+      roadPixel(-8, -29, 7, 9, ink);
+      for (let j = 0; j < 3; j++) roadPixel(-8, -28 + j * 3, 7, 1, j ? "#76616d" : trim);
+      roadPixel(-6, -20, 2, 5, shade);
+      roadPixel(-6, -15, 3, 2, skin);
+    }
+    // Profil, foulard et visage dans l'ombre du chapeau.
+    roadPixel(-3, -39, 10, 9, ink);
+    roadPixel(2, -36, 5, 5, skin);
+    roadPixel(7, -34, 1, 2, skin);
+    roadPixel(7.5, -34, 0.5, 1, "#ffca89");
+    roadPixel(1, -35, 2, 3, "#854139");
+    roadPixel(4, -34, 1, 1, "#fdb27a");
+    roadPixel(3, -36, 4, 1, "#834439");
+    roadPixel(5, -35, 2, 1, ink);
+    roadPixel(-4, -32, 10, 3, "#6a3140");
+    roadPixel(-4, -31, 10, 1, neon ? accent : "#bf6250");
+    for (let i = 0; i < 11; i++) {
+      const flutter = Math.sin(i * 0.43 + time * 4) * i * 0.17;
+      roadPixel(-3 - i, -31 + flutter + i * 0.4, 1, i < 8 ? 2 : 1, "#812f43");
+      roadPixel(-3 - i, -31 + flutter + i * 0.4, 1, 0.5, neon ? accent : "#d16d52");
+    }
+    if (modern) {
+      roadPixel(-4, -39, 11, 4, ink);
+      roadPixel(-3, -40, 8, 2, "#5e6274");
+      roadPixel(-1, -40, 5, 0.5, "#a095a5");
+      roadPixel(-3, -38, 2, 0.5, "#686075");
+      roadPixel(-4, -38, 2, 9, shade);
+      roadPixel(2, -34, 6, 3, "#b0bace");
+      roadPixel(2, -34, 3, 2.5, "#647698");
+      roadPixel(3, -32, 5, 0.5, "#8491aa");
+      if (guard || neon) {
+        roadPixel(-3, -37, 12, 3, shade);
+        roadPixel(3, -36, 6, 1, accent);
+      }
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const half = 3 + i * (guard ? 1 : 2);
+        roadPixel(1 - half, -43 + i, 2 * half + 2, 2, ink);
+        roadPixel(2 - half, -43 + i, 2 * half, 1, guard ? "#4f4a61" : "#a57741");
+        roadPixel(half - 2, -43 + i, 4, 1, guard ? "#aba09c" : "#efbf72");
+        if (!guard) for (const rib of [-1.6, -1, 0, 0.8, 1.5]) roadPixel(2 + i * rib, -43 + i, 0.5, 1, "#684333");
+      }
+      roadPixel(guard ? -7 : -11, -38, guard ? 18 : 26, 1, "#ffc874");
+      if (guard) {
+        roadPixel(3, -44, 2, 6, trim);
+        roadPixel(4, -43, 0.5, 4, "#ffe286");
+        roadPixel(2, -39, 4, 1, "#e69050");
+      }
+    }
+    if (umbrella) {
+      roadPixel(9, -49, 1, 30, "#201328");
+      roadPixel(10, -47, 1, 26, "#c67d62");
+      for (let i = 0; i < 7; i++) {
+        const half = 4 + Math.round(13 * Math.sqrt(i / 6));
+        roadPixel(1 - half, -51 + i, 2 * half, 2, ink);
+        roadPixel(2 - half, -51 + i, 2 * half - 2, 1, neon ? "#824387" : "#b53c43");
+        roadPixel(half - 3, -51 + i, 3, 1, neon ? "#d762cc" : "#e97544");
+        for (const side of [-1, 1]) roadPixel(2 + side * i * 1.4, -51 + i, 1, 1, "#68273d");
+      }
+      roadPixel(-16, -45, 34, 1, accent);
+      roadPixel(1, -53, 2, 2, ink);
+    }
+    const hand = guard ? -22 - Math.round(lift * 8) : umbrella ? -24 : -16 + step * 2;
+    const reach = guard ? 12 : umbrella ? 8 : step * 5 + 2;
+    roadPixel(0, -29, 7, 11, ink);
+    roadPixel(1, -28, 5, 9, coat);
+    roadPixel(1, -28, 5, 1, trim);
+    roadPixel(2, -27, 1, 7, shade);
+    for (let j = 0; j < 7; j++) {
+      const x = 4 + (reach - 4) * j / 6;
+      const y = -21 + (hand + 21) * j / 6;
+      roadPixel(x - 1.5, y - 2.5, 4, 5, ink);
+      roadPixel(x - 1, y - 2, 3, 4, j > 4 ? trim : coat);
+      roadPixel(x - 1, y - 2, 3, 0.5, j > 4 ? "#f3ce88" : trim);
+    }
+    roadPixel(1, -26, 5, 0.5, shade);
+    roadPixel(1, -24, 4, 0.5, trim);
+    roadPixel(5, -27, 0.5, 4, trim);
+    roadPixel(reach, hand - 1, 3, 3, skin);
+    if (!guard) return;
+    roadPixel(14, hand - 4, 1, 9, trim);
+    roadPixel(14, hand - 4, 5, 1, ink);
+    roadPixel(18, hand - 4, 1, 5, ink);
+    roadPixel(14, hand, 9, 11, ink);
+    roadPixel(15, hand + 1, 7, 9, modern ? "#3d8fb5" : "#cb4f21");
+    roadPixel(16, hand + 1, 5, 9, accent);
+    for (let j = 2; j < 10; j += 3) roadPixel(15, hand + j, 7, 1, "#572b44");
+    roadPixel(18, hand + 2, 2, 6, "#fff4d5");
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha *= 0.43 + lift * 0.24;
+    fpsPropGlow(18, hand + 5, 16 + lift * 8, accent);
+  }
+
+  function drawRoadDrone({ time, lift }) {
+    const high = 68 + Math.round(4 * Math.sin(time * 3) + lift * 18);
+    const scan = 14 + Math.round(20 * Math.sin(time * 2) * (1 - lift) + 32 * lift);
+    const accent = lift > 0.3 ? "#eb74c5" : "#63deeb";
+    roadsideShadow(0, 11, 0.29);
+    ctx.translate(0, -high);
+    ctx.fillStyle = accent + "20";
+    ctx.beginPath();
+    ctx.moveTo(2, 3);
+    ctx.lineTo(scan - 11, high);
+    ctx.lineTo(scan + 11, high);
+    ctx.fill();
+    roadPixel(scan - 10, high - 1, 21, 1, accent + "60");
+    roadPixel(-14, -4, 28, 4, "#191932");
+    for (const x of [-10, 10]) {
+      roadPixel(x - 2, -6, 4, 9, "#403958");
+      roadPixel(x - 5, -6, 11, 1, accent);
+      roadPixel(x - 1, -3, 2, 2, "#a88295");
+      roadPixel(x - 2, 1, 4, 1, "#64b5b7");
+      roadPixel(x, -6, 2, 1, "#e0fdff");
+    }
+    roadPixel(-7, -6, 14, 11, "#180e29");
+    roadPixel(-5, -7, 11, 3, "#536689");
+    roadPixel(-6, -5, 13, 1, "#bfddeb");
+    roadPixel(-3, -7, 4, 1, "#ebf9fc");
+    roadPixel(-6, 3, 10, 0.5, "#6f628e");
+    roadPixel(-4, -2, 10, 4, "#49365c");
+    roadPixel(1, -2, 4, 3, accent);
+    roadPixel(3, -1, 2, 2, "#effffc");
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha *= 0.58;
+    fpsPropGlow(3, 0, 10, accent);
+  }
+
+  // Papillons autour des lampes, éclaireurs mécaniques dans les salles techniques.
+  function drawLampWing(x, y, beat, mechanical) {
+    const span = 1 + Math.round(3 * Math.abs(Math.sin(beat)));
+    const tint = mechanical ? "#6ee4ed" : "#ffd58a";
+    roadPixel(x - 1, y - 1, 2, 4, "#21192b");
+    for (const sign of [-1, 1]) {
+      const start = x + (sign > 0 ? 1 : -span - 1);
+      roadPixel(start, y - 2, span, 2, mechanical ? "#899abd" : "#ca8967");
+      roadPixel(start, y - 2, span, 1, mechanical ? "#acf5ff" : "#fff3c0");
+      roadPixel(start, y, span, 2, mechanical ? "#3d527c" : "#b7593f");
+      roadPixel(start, y, span - 1, 1, tint);
+    }
+    roadPixel(x - 1, y, 2, 2, tint);
+    ctx.save();
+    // Un reflet sur les ailes ne doit pas saturer le faisceau qu'elles traversent.
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha *= 0.26;
+    fpsPropGlow(x, y, 9, tint);
+    ctx.restore();
+  }
+
+  function drawRoadsideLife(side) {
+    if (previewEnvironmentIndex != null) return;
+    const era = currentSideEnvironmentIndex();
+    for (const actor of side.roadside) {
+      if (!nearSideViewport(actor.x - 110, 220)) continue;
+      ctx.save();
+      ctx.translate(Math.round(actor.x), actor.y);
+      ctx.scale(actor.facing, 1);
+      const { kind, time, lift } = actor;
+      if (kind === "fox" || kind === "cat") drawRoadAnimal(actor);
+      else if (kind === "raven" || kind === "egret") drawRoadBirds(actor);
+      else if (kind === "drone") drawRoadDrone(actor);
+      else if (kind === "moth") {
+        for (let i = 0; i < 4; i++) {
+          const t = time * (1 + i * 0.3) + i * 2;
+          drawLampWing(Math.cos(t) * (18 + lift * 35), -47 - i * 10 + Math.sin(t * 2) * 10 - lift * 30, t * 9, era === 4);
+        }
+      } else drawPasserby(actor, era);
+      ctx.restore();
     }
   }
 
@@ -12859,6 +13515,23 @@
   // Écart mesuré entre l'axe du manche et celui de la silhouette entière.
   const AKIO_SHAFT_TILT = { masakari: -0.135, ono: -0.083, odachi: 0.12, tachi: 0.097 };
 
+  // Après le lâcher de la main d'appui, passer les hampes par-dessus
+  // l'épaule, rabattre les armes courtes au poignet et ramener les chaînes.
+  // Même prise pour un geste inversé en cours de changement d'arme.
+  function swapGrip(rig, step, fps) {
+    if (step < 2 || step > 4) return rig;
+    const family = weaponFamilyKey(heldMeleeWeapon());
+    const t = (step - 1) / 3;
+    if (family === "polearm" || family === "staff" || family === "heavy") {
+      const shoulder = family === "heavy" ? 0.55 : 0.95;
+      return { ...rig, angle: rig.angle + t * shoulder, scale: fps ? 1 : Math.max(rig.scale, 1 - t * 0.3) };
+    }
+    if (family === "shortBlade" || family === "fan") {
+      return { ...rig, angle: rig.angle - t * (family === "fan" ? 1.15 : 0.78) };
+    }
+    return rig;
+  }
+
   function akioGripCorrection(view, animation, frame, shaft) {
     const support = AKIO_SUPPORT[view][animation]?.[frame];
     if (!support) return 0;
@@ -12899,7 +13572,13 @@
     // L'ancien repère de la main libre appartient à une autre planche.
     const secondaryHand = support
       ? [primaryHand[0] + support[0] / width, primaryHand[1] + support[1] / height] : null;
-    return { ...(gesture || rig), primaryHand, secondaryHand };
+    const phase = pose?.animation || animation;
+    let gripRig = gesture || rig;
+    if (phase === "stow" || phase === "draw") {
+      const index = pose?.frame ?? frame;
+      gripRig = swapGrip(gripRig, phase === "stow" ? index : 5 - index, view === "fps");
+    }
+    return { ...gripRig, primaryHand, secondaryHand };
   }
 
   function weaponLayerForFrame(entry, rig, view = "side") {
@@ -13407,7 +14086,10 @@
       ? clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 1)
       : 0;
     const swing = Math.sin(progress * Math.PI);
-    const reach = (weapon.id === "nunchaku-ryukyu" ? 7 : 31) * unit;
+    const swap = game.weaponSwap;
+    const extension = swap?.phase ? clamp(swap.remaining / WEAPON_PHASE_DURATION, 0, 1) : 1;
+    const chain = swap?.phase === "draw" ? 1 - extension : extension;
+    const reach = (weapon.id === "nunchaku-ryukyu" ? 7 : 31) * unit * (0.25 + 0.75 * chain);
     // Le poids retombe vers le sol indépendamment de l'angle de la lame.
     const end = {
       x: start.x + reach * (0.32 + swing * 0.68),
@@ -13495,6 +14177,9 @@
     if (!bitmapReady(image)) return false;
 
     let orientation = rotation + normalizedWeaponRotation(image, weapon, view);
+    // Au retour de taille, relever les têtes de marteau et de hache
+    // avant qu'elles ne touchent le sol sous le poignet abaissé.
+    if (!fps && family === "heavy" && animation === "attack" && frame === 5) orientation -= 0.28;
     if (family === "bow") {
       orientation = fps ? 0.12 : 0;
     } else if (family === "firearm") {
@@ -13523,6 +14208,147 @@
       maxDimension: length * Math.max(Math.abs(Math.cos(axis)), Math.abs(Math.sin(axis))),
     });
     return true;
+  }
+
+  // Le corps, les doigts et l'arme basculent ensemble. Les manches FPS
+  // dépassent le bas de l'écran même à l'angle extrême du recul.
+  function applyHitRecoil(fps) {
+    const hit = game.recoil;
+    if (!hit || game.settings?.reducedMotion) return;
+    const t = clamp(1 - game.hurtTimer / PLAYER_HURT_DURATION, 0, 1);
+    const force = hit.strength * Math.sin(Math.PI * Math.sqrt(t)) * (1 - t);
+    const tilt = force * hit.direction;
+    if (fps) {
+      ctx.translate(W / 2 + tilt * 64, H + force * 42);
+      ctx.rotate(tilt * 0.22);
+      ctx.translate(-W / 2, -H);
+    } else {
+      const p = game.side.player;
+      if (!p.grounded) {
+        const angle = tilt * p.facing * 0.22;
+        // Le pied le plus éloigné du pivot reste au-dessus du sol.
+        ctx.translate(0, -Math.abs(Math.sin(angle)) * 27);
+        ctx.rotate(angle);
+      }
+    }
+    if (hit.spirit) {
+      const scale = fps ? 4 : 1;
+      const x = fps ? W / 2 : 0, y = fps ? H - 35 : -27;
+      ctx.save();
+      const opacity = ctx.globalAlpha * (1 - t);
+      for (let i = 0; i < 11; i++) {
+        const px = x + Math.sin(i * 3.9 + t * 2) * 28 * scale;
+        const py = y - (i * 13 % 15 + t * (28 + (i % 3) * 12)) * scale;
+        ctx.fillStyle = i % 2 ? "#cb96ff" : "#62fff0";
+        ctx.globalAlpha = opacity * 0.32;
+        ctx.fillRect(px - scale, py - scale, 3 * scale, 4 * scale);
+        ctx.globalAlpha = opacity;
+        ctx.fillRect(px, py, scale, 2 * scale);
+        ctx.fillRect(px + Math.sign(tilt) * scale, py - 2 * scale, scale, scale);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Paume libre, dans les deux cadres de la planche d'interaction.
+  // Dessiner les objets avant les mains pour conserver le contour des doigts.
+  const SIDE_PALM = [[4, -33], [18, -30], [24, -26], [21, -19], [12, -36], [4, -33]];
+  const FPS_PALM = [[99, 108], [117, 86], [98, 44], [90, 43], [100, 67], [100, 102]];
+
+  function drawFpsContact(frame) {
+    const { kind } = game.interaction;
+    const t = 1 - game.interactionTimer / PLAYER_INTERACTION_DURATION;
+    const [x, y] = FPS_PALM[frame];
+    ctx.save();
+    ctx.translate(FPS_VIEWMODEL_RECT.x + x, FPS_VIEWMODEL_RECT.y + y);
+    ctx.globalAlpha *= Math.min(1, t * 5, (1 - t) * 5);
+    if (kind === "echo") {
+      // L'autel renvoie une onde rouge au moment du contact.
+      const spread = game.settings?.reducedMotion ? 0 : Math.max(0, t - 0.64) * 145;
+      ctx.strokeStyle = "#ff646d";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 36 + spread, 0, TAU);
+      ctx.stroke();
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeStyle = "#ffdec1";
+      ctx.strokeRect(-19, -19, 38, 38);
+    } else {
+      const lantern = kind === "lantern";
+      const approach = game.settings?.reducedMotion ? 0 : Math.max(0, 1 - 2 * t);
+      ctx.translate(23 + approach * 25, (lantern ? 9 : 1) + approach * (lantern ? -64 : 55));
+      const scale = (lantern ? 3.2 : 2.4) * (1 - approach * 0.55);
+      ctx.scale(scale, scale);
+      if (lantern) drawSpiritLantern(false, true);
+      else paintPickup("yomiAsh");
+    }
+    ctx.restore();
+  }
+
+  function drawSideContact(p, frame) {
+    const item = game.interaction;
+    const { kind, carry } = item;
+    const t = 1 - game.interactionTimer / PLAYER_INTERACTION_DURATION;
+    const [x, y] = carry ? [0, -28] : SIDE_PALM[frame];
+    const dx = (item.x - Math.round(p.x) - p.w / 2) * p.facing;
+    const dy = item.y - Math.round(p.y) - p.h;
+    const still = game.settings?.reducedMotion;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, 5 * (1 - t));
+    if (PICKUP_COLORS[kind]) {
+      const reach = still ? 1 : Math.min(1, t * 2);
+      const arc = 36 * reach * (1 - reach);
+      ctx.translate(dx + (x + 3 - dx) * reach, dy + (y + 3 - dy) * reach - arc);
+      const size = 1 - reach * (carry ? 0.9 : 0.22);
+      ctx.scale(size, size);
+      paintPickup(kind);
+    } else if (kind === "bell") {
+      // Le point haut est le battant de la tour, repéré sur le décor.
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - 92);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + 6);
+      ctx.strokeStyle = "#281320";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "#ffca6c";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "#d54335";
+      ctx.fillRect(x - 2, y + 5, 4, 6);
+    } else if (kind === "sluice") {
+      // Le levier suit le poignet jusqu'au point bas.
+      ctx.strokeStyle = "#332432";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - 12);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#b49360";
+      ctx.stroke();
+      ctx.fillStyle = "#332432";
+      ctx.fillRect(dx - 3, dy - 15, 6, 6);
+      ctx.fillStyle = "#ffca6c";
+      ctx.fillRect(dx - 1, dy - 13, 2, 2);
+      ctx.fillStyle = "#cb5036";
+      ctx.fillRect(x - 3, y - 2, 6, 5);
+    } else if (kind === "generator" || kind === "overload" || kind === "memory") {
+      const target = kind === "generator" ? dy - 42 : kind === "overload" ? dy - 73 : dy - 34;
+      ctx.fillStyle = kind === "overload" ? "#ff8243" : "#6afff7";
+      for (let i = 0; i < 6; i++) {
+        const u = (i + (still ? 0 : t * 12)) % 6 / 6;
+        ctx.fillRect(Math.round(x + (dx - x) * u), Math.round(y + (target - y) * u), 3, 2);
+      }
+    } else if (kind === "sample") {
+      ctx.translate(x + 2, y + 3);
+      ctx.scale(0.7, 0.7);
+      paintPickup("yomiAsh");
+    } else {
+      const release = still ? 0 : clamp((t - 0.5) * 3, 0, 1);
+      drawOfuda(x + (dx - x) * release, y + (dy - 36 - y) * release, 1);
+    }
+    ctx.restore();
   }
 
   function drawParrySparks(rig, fps) {
@@ -13611,7 +14437,7 @@
     }
     if (game.attackTimer > 0) {
       const action = game.attackSpec?.counter ? "counter" : game.attackKind === "heavy" ? "heavy"
-        : LIGHT_ATTACK_POSES[(game.attackSpec?.comboStep || 1) - 1];
+        : (COMBO_POSES[game.attackSpec?.family] || LIGHT_ATTACK_POSES)[(game.attackSpec?.comboStep || 1) - 1];
       const progress = clamp(1 - game.attackTimer / Math.max(0.01, game.attackDuration), 0, 0.999);
       // Les poses 3 et 4 des nouvelles frappes couvrent l'impact. Garder
       // le même instant physique pour toutes les vitesses d'arme.
@@ -13629,8 +14455,14 @@
       return timedPlayerPose("guard", game.parryTimer, combatRules().parry);
     }
     if (game.hurtTimer > 0) return timedPlayerPose("hurt", game.hurtTimer, PLAYER_HURT_DURATION);
-    if (game.interactionTimer > 0) {
-      return timedPlayerPose("interact", game.interactionTimer, PLAYER_INTERACTION_DURATION);
+    if (game.interactionTimer > 0 && !game.interaction.carry) {
+      // Tirer une corde, presser une commande ou saisir un objet.
+      const { kind } = game.interaction;
+      const contact = kind === "bell" || kind === "sluice" ? 0.36
+        : kind === "generator" || kind === "overload" || kind === "echo" ? 0.64 : 0.5;
+      const t = 1 - game.interactionTimer / PLAYER_INTERACTION_DURATION;
+      const progress = t < contact ? t / contact : 1 + (t - contact) / (1 - contact);
+      return { animation: "interact", frame: Math.min(5, Math.floor(3 * progress)) };
     }
     const swap = game.weaponSwap;
     if (swap?.phase) {
@@ -13763,6 +14595,11 @@
           weapon,
           behind,
         );
+      if (pose.animation === "interact" && game.interactionTimer > 0) drawFpsContact(pose.frame);
+      if (pose.animation === "hurt") {
+        ctx.save();
+        applyHitRecoil(true);
+      }
       if (requested.animation === "death") {
         drawBody();
       } else if (behind) {
@@ -13773,6 +14610,7 @@
         if (layer !== "hidden") drawWeapon();
       }
       if (pose.animation === "parry") drawParrySparks(rig, true);
+      if (pose.animation === "hurt") ctx.restore();
       return true;
     }
 
@@ -13871,10 +14709,14 @@
       ctx.translate(x + p.w / 2, y + p.h);
       ctx.scale(flip, 1);
       if (blink) ctx.globalAlpha = 0.55;
+      if (animation === "hurt") applyHitRecoil(false);
       const rig = playerFrameWeaponRig(animation, frame, "side");
       const layer = weaponLayerForFrame(playerRosterEntry(), rig, "side");
       const drawBody = () =>
         drawAnimationSprite(bitmapAssets.akioModular, animation, frame, -48, -80, 96, 80);
+      if (game.interactionTimer > 0 && (animation === "interact" || game.interaction.carry)) {
+        drawSideContact(p, frame);
+      }
       if (!dying && layer === "behind-body") {
         drawPlayerWeapon(animation, frame);
         drawBody();
@@ -14165,19 +15007,25 @@
   function drawPickup(item) {
     if (!nearSideViewport(item.x - 20, 40)) return;
     const wave = game.settings?.reducedMotion ? 0 : Math.sin(game.elapsed * 3 + item.x);
-    const [light, body, shade] = PICKUP_COLORS[item.kind] || PICKUP_COLORS.health;
+    ctx.save();
+    ctx.translate(item.x, item.y + Math.round(wave * 2));
+    paintPickup(item.kind, wave);
+    ctx.restore();
+  }
+
+  function paintPickup(kind, wave = 0) {
+    const [light, body, shade] = PICKUP_COLORS[kind] || PICKUP_COLORS.health;
     const ink = "#180f1d", white = "#fff6cf", cord = "#b03528";
     const pixel = (x, y, w, h, color) => {
       ctx.fillStyle = color;
       ctx.fillRect(x, y, w, h);
     };
-    ctx.save();
-    ctx.translate(item.x, item.y + Math.round(wave * 2));
-    ctx.globalAlpha = 0.1 + wave * 0.04;
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha *= 0.1 + wave * 0.04;
     pixel(-10, -14, 20, 20, light);
     pixel(-8, -16, 16, 24, light);
-    ctx.globalAlpha = 1;
-    if (item.kind === "fragment") {
+    ctx.globalAlpha = alpha;
+    if (kind === "fragment") {
       pixel(-6, -12, 12, 18, ink);
       pixel(-5, -11, 10, 16, body);
       for (let y = -10; y <= 4; y += 14) {
@@ -14186,7 +15034,7 @@
       }
       for (let y = -7; y <= -3; y += 2) pixel(-3, y, 6, 1, shade);
       pixel(0, -1, 4, 4, cord);
-    } else if (item.kind === "tamahagane") {
+    } else if (kind === "tamahagane") {
       for (const [x, y] of [[-8, -4], [-4, -10], [0, -3]]) {
         pixel(x, y, 9, 7, ink);
         pixel(x + 1, y + 1, 7, 5, shade);
@@ -14194,7 +15042,7 @@
         pixel(x + 1, y + 2, 2, 3, light);
         pixel(x + 2, y + 1, 3, 1, white);
       }
-    } else if (item.kind === "ammo") {
+    } else if (kind === "ammo") {
       // Étui d'ofuda laqué de rouge, lié par une corde.
       pixel(-6, -10, 12, 15, ink);
       pixel(-5, -9, 10, 13, shade);
@@ -14209,7 +15057,7 @@
       pixel(-1, -3, 3, 4, white);
     } else {
       // Gourde de soin et urne cinéraire.
-      const healing = item.kind === "health";
+      const healing = kind === "health";
       pixel(-4, -13, 8, 6, ink);
       pixel(-3, -12, 6, 2, "#c3824b");
       pixel(-2, -10, 4, 3, body);
@@ -14233,7 +15081,6 @@
     const gleam = Math.round(2 + wave);
     pixel(6 - gleam, -13, gleam * 2 + 1, 1, light);
     pixel(6, -13 - gleam, 1, gleam * 2 + 1, white);
-    ctx.restore();
   }
 
   function drawOfuda(x, y, direction) {
@@ -14894,6 +15741,9 @@
       Array.from(row, (_, x) => (!open(x - 1, y) ? 1 : 0) | (!open(x + 1, y) ? 2 : 0)
         | (!open(x, y - 1) ? 4 : 0) | (!open(x, y + 1) ? 8 : 0)));
     interior.props = fpsWallProps(interior);
+    interior.wings = court ? [] : interior.cells
+      .filter(c => c.lit && c.phase < 0.21 && !interior.props.some(p => Math.hypot(p.x - c.x, p.y - c.y) < 0.8))
+      .map(c => ({ ...c, time: 0, spread: 0 }));
     interior.light = bakeFpsLight(interior);
     interior.wallTiles = mission.map.map((row, mapY) =>
       Array.from(row, (_, mapX) => fpsWallTileIndex({ mapX, mapY }, scheme)));
@@ -15011,6 +15861,7 @@
     for (const lantern of mission.lanterns || []) extra(lantern, [255, 128, 190], 0.4);
     for (const prop of interior.props) {
       // Même teinte sur le verre, le reflet et les parois voisines.
+      if (game.sceneryFires.has(prop.id)) extra(prop, [255, 108, 38], 0.34);
       const source = FPS_PROP_LIGHTS[prop.file];
       if (!source || game.brokenScenery.has(prop.id)) continue;
       const rgb = Number.parseInt(source.color.slice(1), 16);
@@ -15097,7 +15948,9 @@
     const left = Math.round(center - w / 2), top = ground - h;
     const opacity = ctx.globalAlpha;
     if (game.brokenScenery.has(prop.id)) {
-      drawFpsPropFloor(null, center, ground, w, depth, focal, 0);
+      const heat = (game.sceneryFires.get(prop.id)?.end || 0) - game.elapsed;
+      drawFpsPropFloor(heat > 0 ? FPS_PROP_LIGHTS["brasero-fer"] : null,
+        center, ground, w, depth, focal, clamp(heat, 0, 1) * opacity);
       drawSceneryDebris(prop, left, ground, w, true);
       return;
     }
@@ -15171,6 +16024,7 @@
     const focal = W / (2 * Math.tan(FOV / 2));
     const visible = [];
     if (mission && !game.settings?.reducedMotion) {
+      if (interior?.mission === mission) projectLampWings(interior, player, visible, cos, sin, focal);
       for (const flight of game.sceneryFlights) {
         if (flight.mission === mission) sceneryTrail(flight, player, visible);
       }
@@ -15194,6 +16048,10 @@
     }
     visible.sort((a, b) => b.depth - a.depth);
     for (let i = 0; i < visible.length; i++) {
+      if (visible[i].wing) {
+        drawFpsWing(visible[i], interior);
+        continue;
+      }
       if (visible[i].trail) {
         drawSceneryMote(visible[i].trail);
         continue;
@@ -15246,6 +16104,48 @@
       }
       ctx.restore();
     }
+  }
+
+  function updateLampWings(mission, dt) {
+    if (game.settings?.reducedMotion || fpsInterior?.mission !== mission) return;
+    const { x, y } = mission.player;
+    const radius = game.rangedViewTimer > 0 ? 4 : game.attackTimer > 0 ? 2.8 : 1.6;
+    for (const group of fpsInterior.wings) {
+      group.time += dt;
+      const alert = Math.hypot(group.x - x, group.y - y) < radius && lineOfSight(mission, x, y, group.x, group.y);
+      group.spread = approach(group.spread, alert ? 1 : 0, (alert ? 4 : 0.55) * dt);
+    }
+  }
+
+  function projectLampWings(interior, player, visible, cos, sin, focal) {
+    for (const group of interior.wings) {
+      if (Math.abs(group.x - player.x) > 7 || Math.abs(group.y - player.y) > 7) continue;
+      // L'envol entier tient dans une case vide, entre le plafond et les têtes.
+      for (let i = 0; i < 3; i++) {
+        const t = group.time * (1.6 + i * 0.42) + group.phase * TAU + i * 2;
+        const radius = 0.14 + i * 0.04 + group.spread * 0.16;
+        const dx = group.x - player.x + Math.cos(t) * radius;
+        const dy = group.y - player.y + Math.sin(t) * radius;
+        const depth = dx * cos + dy * sin;
+        if (depth < 0.68 || depth > 7) continue;
+        const center = W / 2 + (dy * cos - dx * sin) * focal / depth;
+        if (center < -20 || center > W + 20) continue;
+        const z = 0.75 + 0.055 * Math.sin(t * 2.3) + group.spread * 0.12;
+        visible.push({ wing: true, center, depth, y: H / 2 + (0.5 - z) * H / depth, beat: t * 8 });
+      }
+    }
+  }
+
+  function drawFpsWing({ center, depth, y, beat }, interior) {
+    const scale = H * 0.009 / depth;
+    ctx.save();
+    if (clipBillboardToDepth(center - 5 * scale, 10 * scale, depth, 5 * scale)) {
+      ctx.translate(Math.round(center), Math.round(y));
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = Math.min(1, (depth - 0.68) * 3, (7 - depth) / 2);
+      drawLampWing(0, 0, beat, interior.scheme.atlasId !== "feudal");
+    }
+    ctx.restore();
   }
 
   // Chaque source correspond au caisson de plafond et à sa tache au sol.
@@ -16655,7 +17555,7 @@
         dom.posture.classList.toggle("danger", pressure >= 75);
       }
     }
-    hudText(dom.ammo, game.ammo);
+    hudText(dom.ammo, game.ammoByType[rangedAmmoType(currentRangedWeapon())] ?? game.ammo);
     const campaignSeals = campaignSealState();
     hudText(dom.seals, campaignSeals.total > 0
       ? `${campaignSeals.completed}/${campaignSeals.total}`
@@ -16931,10 +17831,6 @@
 
   function applyPlayerLoadout(loadout, persist = false) {
     const previous = currentPlayerWeapon();
-    const previousRangedWeapon = arsenalWeaponById(game.loadout?.ranged);
-    if (game.ammoByType && previousRangedWeapon) {
-      game.ammoByType[rangedAmmoType(previousRangedWeapon)] = game.ammo;
-    }
     const normalized = normalizePlayerLoadout(loadout);
     game.loadout = normalized;
     if (!["primary", "secondary"].includes(game.activeWeaponSlot)) {
@@ -16951,7 +17847,7 @@
       0,
       nextCapacity,
     );
-    game.ammoByType[nextAmmoType] = game.ammo;
+    game.ammoByType[nextAmmoType] ??= game.ammo;
     if (persist) {
       try { window.KageSave?.setLoadout?.(normalized); } catch (_) { /* facultatif */ }
       persistAmmoMap();

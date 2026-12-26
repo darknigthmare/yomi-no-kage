@@ -14,6 +14,45 @@ async function audit() {
   const check = (v, tag) => { if (!v) throw Error(tag); };
   const broken = game.brokenScenery;
   const results = { areas: 0, side: 0, missions: 0, fps: 0, bursts: 0, walls: 0 };
+  const furniture = new Set();
+  results.fragments = results.fires = 0;
+  const { ctx, drawSceneryDebris } = sceneTest;
+  // Mesurer le rendu réel à largeur identique. Un éclat monte au-dessus
+  // du pied à l'impact puis tous retombent, y compris les panneaux en métal.
+  async function debris(item, fps) {
+    if (game.sceneryFires.has(item.id)) results.fires++;
+    const material = SCENERY_MATERIAL[item.file];
+    if (["fire", "cones", "spores"].includes(material) || item.file === "bassin-purification") return;
+    await requestBitmap(item.image).decode();
+    const reduced = game.settings.reducedMotion;
+    const hit = broken.get(item.id);
+    ctx.save();
+    ctx.resetTransform();
+    function render(age) {
+      ctx.clearRect(0, 0, 240, 240);
+      broken.set(item.id, { time: game.elapsed - age });
+      drawSceneryDebris(item, 88, 192, 64, fps);
+      const pixels = new Uint32Array(ctx.getImageData(0, 0, 240, 240).data.buffer);
+      const background = pixels[0]; // Le canevas du jeu est opaque.
+      return pixels.map(px => px === background ? 0 : px);
+    }
+    game.settings.reducedMotion = false;
+    const flying = render(0.18);
+    check(flying.some((px, i) => px && i < 145 * 240), "éclats absents · " + item.id);
+    const settled = render(1);
+    game.settings.reducedMotion = true;
+    const still = render(0.18);
+    if (!game.sceneryFires.has(item.id)) {
+      check(!settled.some((px, i) => px && (i < 155 * 240 || i > 195 * 240)), "hors sol · " + item.id);
+      check(still.every((px, i) => px === settled[i]), "éclats mobiles · " + item.id);
+    }
+    check(settled.some((px, i) => px && i >= 190 * 240), "sans appui · " + item.id);
+    ctx.restore();
+    broken.set(item.id, hit);
+    game.settings.reducedMotion = reduced;
+    furniture.add(item.file);
+    results.fragments++;
+  }
   const { side } = game;
   const score = game.score;
   const strike = () => {
@@ -73,6 +112,7 @@ async function audit() {
       breakScenery(item);
       check(near.attack && broken.has(item.id) && broken.size === before + 1, "impact unique · " + item.id);
       results.side++;
+      await debris(item, false);
       if (burst) results.bursts++;
     }
     side.enemies = originalEnemies;
@@ -111,7 +151,7 @@ async function audit() {
       mission.enemies = [];
       if (item === items[0]) {
         game.transition = game.attackCooldown = 0;
-        game.ammo = 2;
+        game.ammoByType[KageGame.getState().ammoType] = game.ammo = 2;
         KageGame.ranged();
         check(game.ammo === 1, "tir · " + item.id);
       } else if (item === items[1]) strike();
@@ -124,6 +164,7 @@ async function audit() {
       breakFpsScenery(mission, 1.2);
       check(broken.has(item.id), "visée · " + item.id);
       results.fps++;
+      await debris(item, true);
       if (SCENERY_BURSTS[SCENERY_MATERIAL[item.file]]) results.bursts++;
     }
   }
@@ -131,6 +172,7 @@ async function audit() {
   await KageGame.start({ continue: true });
   const restored = sceneTest.game.brokenScenery;
   check([...broken.keys()].every(id => restored.get(id) === -1), "reprise sans répéter la détonation");
+  results.models = furniture.size;
   return results;
 }
 
@@ -214,6 +256,84 @@ async function chains(dt) {
   return { ...counts, materials: [...materials].sort(), total: broken.size };
 }
 
+async function fires() {
+  const { setCurrentSideArea, breakScenery, updateSceneryFires, updateSceneryFlights, enterFps,
+    currentMission, fpsInteriorFor, currentFpsMaterialScheme, persistRunProgress } = sceneTest;
+  const check = (v, tag) => { if (!v) throw Error(tag); };
+  await KageGame.start();
+  const g = sceneTest.game;
+  const area = KageLevels.areas["castle-donjon"];
+  setCurrentSideArea(area.id, null, true);
+  g.transition = 0;
+  g.settings.reducedMotion = true;
+  g.side.enemies = [];
+  const src = area.props.find(p => p.x === 592);
+  const x = src.x + src.width / 2;
+  breakScenery(src);
+  const end = g.sceneryFires.get(src.id).end;
+  check(end === g.elapsed + 8, "durée à sec");
+  KageGame.pause();
+  KageGame.debug.step(0.2);
+  check(end === g.elapsed + 8, "temps arrêté");
+  KageGame.pause();
+  for (let i = 0; i < 120; i++) KageGame.debug.step(1 / 60);
+  check(g.sceneryFires.size === 4, "incendie du tonneau, du banc et du saké");
+  const guard = { x: x - 6, y: 265, w: 16, h: 35, hp: 100, attack: 1 };
+  const boss = { ...guard, boss: true }, high = { ...guard, y: 200 }, blocked = { ...guard, x: x + 12 };
+  g.side.enemies = [guard, boss, high, blocked];
+  area.portals.push({ type: "side", collision: "solidDoor", x: x + 11, blockWidth: 6 });
+  updateSceneryFires();
+  area.portals.pop();
+  check(!guard.attack && guard.hurtTimer > 0 && guard.knockbackVx > 0 && guard.hp === 100
+    && boss.attack && high.attack && blocked.attack, "traversée en 2D");
+  guard.attack = 1;
+  guard.hurtTimer = 0;
+  updateSceneryFires();
+  check(guard.attack && !blocked.attack, "pas de blocage en boucle et porte rouverte");
+  persistRunProgress();
+  await KageGame.start({ continue: true });
+  const next = sceneTest.game;
+  check(next.sceneryFires.size === 4 && next.sceneryFires.get(src.id).end === end
+    && Math.abs(next.elapsed + 6 - end) < 0.001 && !next.sceneryFlights.length, "reprise du temps restant");
+  const wet = KageLevels.areas["bamboo-hollow-path"];
+  setCurrentSideArea(wet.id, null, true);
+  const lamp = wet.props.find(p => p.file === "votive-lanterns" && p.x === 1053);
+  breakScenery(lamp);
+  check(next.sceneryFires.get(lamp.id).end === next.elapsed + 4, "pluie");
+  next.elapsed += 4;
+  updateSceneryFires();
+  check(!next.sceneryFires.has(lamp.id) && next.sceneryFires.size === 4, "fin sous la pluie");
+
+  function room(index) {
+    enterFps(index, false);
+    const m = currentMission();
+    next.transition = 0;
+    m.enemies = [];
+    return [m, fpsInteriorFor(m, currentFpsMaterialScheme()).props];
+  }
+  const [lab, props] = room(10);
+  const generator = props.find(p => p.x === 4.5 && p.y === 14.24);
+  breakScenery(generator, lab);
+  check(next.sceneryFires.has(generator.id), "surchauffe");
+  breakScenery(props.find(p => p.x === 2.24 && p.y === 12.76), lab);
+  check(next.sceneryFires.has(generator.id), "jet bloqué par le mur");
+  updateSceneryFlights(0.7);
+  check(!next.sceneryFires.has(generator.id), "refroidissement par la pompe");
+  const [vault, inside] = room(8);
+  const brazier = inside.find(p => p.x === 2.5 && p.y === 11.76);
+  breakScenery(brazier, vault);
+  const patrol = { x: 2.5, y: 11.4, hp: 100, attack: 1 };
+  vault.enemies = [patrol, { ...patrol, boss: true }];
+  updateSceneryFires();
+  check(!patrol.attack && patrol.knockbackY < 0 && vault.enemies[1].attack, "traversée FPS");
+  next.elapsed += 8;
+  updateSceneryFires();
+  check(!next.sceneryFires.size, "expiration même après le changement de lieu");
+  const save = KageSave.setProgress({ elapsed: next.elapsed,
+    sceneryFireEnds: { [src.id]: next.elapsed + 9, [generator.id]: next.elapsed, inconnu: next.elapsed + 2 } });
+  check(!Object.keys(save.sceneryFireEnds).length, "durées ou identifiants invalides");
+}
+
 async function barriers() {
   await KageGame.start();
   const { game, setCurrentSideArea, breakScenery, updateSceneryFlights, enterFps } = sceneTest;
@@ -283,7 +403,7 @@ async function barriers() {
           updateSideProjectiles, enterFps, currentMission, fpsInteriorFor, currentFpsMaterialScheme,
           fpsAtlasBitmap, requestBitmap, isFpsWalkableCell, breakFpsScenery, lineOfSight,
           beginPlayerAttack, resolvePlayerAttack, canOccupyFps, nextSceneryFlight, updateSceneryFlights,
-          ctx, sceneryTrail, drawSceneryMote };
+          ctx, sceneryTrail, drawSceneryMote, drawSceneryDebris, updateSceneryFires, persistRunProgress };
         window.KageGame =`);
       await route.fulfill({ response, body });
     });
@@ -294,12 +414,14 @@ async function barriers() {
     assert.deepEqual(errors, []);
     assert.deepEqual([report.areas, report.side, report.missions, report.fps, report.bursts], [28, 178, 17, 244, 228]);
     assert.ok(report.walls >= 215);
+    assert.deepEqual([report.models, report.fragments, report.fires], [20, 277, 108]);
     console.log("Décors réactifs OK", report);
     const fast = await page.evaluate(chains, 1 / 60);
     assert.deepEqual(await page.evaluate(chains, 0.033), fast);
     assert.deepEqual([fast.side, fast.fps, fast.max], [28, 17, 3]);
     assert.deepEqual(fast.materials, ["arc", "fire", "impact", "mist", "spores"]);
     await page.evaluate(barriers);
+    await page.evaluate(fires);
     assert.deepEqual(errors, []);
     console.log("Chaînes à 60 Hz et à 33 ms avec mouvement réduit", fast);
   } finally { await browser.close(); }

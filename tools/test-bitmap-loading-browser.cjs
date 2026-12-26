@@ -79,7 +79,7 @@ async function checkAnimationContinuity(browser, url) {
     const writes = observer.takeRecords().length;
     observer.disconnect();
     game.health = 71.2;
-    game.ammo = 3;
+    game.ammoByType[KageGame.getState().ammoType] = game.ammo = 3;
     updateHud();
     const hud = ["hud-health-text", "hud-ammo"].map(id => document.getElementById(id).textContent);
 

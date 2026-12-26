@@ -157,6 +157,7 @@
         takenPickupIds: [],
         openedSupplyIds: [],
         brokenSceneryIds: [],
+        sceneryFireEnds: {},
         consumedCheckpointIds: [],
         defeatedEnemyIds: [],
         legacySealIds: [],
@@ -331,6 +332,13 @@
     const defaults = defaultProfile();
     const source = migrate(raw);
     const unlockedWeapons = normalizeWeaponUnlocks(source.unlocks?.weapons);
+    const elapsed = number(source.progress?.elapsed, 0, 0, 99999999);
+    const brokenSceneryIds = uniqueStrings(source.progress?.brokenSceneryIds).slice(0, 512);
+    // Horloge de la partie, y compris lors d'une simple sauvegarde du chrono.
+    const fires = source.progress?.sceneryFireEnds;
+    const sceneryFireEnds = Object.fromEntries(brokenSceneryIds
+      .filter(id => Number.isFinite(fires?.[id]) && fires[id] > elapsed && fires[id] <= elapsed + 8)
+      .map(id => [id, fires[id]]));
     return {
       schema: SAVE_SCHEMA,
       revision: number(source.revision, 0, 0, 999999999),
@@ -350,7 +358,7 @@
         seals: number(source.progress?.seals, defaults.progress.seals, 0, 99),
         kills: number(source.progress?.kills, defaults.progress.kills, 0, 99999),
         score: number(source.progress?.score, defaults.progress.score, 0, 999999999),
-        elapsed: number(source.progress?.elapsed, defaults.progress.elapsed, 0, 99999999),
+        elapsed,
         timeByAct: normalizeActTimes(source.progress?.timeByAct),
         duelTimes: normalizeDuelTimes(source.progress?.duelTimes, /^mb-\d\d-[a-z0-9-]+$/),
         oathTimes: normalizeDuelTimes(source.progress?.oathTimes, /^boss-\d\d-[a-z0-9-]+$/),
@@ -360,7 +368,8 @@
         visitedAreas: uniqueStrings(source.progress?.visitedAreas).slice(0, 64),
         takenPickupIds: uniqueStrings(source.progress?.takenPickupIds).slice(0, 512),
         openedSupplyIds: uniqueStrings(source.progress?.openedSupplyIds).slice(0, 64),
-        brokenSceneryIds: uniqueStrings(source.progress?.brokenSceneryIds).slice(0, 512),
+        brokenSceneryIds,
+        sceneryFireEnds,
         consumedCheckpointIds: uniqueStrings(source.progress?.consumedCheckpointIds).slice(0, 128),
         defeatedEnemyIds: uniqueStrings(source.progress?.defeatedEnemyIds).slice(0, 1024),
         legacySealIds: uniqueStrings(source.progress?.legacySealIds).slice(0, 2),

@@ -6,7 +6,6 @@
 const assert = require("node:assert/strict");
 const { game, levels, debug, walk, tap, chooseDifficulty } = require("./combat-harness.cjs");
 const difficulty = process.argv.find(arg => arg.startsWith("--difficulty="))?.split("=")[1] || "standard";
-chooseDifficulty(difficulty);
 const dt = process.argv.includes("--60hz") ? 1 / 60 : 0.033;
 const damage = process.argv.includes("--damage");
 const center = actor => actor.x + actor.w / 2;
@@ -19,6 +18,13 @@ async function clearArea(id) {
   assert.equal(state.difficulty, difficulty);
   if (!damage) state = debug.setPlayerCombat({ invulnerable: 100 });
   assert.equal(state.sideAreaId, id);
+  return fightSide(state, { damage });
+}
+
+function fightSide(state, { damage, exposeAfterCheckpoint = false, ranged = false, step = debug.step }) {
+  let exposed = exposeAfterCheckpoint;
+  const id = state.sideAreaId;
+  const before = state.kills;
   const reach = debug.progressionSnapshot().melee.sideReach;
   const count = levels.areas[id].enemies.length;
   let previousHP = Infinity;
@@ -29,7 +35,7 @@ async function clearArea(id) {
     const living = debug.areaSnapshot().enemies.filter(e => !e.dead);
     if (!living.length) {
       walk(null);
-      assert.equal(state.kills, count, id);
+      assert.equal(state.kills - before, count, id);
       return state;
     }
     const hp = living.reduce((total, e) => total + e.hp, 0);
@@ -51,14 +57,25 @@ async function clearArea(id) {
       && distance(e) < 120 && Math.abs(p.y + p.h - e.feetY) < 55);
     // Comme dans le parcours FPS, renouveler la garde avant que le pas
     // suivant dépasse la fin de la fenêtre. Un test séparé mesure un appui isolé.
-    if (threat && state.parryTimer <= dt) tap("u");
-    else if (Math.abs(dx) < reach && Math.abs(dy) < 46 && state.stamina > 10 && !state.attackTimer) tap("j");
-    state = debug.step(dt);
+    if (!exposed) {
+      if (threat && state.parryTimer <= dt) tap("u");
+      else if (Math.abs(dx) < reach && Math.abs(dy) < 46 && state.stamina > 10 && !state.attackTimer) tap("j");
+      else if (ranged && state.ammo && Math.abs(dx) < 290 && Math.abs(dx) > reach && Math.abs(dy) < 34
+        && p.facing === Math.sign(dx) && !state.attackTimer) tap("k");
+    }
+    const hpBefore = state.health;
+    const checkpoint = state.checkpoint;
+    state = step(dt);
+    if (state.health < hpBefore) exposed = false;
+    if (exposeAfterCheckpoint && !checkpoint && state.checkpoint) exposed = true;
   }
   assert.fail(`${id} encore occupée après 90 secondes`);
 }
 
-(async () => {
+module.exports = { fightSide };
+
+if (require.main === module) (async () => {
+  chooseDifficulty(difficulty);
   await new Promise(setImmediate);
   assert.ok(debug.assetStatus().roster.ready);
   const { linearRoute } = levels.campaignRuntime;

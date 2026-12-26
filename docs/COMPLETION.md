@@ -2,7 +2,7 @@
 
 [Les sept actes en 2D et en FPS](parcours-2d-fps.jpg) · [Chronique à 100 %](chronique-100.jpg) · [Bestiaire de campagne](bestiaire-campagne.jpg) · [Bestiaire des annexes](bestiaire-annexes.jpg) · [Les cinq sauvetages](sauvetages.jpg) · [Leurs personnages](bestiaire-sauvetages.jpg) · [Le défi des treize](defi-des-treize.jpg) · [La météo et la procession](meteo-et-procession.jpg)
 
-**La campagne alpha atteint sa fin en trois traversées assistées.** Il reste à vérifier la durée et l’équilibrage en partie naturelle. La référence visuelle est celle du dépôt, avec les profils historiques et les contraintes de la [vague 02](FPS_AUTHORED_VAGUE_02.md). La [feuille de route](../GAME_DESIGN_ROADMAP.md) fixe les critères de la version 1.0.
+**La campagne alpha atteint sa fin dans 12 parcours continus automatisés avec dégâts et économie actifs.** Il reste à vérifier la durée et l’équilibrage en partie naturelle. La référence visuelle est celle du dépôt, avec les profils historiques et les contraintes de la [vague 02](FPS_AUTHORED_VAGUE_02.md). La [feuille de route](../GAME_DESIGN_ROADMAP.md) fixe les critères de la version 1.0.
 
 ## Où suivre les chiffres
 
@@ -174,6 +174,21 @@ La chasse réutilise dix cours du refuge. Neuf géants ont deux phases et le Kan
 
 La simulation des combats utilise les commandes clavier et la visée tactile, avec l’équipement de départ. Le test lit les coordonnées et l’état d’attaque des adversaires. Il conserve les dégâts, les positions de départ et les comportements du jeu. Il vérifie les 13 duels, les six serments, les cinq alliances, les dix chasses et une traversée des six salles à deux cadences, 33 ms et 16,67 ms par pas. Le test séparé de la chronique force aussi les cas d’échec et de reprise.
 
+## [Campagne continue et économie du refuge](economie.jpg)
+
+Les douze parcours partent d’une sauvegarde neuve et enchaînent les 28 zones et les sept missions principales jusqu’au générique. À chaque passage, le pilote élimine les 209 ennemis, active les 28 foyers, obtient les sept sceaux et réclame les quatre contrats. Il garde ses blessures, son équipement et ses ressources entre les lieux. Il n’utilise ni téléportation ni réduction des PV ennemis.
+
+Le pilote se déplace au clavier et vise en lisant les positions et la grille. Il laisse passer un premier coup dans chaque zone et, si possible, un autre après le foyer. Il lit ensuite l’état des attaques pour parer. Les deux stratégies utilisent le katana et les kunais en FPS. La seconde tire également en 2D et achète des munitions au refuge. Les essais à 33 et 16,67 ms donnent les mêmes minimums de vie.
+
+| Minimum de PV sur 100 | Récit | Équilibré | Vétéran |
+|---|---:|---:|---:|
+| Katana en 2D, sans achat de munitions | 65,50 | 50,72 | 38,40 |
+| Katana et kunais en 2D, 20 recharges | 51,21 | 30,30 | 12,88 |
+
+Les 5 530 mon garantis et les 780 mon des contrats couvrent les 1 650 mon des installations. Les deux stratégies atteignent le niveau 5 dans les quatre bâtiments et le rang +5 au katana sans rejouer une zone. Avec 56 tirs et aucun achat de munitions, il reste 4 660 mon. Avec 300 à 302 tirs, les recharges coûtent 2 175 à 2 220 mon et laissent 2 440 à 2 485 mon. Selon le parcours, Akio consomme 12 à 14 des 14 provisions disponibles.
+
+Ce contrôle porte sur la route principale. Les trois traversées assistées décrites dans le tableau suivant restent utiles pour isoler les transitions et la persistance. Les missions annexes, la durée de découverte et les erreurs de visée humaines peuvent changer ces résultats.
+
 ## Mesures de la version locale
 
 | Domaine | Résultat | Portée de la vérification |
@@ -190,6 +205,10 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | [Peuplement 2D](decors-2d.jpg) | 830 placements et 120 modèles sur les 28 zones | 278 ajouts, dont 214 utilisent les [16 nouveaux dessins](objets-du-quotidien.jpg). Hors fonds et portes, la couverture de la route passe de 51,44 % à 67,14 %. Les intervalles libres de 128 px ou plus passent de 151 à 57. |
 | [Abords des portes](raccords-seuils.jpg) | 13 ajouts après les [24 précédents](seuils-2d.jpg) | Avec les entrées visibles, les intervalles de 128 px ou plus passent de 12 à 4 puis à 0. En compatibilité, [13 portillons](portillons-2d.jpg) évitent les chevauchements. |
 | [Décors réactifs](decors-reactifs.jpg) | 178/178 objets dans 28 zones, 244/244 dans 17 intérieurs | 228 effets de zone directs. Contrôle de la portée, des obstacles et de la reprise des 422 destructions. Les réserves, les appuis et les arènes du refuge sont exclus. |
+| [Éclats et incendies](incendies.jpg) | 277/277 objets de 20 modèles, 108 sources directes de feu | Projection, contact avec le sol et arrêt des éclats. Interruption unique par garde et par foyer, pluie, refroidissement, obstacle et reprise de sauvegarde. Certains équipements peuvent à la fois brûler et se fragmenter. |
+| [Habitants et faune](monde-vivant.jpg) | 92 groupes dans les 28 zones, 214 essaims dans les 17 intérieurs | Vérification des limites des parcours, des réactions et du retour au calme. Quatre parcours en hauteur. Les 21 arènes restent dégagées. |
+| [Gestes spécialisés](gestes-akio.jpg) | 44 armes, huit séries de frappes et 18 types d’interactions | 1 584 poses de combo, 1 056 de permutation, 528 en sprint, 108 de contact et huit contrôles du recul. Les commandes activent les 25 cibles manuelles, les sept caches et les dix lanternes. |
+| [Ravitaillement](economie.jpg) | 80 objets ordinaires, 28 réserves et dix armes de tir | Stock plein, changement de capacité, fonds insuffisants, sauvegarde après achat et navigation à la manette simulée sur trois formats. |
 | [Réactions en chaîne](chaines.jpg) | 90/90 essais, 45 lieux à deux cadences | 103 objets atteints à chaque passage, dont 58 par propagation. Contrôle de la pause, du mouvement réduit, du retour de sauvegarde et de la fermeture des portes pendant le trajet. |
 | [Tactiques de groupe](tactiques.jpg) | 2D et FPS à 33 et 16,67 ms | Alerte de proximité, relève au contact, tir bloqué par un allié en mouvement, recul et contournement. Les groupes sont placés pour isoler chaque comportement. |
 | [Réserves](reserves.jpg) | 28/28 zones | Frappe dans les deux sens, tir traversant, porte fermée, stock plein, retour dans la zone, reprise et collecte unique. |
@@ -215,7 +234,7 @@ La simulation des combats utilise les commandes clavier et la visée tactile, av
 | Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 26 signaux d’interaction | 201 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
 | [Rendu tactile](AUDIT_VISUEL.md#mesures-de-rendu-tactile) | 25/25 comparaisons identiques au pixel près | Comparaison avec et sans cache sous Chromium. Vérification des raccourcis, orages et extinctions de quatre sources. La mesure facultative en jeu couvre les 120 derniers intervalles par vue. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](petits-ecrans.jpg) sur 16 formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 64 configurations Chromium. Les 992 zones tactiles font au moins 44 × 44 pixels. [Riposte à deux doigts](riposte-tactile.jpg), bascule de course en 2D et permutation pendant la marche. |
-| Chargement | 35,96 Mo puis environ 7,1 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Chargement | 35,96 Mo puis 7,15 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
 | Distribution | 5 109/5 109 URL locales accessibles | Les 16 accessoires, les coordonnées du joug d’Aka-Ushi, le catalogue et les deux versions du registre du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 En FPS, le pilote lit la grille et l’état des attaques. Il alterne katana et kunais à intervalles de 180 ms ou combat au katana seul à intervalles de 120 ms en laissant passer un premier coup. Le minimum observé en Vétéran est de 57,8 PV dans la Matrice du Yomi à 60 Hz. L’essai a révélé un chargeur qui cherchait encore un flanc à portée de frappe et des tireurs incapables de se défendre au contact. Les deux comportements sont corrigés. Ces essais indépendants ne mesurent ni la difficulté ressentie ni l’épuisement des ressources en campagne continue.
@@ -258,6 +277,8 @@ node tools/test-fps-campaign-combat.cjs
 node tools/test-fps-campaign-combat.cjs --60hz
 node tools/test-side-bosses.cjs
 node tools/test-enemy-tactics.cjs
+node tools/test-campaign-economy.cjs
+node tools/test-campaign-economy.cjs --60hz
 node tools/test-fps-walkthrough.cjs
 node tools/test-fps-walkthrough.cjs --60hz
 node tools/audit-completion.mjs --json
@@ -287,7 +308,7 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, les tactiques de groupe, les dix boss en situation isolée et 27 suites Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 29 suites Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 
