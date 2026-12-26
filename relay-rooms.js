@@ -41,11 +41,73 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const index = id => window.KageLevels.campaignRuntime.linearRoute.indexOf(id);
   const mark = id => "relay:" + id;
+  const UNDERGROUND = [
+    ["Mines de Kai", "Mine des braises", "Four des guetteurs", "Galerie du cèdre noir"],
+    ["Sources de Shigure", "Grotte du premier souffle", "Puits des échos", "Nef des trois cloches"],
+    ["Canaux de Tsuru", "Chambre des digues", "Citerne noyée", "Cave du meunier", "Réservoir des semences"],
+    ["Caves de Kurokawa", "Conduites de la brasserie", "Réseau des puits", "Citernes du marché", "Aqueduc du rempart"],
+    ["Cryptes du château", "Crypte des gardes", "Tombe des calligraphes", "Caveau des armes", "Trésor du daimyō", "Crypte du passage"],
+    ["Tunnels de Tokyo", "Bunker des réfugiés", "Voie de secours", "Abri sanitaire", "Tunnel des chercheurs"],
+    ["Sous-sols de Neo-Edo", "Conduit orbital", "Ligne des enseignes", "Entretien du maglev", "Bastion de silice", "Noyau fantôme"],
+  ];
+  const ARCHIVES = [
+    "Les mineurs allumaient deux brasiers pour annoncer le dernier retour.",
+    "Sous les puits, les carillons portent les voix d’un village à l’autre.",
+    "Une vanne cachée a sauvé les semences de la grande crue.",
+    "Les familles des deux rives se partageaient une même source.",
+    "Le clan pesait les offrandes avant de descendre dans les cryptes.",
+    "La dernière rame a franchi le tunnel pendant une coupure de courant.",
+    "Dans le bruit du réseau, on entend encore les cloches de Shigure.",
+  ];
+  // Chaque reliquaire conserve une trace locale. Les sept textes d'ouverture
+  // du journal donnent le contexte dès la première découverte dans l'acte.
+  const ENGRAVINGS = [
+    "Deux mains d’enfant ont dessiné le soleil dans la suie.",
+    "Dix-sept traits au charbon. Dix-sept mineurs remontés.",
+    "La racine du vieux cèdre a poussé autour d’une pioche.",
+    "Le premier carillon est né d’un éclat de sabre.",
+    "Si tu entends trois notes, attends-moi sous le pont.",
+    "La lune se dédouble au fond de la source. Une moitié reste ici.",
+    "La digue a tenu. Les pieux du pont y sont tous passés.",
+    "Ici, le 8e jour des pluies, l’eau nous arrivait au menton.",
+    "Un tour de roue pour la farine, un autre pour les poissons.",
+    "Ne cuis pas le riz de ce sac. C’est la récolte de l’an prochain.",
+    "Le maître brasseur a vidé ses fûts pour recueillir l’eau claire.",
+    "Quatre voisines ont tiré la corde pendant toute une nuit.",
+    "Chaque étal a donné une louche de riz aux porteurs d’eau.",
+    "L’aqueduc passe sous les remparts. Le tracé finit dans une chambre.",
+    "Mon frère a laissé sa cuirasse pour remonter un blessé.",
+    "Ume a recopié les noms avant que l’encre ne disparaisse.",
+    "Les gardes de ces sabres servaient autrefois de monnaie.",
+    "Le trésor du clan tenait dans trois sacs de millet.",
+    "Le poids de la dernière offrande a fait trembler la pierre.",
+    "Nous avons branché les récepteurs sur une seule batterie.",
+    "Le conducteur est reparti à pied chercher les derniers passagers.",
+    "La génératrice alimente encore deux couveuses du premier étage.",
+    "Échantillon 17. Le champignon réagit au son des cloches.",
+    "Les serres ont fleuri le jour où le ciel artificiel s’est éteint.",
+    "Quand le réseau tombe, les étals s’éclairent à la bougie.",
+    "Une rame vide revient chaque nuit avec un bouquet sur le siège 4.",
+    "Les cloches enregistrées ici sont plus anciennes que le serveur.",
+    "Au cœur du signal, une voix récite les dix-sept noms de Kai.",
+  ];
+  const MINE_FLOOR = 291;
+  const gate = 901;
+  const tones = ["Grave", "Médium", "Aigu"];
+  const amplitudes = [5, 3, 7];
+  const weights = [2, 3, 5];
+  const pressure = [3, -2, 4];
+  const pattern = n => [4, 2, 1].map(bit => n & bit ? "●" : "○").join("");
 
   function record(id, profile) {
-    const [title, token] = NAMES[index(id)];
-    const { visited, open, prize, service } = profile.decisions?.[mark(id)] || {};
-    return { title, token, visited, open, prize, service };
+    const i = index(id);
+    const [title, token] = NAMES[i];
+    const { visited, open, prize, service, below, unlocked, vault } = profile.decisions?.[mark(id)] || {};
+    const act = window.KageLevels.areas[id].actOrder - 1;
+    const sub = i - UNDERGROUND.slice(0, act).reduce((n, a) => n + a.length - 1, 0);
+    const cellar = UNDERGROUND[act][sub + 1];
+    return { title, token, visited, open, prize, service, below, unlocked, vault, cellar, act, sub,
+      inscription: vault ? ARCHIVES[act] : null, engraving: vault ? ENGRAVINGS[i] : null };
   }
 
   function store(room, field, profile = window.KageSave.load()) {
@@ -62,12 +124,13 @@
     const era = area.environmentIndex, type = era === 3 ? 1 : era === 4 ? 2 : 0;
     const left = Boolean(i % 2);
     const lift = left ? 193 : 492;
+    const hatch = left ? 298 : 374;
     const desk = left ? 414 : 241;
     const glyphs = left ? [296, 403, 505] : [123, 236, 344];
     const route = [0, 1, 2].map(n => (i + (i % 5 < 3 ? n : 2 * n)) % 3);
     if (!type) route.pop();
     const room = {
-      ...record(id, window.KageSave.load()), id, kind, i, era, type, prop, lift, desk, glyphs,
+      ...record(id, window.KageSave.load()), id, kind, i, era, type, prop, lift, desk, glyphs, hatch,
       route, step: 0, lights: [1, 4, 5, 2][i % 4], transition: null, clock: 0, motion: 0,
       toast: "", timer: 0, camera: 0, coyote: 0, jump: 0,
       player: { w: player.w, h: player.h, x: DOOR + 29 - player.w / 2, y: LOW - player.h,
@@ -90,6 +153,7 @@
   function nearest(room) {
     const { player: p, service, kind, lift, desk, type } = room;
     if (!p.grounded || room.transition) return null;
+    if (room.mine) return mineTarget(room);
     const near = (x, reach = 33) => Math.abs(p.x + p.w / 2 - x) <= reach;
     const up = upper(room);
     if (near(lift, 37)) {
@@ -98,6 +162,7 @@
     }
     if (!up) {
       if (near(DOOR, 42)) return { key: "exit", x: DOOR, label: "Sortir dans la rue" };
+      if (near(room.hatch, 40)) return { key: "hatch", x: room.hatch, label: "Descendre · " + room.cellar };
       if (near(desk, 46)) return { key: "service", x: desk, label: service ? "Examiner le comptoir" : SERVICES[kind] };
     } else {
       if (!room.open) {
@@ -111,6 +176,7 @@
   }
 
   function instruction(room) {
+    if (room.mine) return mineHint(room);
     if (room.transition) return room.transition.up ? "Montée à l’étage" : "Retour au rez-de-chaussée";
     if (room.prize) return "Souvenir obtenu · " + room.token;
     if (room.open) {
@@ -118,7 +184,7 @@
       if (room.player.x > 585 && !upper(room)) return "Reviens à gauche pour remonter";
       return upper(room) ? "Passage à droite · Saute la brèche jusqu’au coffre" : "Rejoins le passage à l’étage";
     }
-    if (!upper(room)) return ["Monte à l’échelle", "Prends l’ascenseur", "Emprunte le portique"][room.type] + " · Étage";
+    if (!upper(room)) return ["Monte à l’échelle", "Prends l’ascenseur", "Emprunte le portique"][room.type] + " · Trappe ▼ vers le sous-sol";
     if (room.type === 1) return "Allume les trois voyants · Chaque bouton inverse ses voisins et lui-même";
     return KEYS[room.type] + " · " + room.route.map((n, i) => (i < room.step ? "✓ " : "") + SYMBOLS[n]).join(" → ");
   }
@@ -131,6 +197,24 @@
       return;
     }
     if (at.key === "exit") return true;
+    if (at.key === "hatch" || at.key === "surface") {
+      if (at.key === "hatch") {
+        room.mine = createMine(room);
+        if (!room.below) store(room, "below");
+      } else {
+        room.mine = null;
+        room.timer = 0;
+        if (room.vault) setMessage(room, "Retour au relais · Sortie à gauche");
+      }
+      const { player: p, mine } = room;
+      room.jump = room.coyote = room.camera = 0;
+      if (mine) room.timer = 0;
+      Object.assign(p, { x: (mine ? 82 : room.hatch) - p.w / 2, y: (mine ? MINE_FLOOR : LOW) - p.h,
+        vx: 0, vy: 0, grounded: true, facing: mine ? 1 : -1 });
+      play("playObjectiveCue", "hatch");
+      return;
+    }
+    if (room.mine) return useMine(room, at, game.settings.reducedMotion, play);
     if (at.key === "lift") {
       const up = !upper(room);
       room.transition = { up, age: 0, startX: room.player.x, duration: game.settings.reducedMotion ? 0.06 : [0.83, 1, 0.42][room.type] };
@@ -192,6 +276,17 @@
     if (!reduced) room.motion += dt;
     if (room.open) room.panel = reduced ? 1 : Math.min(1, room.panel + dt * 2.6);
     room.timer = Math.max(0, room.timer - dt);
+    const mine = room.mine;
+    if (mine) {
+      if (room.unlocked) mine.door = reduced ? 1 : Math.min(1, mine.door + dt * 2);
+      if (!room.unlocked && mine.timer > 0) {
+        mine.timer = Math.max(0, mine.timer - dt);
+        if (!mine.timer) {
+          mine.step = 0;
+          setMessage(room, "Panne · Réarme le générateur à gauche");
+        }
+      }
+    }
     const t = room.transition;
     if (t) {
       t.age += dt;
@@ -212,7 +307,9 @@
       const before = p.x;
       p.vx = dir * (fast ? 176 : 130);
       if (dir) p.facing = dir;
-      p.x = clamp(p.x + p.vx * dt, 28, (room.panel === 1 ? END - 28 : 573) - p.w);
+      const limit = mine ? (mine.door === 1 ? mine.width - 22 : gate - 8)
+        : (room.panel === 1 ? END - 28 : 573);
+      p.x = clamp(p.x + p.vx * dt, 28, limit - p.w);
       const x = p.x + p.w / 2;
       if (p.grounded) {
         const prev = p.walkDistance;
@@ -222,7 +319,13 @@
       p.vy += 590 * dt;
       p.y += p.vy * dt;
       p.grounded = false;
-      const floor = foot <= HIGH && (x <= 674 || x >= 729) ? HIGH : LOW;
+      let floor = foot <= HIGH && (x <= 674 || x >= 729) ? HIGH : LOW;
+      if (mine) {
+        floor = MINE_FLOOR;
+        for (const deck of mine.decks) {
+          if (foot <= deck.y && Math.abs(x - deck.x) <= deck.w / 2 && deck.y < floor) floor = deck.y;
+        }
+      }
       if (p.y + p.h >= floor) {
         if (p.vy > 90) play("playLanding", room.type ? "metal" : "wood", 0.5);
         p.y = floor - p.h;
@@ -230,7 +333,143 @@
         p.grounded = true;
       }
     }
-    room.camera = Math.round(clamp(p.x + p.w / 2 - 339, 0, room.open ? END - 640 : 0));
+    room.camera = Math.round(clamp(p.x + p.w / 2 - 339, 0, mine ? mine.width - 640 : room.open ? END - 640 : 0));
+  }
+
+  // Les galeries ont toujours un itinéraire bas continu. Si une réception est
+  // manquée, on retrouve la première marche et l'une des sorties sans dégât.
+  function createMine(room) {
+    const { act, sub, i } = room;
+    const decks = [];
+    function ascent(center, steps, direction, rise, run) {
+      const path = [];
+      for (let n = 1; n <= steps; n++) {
+        const x = center - direction * (steps - n) * run;
+        const deck = { x, y: MINE_FLOOR - n * rise, w: n === steps ? 93 : run - 5 };
+        path.push(deck);
+        decks.push(deck);
+      }
+      return path;
+    }
+    const direction = (act + sub) % 2 ? -1 : 1;
+    const gallery = ascent(468 + (sub % 3 - 1) * 24, 3 + (i % 2), direction, 25 + act % 5, 62);
+    const reserve = ascent(1198 + (sub % 3 - 1) * 19, 4 + ((act + i) % 2), -direction, 28, 64);
+    // Dans le réservoir et la crypte, un contrepoids soulève la console orientale.
+    const eastern = act === 2 || act === 4 ? ascent(806, 2, 1, 26, 61) : null;
+    const nodes = [{ x: 167, y: MINE_FLOOR }, gallery.at(-1), eastern?.at(-1) || { x: 806, y: MINE_FLOOR }];
+    const target = [0, 0, [5, 7, 9, 8][sub], 0, [5, 8, 7][sub % 3], 0, [6, 2, 1, 4, 3][sub]][act];
+    return {
+      width: 1580 + (sub % 3) * 53, decks, nodes, gallery, reserve, eastern,
+      hatch: 82, step: 0, timer: 0, door: room.unlocked ? 1 : 0, carried: false,
+      lamps: 0, value: 0, target, tone: [0, 1, 2].map(n => (sub + n * 2 + 1) % 3),
+      pipes: [0, 1, 2].map(n => (n + sub) % 3 + 1),
+    };
+  }
+
+  function mineTarget(room) {
+    const { player: p, mine: m, act } = room;
+    const foot = p.y + p.h, x = p.x + p.w / 2;
+    if (foot === MINE_FLOOR && (x <= 115 || x >= m.width - 112)) {
+      return { key: "surface", x: x < 115 ? m.hatch : m.width - 75, label: "Remonter au relais" };
+    }
+    const vault = m.reserve.at(-1);
+    if (Math.abs(x - vault.x) < 44 && vault.y === foot) {
+      return { key: "vault", x: vault.x, label: room.vault ? "Relire la gravure" : "Ouvrir le reliquaire" };
+    }
+    if (room.unlocked) return null;
+    const n = m.nodes.findIndex(a => Math.abs(x - a.x) < 41 && a.y === foot);
+    if (n < 0) return null;
+    const labels = [
+      n === 0 ? "Prendre une braise" : "Allumer le brasier",
+      "Faire sonner · " + tones[m.tone[n]],
+      "Vanne " + (pressure[n] > 0 ? "+" : "") + pressure[n],
+      "Tourner le coude",
+      (m.lamps & 1 << n ? "Retirer" : "Poser") + " · " + weights[n] + " unités",
+      ["Démarrer le groupe", "Armer le tableau", "Rétablir la ligne"][n],
+      "Inverser " + pattern(amplitudes[n]),
+    ];
+    return { key: "mechanism", x: m.nodes[n].x, label: labels[act], n };
+  }
+
+  function mineHint(room) {
+    const { mine: m, act, player: p } = room;
+    if (room.vault) return "Gravure retrouvée · Deux puits de sortie aux extrémités";
+    if (room.unlocked) return p.x < gate ? "La grille est levée · Va vers la droite" : "Le reliquaire est sur la corniche · Saute de marche en marche";
+    switch (act) {
+      case 0: return m.carried ? "Braise en main · Rallume un brasier éteint" : "Transporte le feu de gauche aux deux brasiers";
+      case 1: return "Carillons · " + tones.map((s, j) => (m.step > j ? "✓ " : "") + s).join(" → ");
+      case 2: return "Vannes +3, −2, +4 · Niveau " + m.value + " / 10 · Atteins précisément " + m.target;
+      case 3: return "Oriente les trois coudes · Aligne les embouts sur les repères dorés";
+      case 4: return "Balance · Poids " + m.value + " / " + m.target + " · Combine deux offrandes";
+      case 5: return ["Démarre le groupe à gauche, puis atteins la console en hauteur", "Active le tableau en hauteur", "Rejoins la borne à droite"][m.step]
+        + (m.timer > 0 ? " · " + Math.ceil(m.timer) + " s" : "");
+      default: return "Réseau · " + pattern(m.lamps) + " → " + pattern(m.target) + " · Chaque borne inverse les points pleins";
+    }
+  }
+
+  function useMine(room, at, reduced, play) {
+    const { mine: m, act } = room;
+    if (at.key === "vault") {
+      const profile = window.KageSave.load();
+      if (!profile.decisions[mark(room.id)]?.vault) {
+        profile.currencies.yomiAsh++;
+        store(room, "vault", profile);
+        play("playPickup");
+        setMessage(room, "Gravure · " + room.cellar + " · +1 cendre du Yomi");
+      } else setMessage(room, ENGRAVINGS[room.i], 4.8);
+      return;
+    }
+    const n = at.n;
+    let done = false;
+    room.timer = 0;
+    switch (act) {
+      case 0:
+        if (n === 0) m.carried = true;
+        else if (m.lamps & (1 << n)) return setMessage(room, "Ce brasier est déjà allumé");
+        else if (!m.carried) return setMessage(room, "Prélève une braise à gauche");
+        else {
+          m.lamps |= 1 << n;
+          m.carried = false;
+          done = m.lamps === 6;
+        }
+        break;
+      case 1:
+        if (m.tone[n] !== m.step) {
+          m.step = 0;
+          return setMessage(room, "Écho rompu · Recommence par le son grave", 1.6);
+        }
+        done = ++m.step === 3;
+        break;
+      case 2:
+        m.value = clamp(m.value + pressure[n], 0, 10);
+        done = m.value === m.target;
+        break;
+      case 3:
+        m.pipes[n] = (m.pipes[n] + 1) % 4;
+        done = m.pipes.every(v => v === 0);
+        break;
+      case 4:
+        m.lamps ^= 1 << n;
+        m.value += (m.lamps & 1 << n ? 1 : -1) * weights[n];
+        done = m.value === m.target;
+        break;
+      case 5:
+        if (n === 0) {
+          m.step = 1;
+          // La réduction des animations supprime aussi la course chronométrée.
+          m.timer = reduced ? 0 : 20;
+        } else if (n !== m.step) return setMessage(room, m.step ? "Active le tableau central" : "Démarre le groupe à gauche");
+        else done = ++m.step === 3;
+        break;
+      case 6:
+        m.lamps ^= amplitudes[n];
+        done = m.lamps === m.target;
+        break;
+    }
+    if (done) {
+      store(room, "unlocked");
+      play("playObjectiveCue", "vault-open");
+    } else play("playObjectiveCue", "echo");
   }
 
   // Bois, métal, soierie, lumière et ciel propres à chaque région.
@@ -243,6 +482,370 @@
     ["#231e28", "#714539", "#9d4731", "#ffa74e", "#475568"],
     ["#30202d", "#8a5941", "#8e6632", "#ffcf71", "#b25c56"],
   ];
+  // La silhouette du fond défile moins vite que les piliers. Les saillies
+  // franchissables reprennent exactement les rectangles de la simulation.
+  const STONE = [
+    ["#53282c", "#8d5140", "#ffae50", "#3c202b", "stacked-logs", "woodcutter-cart"],
+    ["#174245", "#477965", "#8cffe0", "#1a3636", "jizo-moss", "bambous-coupes"],
+    ["#324450", "#836454", "#79e1ff", "#293238", "irrigation-water-wheel", "wicker-baskets"],
+    ["#5d3839", "#8d5342", "#ffc465", "#3c2631", "sake-casks", "tonneau-provisions"],
+    ["#392449", "#865475", "#ffca65", "#2e1f3b", "armure-vide", "brasero-fer"],
+    ["#213949", "#4d6582", "#82ebff", "#252b3a", "emergency-generator", "traffic-cones"],
+    ["#271e56", "#62489a", "#63ffff", "#201638", "battery-bank", "coolant-pipe"],
+  ];
+  function drawMine(room, ctx, hero, prompt, paint) {
+    const { camera, motion: t, act, mine: m, player: p, sub } = room;
+    const { front, box, rect, glow, disk, text, art, lamp, night, light, edge } = paint;
+    const [fog, stone, shine, shade, mainProp, secondProp] = STONE[act];
+    const tech = act >= 5;
+    const water = act === 1 || act === 2 || act === 3;
+    const ground = MINE_FLOOR;
+    const mint = "#8fffb1";
+    const line = (x, y, a, b, color, size = 1) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = size;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(a, b);
+      ctx.stroke();
+    };
+    const px = p.x + p.w / 2;
+    const spike = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w * 0.3, y + h * 0.63);
+      ctx.lineTo(x + w * 0.42, y + h);
+      ctx.lineTo(x + w, y);
+      ctx.fill();
+    };
+    ctx.save();
+    ctx.translate(-camera, 0);
+    rect(camera, 0, 640, 360, "#080813", night);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(camera, 42, 640, 267);
+    ctx.clip();
+    rect(camera, 40, 640, 245, night, fog);
+    const depth = Math.round(camera * 0.53);
+    for (let b = -1; b < 9; b++) {
+      const x = depth + b * 193 - sub * 27;
+      if (!front(x, 180)) continue;
+      glow(x + 54, 158, 122, shine, 0.09);
+      if (act < 2) {
+        for (let j = 0; j < 11; j++) {
+          const h = Math.round(Math.abs(Math.cos(x + j * 2.43)) * 55);
+          spike(x + j * 17, 41, 32, 70 + h, shade);
+          spike(x + j * 17, 42, 24, 55 + h, night);
+          spike(x + j * 17, 290, 42, -40 - h, shade);
+        }
+        if (act === 1) {
+          for (let j = 0; j < 9; j++) {
+            const a = x + j * 4;
+            const y = 110 + (t * 74 + j * 37) % 120;
+            rect(a, 81, 3, 202, "#28455520", "#45bbc955");
+            box(a, y, 1, 21, "#b2ffe86a");
+          }
+        }
+      } else if (tech) {
+        rect(x, 72, 179, 192, shade, stone);
+        for (let j = 0; j < 7; j++) {
+          const a = x + j * 25;
+          box(a, 106, 23, 146, night);
+          for (let k = 0; k < 8; k++) {
+            box(a + 2, 116 + 16 * k, 19, 9, shade);
+            if ((k * 5 + j + sub) % 3) box(a + 5, 121 + 16 * k, 4, 1, k % 2 ? shine : light);
+          }
+        }
+        for (const y of [81, 229]) {
+          box(x, y, 193, 15, night);
+          box(x, y + 3, 193, 3, stone);
+          box(x + 27, y + 6, 109, 1, shine);
+        }
+        if (act === 6) for (let j = 0; j < 7; j++) {
+          box(x + 19 * j, 96 + (t * 38 + j * 17) % 100, 2, 14, "#b151fd99");
+        }
+      } else {
+        disk(x + 49, 171, 82, shade);
+        disk(x + 49, 171, 72, stone);
+        disk(x + 49, 171, 65, night);
+        box(x - 16, 171, 130, 115, night);
+        rect(x - 13, 170, 124, 114, night, fog);
+        for (let j = -4; j <= 4; j++) {
+          const a = Math.PI * j / 9;
+          line(x + 49 + 66 * Math.sin(a), 171 - 66 * Math.cos(a), x + 49 + 78 * Math.sin(a), 171 - 78 * Math.cos(a), shade, 3);
+        }
+        if (act === 4) {
+          for (let d = 0; d < 3; d++) {
+            box(x + 17 + d * 22, 111, 21, 86, "#691f39");
+            spike(x + 17 + d * 22, 196, 21, 14, "#691f39");
+          }
+          disk(x + 49, 148, 18, "#be8649");
+          disk(x + 49, 148, 16, "#731c36");
+          for (let a = 0; a < 3; a++) disk(x + 49 + Math.sin(a * 2.094) * 8, 148 + Math.cos(a * 2.094) * 8, 5, "#be8649");
+        }
+      }
+    }
+    const offset = Math.round(camera * 0.17);
+    for (let j = -1; j < 10; j++) {
+      const x = j * 215 + 22 + offset;
+      if (!front(x, 215)) continue;
+      if (act < 2) {
+        box(x - 3, 45, 28, 246, night);
+        box(x + 1, 63, 18, 225, shade);
+        box(x + 2, 62, 3, 223, stone);
+        for (const s of [1, -1]) {
+          line(x + 10, 125, x + 10 + s * 65, 63, night, 14);
+          line(x + 12, 118, x + 12 + s * 65, 56, stone, 2);
+        }
+        for (const y of [71, 123, 236, 266]) {
+          box(x - 4, y, 30, 8, night);
+          box(x - 4, y + 2, 30, 2, stone);
+        }
+      } else {
+        for (let k = 0; k < 12; k++) {
+          const y = 51 + k * 20;
+          box(x, y, 34, 20, night);
+          box(x + 2, y + 1, 28, 18, shade);
+          box(x + 3, y + 1, 25, 2, stone);
+          box(x + 4, y + 3, 2, 13, stone);
+        }
+        if (tech) {
+          box(x + 13, 45, 12, 247, night);
+          box(x + 17, 45, 2, 240, light);
+        }
+      }
+      for (let d = 0; d < 18; d++) {
+        const a = Math.sin(Math.PI * d / 18) * (tech ? 22 : 14);
+        line(x + d * 12, 71 + a, x + d * 12 + 12, 71 + Math.sin(Math.PI * (d + 1) / 18) * (tech ? 22 : 14), night, 3);
+      }
+      lamp(x + 115, tech ? 92 : 84);
+      if (act === 0) {
+        // Rails suspendus et paniers à charbon.
+        box(x, 137, 215, 3, night);
+        box(x, 136, 215, 1, stone);
+        const bucket = x + 36 + (j % 2 ? 111 : 0);
+        line(bucket, 138, bucket, 166, night, 2);
+        disk(bucket, 137, 5, stone);
+        disk(bucket, 137, 3, night);
+        for (const d of [-13, 13]) line(bucket, 163, bucket + d, 177, night, 2);
+        for (let d = 0; d < 6; d++) disk(bucket - 10 + 4 * d, 177 - Math.sin(d * 3) * 2, 4, night);
+        rect(bucket - 14, 176, 28, 17, stone, night);
+        for (const yy of [176, 190]) box(bucket - 16, yy, 32, 2, shade);
+      } else if (act === 1) {
+        for (let k = 0; k < 4; k++) {
+          const xx = x + 78 + k * 31;
+          line(xx, 48, xx + 2, 135 + k * 9, "#487867", 1);
+          box(xx, 135 + k * 9, 6, 14 + k * 4, "#96644a");
+          box(xx, 135 + k * 9, 1, 13 + k * 4, shine);
+        }
+      } else if (act === 2 || act === 3) {
+        const y = act === 2 ? 117 : 83;
+        const channel = act === 2 ? "#538599" : "#b67349";
+        box(x, y, 215, 15, night);
+        rect(x, y + 2, 215, 10, channel, shade);
+        box(x + 14, y - 2, 7, 18, stone);
+        box(x + 16, y, 1, 14, edge);
+        if (j % 2 === 0) {
+          box(x + 39, y + 6, 11, 33, shade);
+          box(x + 41, y + 6, 2, 33, channel);
+          box(x + 37, y + 36, 15, 5, night);
+          for (let k = 0; k < 3; k++) box(x + 40 + k * 3, y + 41 + (t * 93 + k * 41) % 106, 1, 6, "#acf8fb82");
+        }
+      } else if (act === 4) {
+        box(x - 5, 216, 43, 7, night);
+        box(x - 5, 216, 43, 2, edge);
+        for (const d of [-1, 1]) line(x + 16 + d * 17, 222, x + 16, 239, night, 3);
+        art("brasero-fer", x + 16, 216, 30, 34);
+        glow(x + 16, 193, 37, "#fc571a", 0.21);
+      } else if (tech) {
+        const code = act === 5 ? "LIGNE 0" : "NŒUD 0";
+        const xx = x + 78;
+        box(xx - 36, 51, 72, 18, night);
+        box(xx - 36, 69, 72, 2, j % 2 ? light : shine);
+        text(code + (sub + 1), xx, 64, shine, 10);
+      }
+    }
+    box(camera, 42, 640, 249, "#0b061936");
+    // Structures ancrées au sol du plan médian, derrière les mécanismes.
+    for (const x of [342, 651, 1058, 1363]) {
+      const big = x === 342 || x === 1363;
+      art(big ? mainProp : secondProp, x, ground, big ? 113 : 88, big ? 112 : 80);
+    }
+    if (water) {
+      rect(camera, 271, 640, 20, "#1958608c", "#0c293e");
+      for (let j = 0; j < 62; j++) {
+        const x = camera + (j * 103 + t * 10) % 658 - 18;
+        box(x, 274 + j * 7 % 17, 3 + j % 13, 1, "#abeeda6b");
+      }
+    }
+    if (act <= 1 || act === 4) {
+      for (let k = 0; k < 45; k++) {
+        const x = (k * 151 + Math.sin(t + k) * 5) % 1570;
+        if (front(x)) box(x, 75 + (k * 21 - t * 9 % 186 + 186) % 186, 1, 1, shine);
+      }
+    }
+    function ledge(x, y, w) {
+      const left = Math.round(x - w / 2);
+      if (!front(x, w)) return;
+      if (y !== ground && (tech || act === 0 || act === 2)) {
+        for (const s of [-1, 1]) {
+          line(x + s * w * 0.4, y + 7, x, y + 23, night, 4);
+          line(x + s * w * 0.4, y + 7, x, y + 21, stone);
+        }
+      } else if (y !== ground) {
+        for (let j = 0; j < 4; j++) {
+          const h = 16 + Math.sin(j * 7 + x) * 7;
+          spike(left + j * w / 4, y + 7, w / 4, h, shade);
+        }
+      }
+      box(left, y, w, 10, night);
+      box(left, y + 1, w, 3, stone);
+      box(left, y, w, 1, shine);
+      for (let k = 3; k < w - 3; k += 12) {
+        box(left + k, y + 3, 2, 4, shade);
+        box(left + k, y + 2, 6, 1, edge);
+      }
+    }
+    ledge(camera + 320, ground, 640);
+    for (const deck of m.decks) ledge(deck.x, deck.y, deck.w);
+    for (const x of [m.hatch, m.width - 75]) if (front(x, 40)) {
+      for (const s of [-1, 1]) {
+        box(x + 18 * s - 3, 45, 6, 246, night);
+        box(x + 18 * s - 2, 45, 3, 246, stone);
+      }
+      for (let y = ground - 8; y > 45; y -= 13) {
+        box(x - 18, y, 36, 5, night);
+        box(x - 18, y, 36, 3, stone);
+        box(x - 18, y, 36, 1, edge);
+      }
+      box(x - 34, 48, 68, 11, night);
+      rect(x - 27, 55, 54, 190, "#fff5ab8e", "#fff5ab00");
+      text("▲", x, 114, "#fffbc7", 18);
+    }
+    if (front(gate, 68)) {
+      const bottom = ground - Math.round(m.door * 220);
+      for (let j = -3; j <= 3; j++) {
+        box(gate + j * 10, 54, 7, bottom - 55, night);
+        box(gate + j * 10, 54, 3, bottom - 55, stone);
+        spike(gate + j * 10, bottom - 8, 7, 9, night);
+      }
+      box(gate - 35, bottom - 14, 74, 6, shade);
+      box(gate - 35, bottom - 13, 74, 1, light);
+      if (!room.unlocked) {
+        disk(gate + 3, ground - 88, 22, night);
+        disk(gate + 3, ground - 88, 16, stone);
+        text("×", gate + 3, ground - 82, "#ffd89a", 19);
+      }
+      box(gate - 45, 42, 97, 19, night);
+      if (room.unlocked) text("➜", gate, 174, mint, 18);
+    }
+
+    function instrument({ x, y }, n) {
+      if (!front(x, 53)) return;
+      const cy = y - 32;
+      const on = room.unlocked || [n === 0 || m.lamps & 1 << n, m.tone[n] < m.step, false,
+        m.pipes[n] === 0, m.lamps & 1 << n, n < m.step, m.lamps & 4 >> n][act];
+      const c = on ? mint : shine;
+      box(x - 21, y - 17, 42, 17, night);
+      box(x - 17, y - 13, 34, 10, stone);
+      box(x - 22, y - 17, 44, 2, edge);
+      box(x - 8, y - 10, 16, 3, on ? mint : shade);
+      if (act === 0) {
+        box(x - 19, y - 20, 38, 6, shade);
+        if (on) {
+          for (let b = -11; b <= 11; b++) {
+            const h = Math.round(30 - Math.abs(b) * 2 + 5 * Math.sin(t * 9 + b));
+            box(x + b, y - 20 - h, 1, h, "#f45926");
+            box(x + b, y - 20 - Math.floor(h * 0.6), 1, Math.floor(h * 0.6), "#fff195");
+          }
+          glow(x, cy - 8, 51, "#f57029", 0.58);
+        }
+      } else if (act === 1) {
+        for (const s of [-1, 1]) box(x + s * 23, cy - 36, 3, 67, shade);
+        box(x - 28, cy - 39, 57, 6, stone);
+        box(x, cy - 34, 1, 19, shine);
+        const w = 12 - 2 * m.tone[n];
+        disk(x, cy - 10, w, "#b8834d");
+        box(x - w, cy - 10, w * 2, 14, "#b8834d");
+        box(x - w - 3, cy + 2, w * 2 + 6, 4, light);
+        box(x - w + 3, cy - 11, 3, 11, "#ffcf84");
+        text(String(m.tone[n] + 1), x + 1, cy, night, 10);
+      } else if (act === 2) {
+        disk(x, cy, 21, stone);
+        disk(x, cy, 16, night);
+        for (let a = 0; a < 6; a++) line(x, cy, x + Math.cos(a * 1.047) * 19, cy + Math.sin(a * 1.047) * 19, edge, 3);
+        disk(x, cy, 11, shade);
+        text((n === 1 ? "" : "+") + pressure[n], x, cy + 4, shine, 11);
+        box(x + 24, cy - 24, 9, 54, night);
+        box(x + 26, cy + 28 - m.value * 5, 5, m.value * 5, shine);
+        box(x + 24, cy + 28 - m.target * 5, 9, 2, light);
+      } else if (act === 3) {
+        disk(x, cy, 26, night);
+        disk(x, cy, 22, stone);
+        disk(x, cy, 19, shade);
+        for (const a of [n, n + 1]) {
+          const angle = a * Math.PI / 2, pipe = (a + m.pipes[n]) * Math.PI / 2;
+          disk(x + Math.cos(angle) * 23, cy + Math.sin(angle) * 23, 3, "#ffdd78");
+          line(x, cy, x + Math.cos(pipe) * 18, cy + Math.sin(pipe) * 18, on ? mint : "#b2bfc6", 6);
+        }
+        disk(x, cy, 6, night);
+      } else if (act === 4) {
+        if (on) box(x - 14, cy - 11, 28, 27, stone);
+        disk(x, cy - 4, 16, on ? "#ac7534" : night);
+        disk(x, cy - 4, 13, shade);
+        text(String(weights[n]), x, cy + 1, light, 14);
+      } else {
+        box(x - 27, cy - 22, 54, 39, night);
+        box(x - 25, cy - 20, 50, 34, stone);
+        box(x - 21, cy - 17, 42, 24, night);
+        text(act === 5 ? "0" + (n + 1) : pattern(amplitudes[n]), x, cy - 1, shine, 12);
+        box(x - 18, cy + 10, 15, 2, c);
+      }
+      glow(x, cy, 47, c, on ? 0.34 : 0.09);
+      if (on) text("✓", x, cy - (act === 1 ? 46 : 40), mint, 10);
+    }
+    m.nodes.forEach(instrument);
+    const { x, y } = m.reserve.at(-1);
+    if (front(x, 64)) {
+      box(x - 29, y - 26, 58, 26, night);
+      rect(x - 26, y - 22, 52, 18, stone, fog);
+      for (const dx of [-22, 19]) box(x + dx, y - 23, 4, 20, edge);
+      box(x - 29, y - (room.vault ? 36 : 28), 58, 6, room.vault ? stone : light);
+      if (!room.vault) {
+        box(x - 5, y - 23, 10, 10, light);
+        text("◆", x, y - 43 + Math.sin(t * 4) * 2, shine, 15);
+        glow(x, y - 32, 51, shine, 0.4);
+      }
+    }
+    if (p.grounded) box(px - 15, p.y + p.h - 1, 30, 2, "#09071488");
+    hero(p);
+    if (m.carried) {
+      const y = p.y + p.h - 53;
+      disk(px + p.facing * 19, y, 4, "#fff5b2");
+      glow(px + p.facing * 19, y, 24, "#f5652c", 0.85);
+    }
+    const at = mineTarget(room);
+    if (at && p.grounded) {
+      const xx = clamp(px, camera + 110, camera + 530);
+      const yy = Math.max(72, p.y + p.h - 87);
+      const label = prompt("E · " + at.label);
+      const width = Math.min(205, Math.round(label.length * 6.4 + 18));
+      box(xx - width / 2, yy - 14, width, 20, "#0c0914f5");
+      box(xx - width / 2, yy + 5, width, 1, shine);
+      text(label, xx, yy, "#fff1bd", 10, width - 8);
+    }
+    ctx.restore();
+    // Profil linéaire de la galerie. Les deux puits restent visibles sur le plan.
+    box(camera + 164, 304, 312, 2, stone);
+    for (const point of [m.hatch, ...m.nodes.map(a => a.x), gate, x, m.width - 75]) {
+      box(camera + 162 + point / m.width * 312, 302, 4, 6, point === gate && !room.unlocked ? "#ff8c76" : shine);
+    }
+    box(camera + 161 + px / m.width * 312, 301, 6, 8, "#fff2be");
+    text(room.timer ? room.toast : mineHint(room), camera + 320, 325, room.timer ? shine : "#ffe7b0", 11, 535);
+    ctx.restore();
+  }
+
   function draw(room, ctx, props, hero, inhabitant, prompt) {
     const { type, era, i, motion: t, desk, lift, player: p, camera } = room;
     const [wall, trim, silk, light, sky] = PALETTE[era];
@@ -487,6 +1090,8 @@
       glow(x, y - 11, 35, color, active ? 0.47 : 0.14);
     }
 
+    if (room.mine) return drawMine(room, ctx, hero, prompt,
+      { front, box, rect, glow, disk, text, art, lamp, night, light, edge });
     ctx.save();
     ctx.translate(-camera, 0);
     rect(0, 0, END, 360, night, "#05060b");
@@ -515,6 +1120,31 @@
           box(d, y - 106, 19, 1, edge);
           box(d + sign * -3, y - 103, 17, 3, night);
         }
+      }
+    }
+    if (room.act <= 1) {
+      // Fermes de charpente visibles dans les maisons forestières.
+      for (let x = 26; x < END; x += 114) {
+        if (!front(x, 58)) continue;
+        for (let n = 0; n < 18; n++) for (const s of [-1, 1]) {
+          box(x + s * n * 2 - 3, 83 - n * 2, 8, 8, night);
+          box(x + s * n * 2 - 2, 82 - n * 2, 6, 6, trim);
+        }
+      }
+    } else if (room.act === 2 || room.act === 3) {
+      // Soubassement maçonné des greniers et des caves du marché.
+      for (let n = 0; n < 5; n++) {
+        for (let x = 22 + n % 2 * 14; x < END - 40; x += 28) {
+          if (!front(x, 30)) continue;
+          box(x, LOW - 8 - n * 8, 27, 8, night);
+          box(x, LOW - 8 - n * 8, 26, 7, n % 2 ? wall : trim);
+        }
+      }
+    } else if (room.act === 4) {
+      for (let x = 31; x < END; x += 114) {
+        if (!front(x, 122)) continue;
+        lintel(x, 60, 106);
+        box(x, 56, 106, 2, edge);
       }
     }
     if (type) {
@@ -578,6 +1208,15 @@
       text("◆", desk, LOW - 66, ink, 11);
     }
     floor(15, LOW, END - 30);
+    // Grille au ras du sol. Le panneau ne masque ni le comptoir ni le monte-charge.
+    const hatch = room.hatch;
+    box(hatch - 32, LOW - 4, 64, 15, night);
+    for (let d = -27; d <= 27; d += 6) box(hatch + d, LOW - 4, 4, 12, trim);
+    const rune = room.vault ? "#92e5a5" : "#75deeb";
+    box(hatch - 30, LOW - 4, 60, 2, rune);
+    glow(hatch, LOW - 12, 35, rune, 0.21);
+    box(hatch - 13, LOW - 38, 26, 22, night);
+    text("▼", hatch, LOW - 22 + Math.sin(t * 3), rune, 14);
     floor(15, HIGH, 659);
     floor(729, HIGH, END - 744);
     floor(10, 43, END - 20);

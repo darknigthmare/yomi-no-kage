@@ -58,6 +58,10 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Intérieurs des relais](docs/interieurs-2d.jpg) | 28 comptoirs, 28 passages à l’étage, 28 souvenirs |
 | [Manœuvres et soutien](docs/manoeuvres.jpg) | 6 manœuvres, protection de la ronde, des escortes et des lanternes |
 | [Eau, boue et feu](docs/terrain.jpg) | 13 points d’eau, 5 fuites, empreintes dans les deux vues |
+| [Souterrains](docs/souterrains.jpg) | 28 galeries, 7 familles d’énigmes et 28 gravures |
+| [Attaques à deux](docs/combats-coordonnes.jpg) | Balayage, estoc et tir croisé, armures qui se détachent en combat |
+| [Métiers de rue](docs/vie-quotidienne.jpg) | 28 services de jour et 28 du soir, 14 gestes différents |
+| [Du soleil aux lanternes](docs/lumiere.jpg) | 28 zones traversées par le cycle solaire et 17 intérieurs FPS éclairés à la première personne |
 | [Chroniques en scène](docs/chroniques.jpg) | 12 face-à-face, 12 victoires, 6 traversées, 38 dialogues |
 | [Métamorphoses des boss](docs/phases-boss.jpg) | 12 combats de campagne, 3 formes chacun et 12 attaques de rupture |
 | [Herbes et lumière](docs/sillage.jpg) | 124 touffes dans 10 zones, projections au sol dans les 17 intérieurs FPS |
@@ -155,6 +159,13 @@ s’envolent, les guetteurs se tournent vers le danger. Ces silhouettes ne
 bloquent ni les déplacements ni les tirs. En intérieur, les papillons et les
 éclaireurs mécaniques se dispersent à ton approche.
 
+**[Donner un coup de main](docs/vie-quotidienne.jpg).** Suis le losange doré
+quand la rue est calme. Appuie sur **E** ou **RB** au poste, puis de nouveau
+quand le curseur entre dans la cible. Le losange vert indique à qui remettre
+le travail. Parle à cette personne pour recevoir **12 mon**. Le service change
+à 5 h et à 17 h. Si tu as déjà réussi le geste, tu peux encore te faire payer
+après la relève ou la reprise au foyer. Chaque service rapporte une seule fois.
+
 Approche-toi d’un [voyageur](docs/rencontres.jpg) au sol, hors combat,
 puis appuie sur **E**. Une porte à portée garde la priorité. Chaque acte
 propose une livraison rémunérée **80 mon** à l’arrivée. Retourne voir
@@ -199,6 +210,15 @@ secrète. En cas de chute, remonte par la gauche. Chaque coffre rapporte un
 souvenir et **12 mon**. Le journal suit séparément les visites, les passages
 et les souvenirs. La reprise au foyer conserve les ouvertures et les achats.
 
+**[Descendre au souterrain](docs/souterrains.jpg).** Au rez-de-chaussée, utilise
+**E** sur la trappe bleue. Tu peux descendre avant d’avoir résolu l’énigme
+de l’étage. Saute sur les corniches et actionne les mécanismes avec **E**.
+Une fois la grille ouverte, rejoins le reliquaire en haut à droite pour lire
+la gravure et gagner **une cendre du Yomi**. Le chemin du bas permet de
+reprendre les sauts. Les deux puits ramènent au relais. Les grilles ouvertes
+et les gravures restent acquises. Si tu pars avant d’ouvrir la grille,
+l’énigme recommence à ta prochaine visite.
+
 Allume un foyer pour éveiller une grue de papier. Suis-la vers le fragment
 encore sur place, puis vers la réserve. Dans quatorze zones, une
 [passerelle lumineuse](docs/passages.jpg) relie deux appuis au-dessus de
@@ -220,6 +240,13 @@ restent au sol. Le repos coûte une provision et reste désactivé quand la vie,
 le ki, la posture et la souillure ne demandent aucun soin.
 
 ## Combat et difficulté
+
+Quand le signal **1/2** apparaît, [deux ennemis se coordonnent](docs/combats-coordonnes.jpg).
+Frappe l’assaillant ou pare au signal turquoise avec **U** pour interrompre
+la séquence. Si le second coup part, saute au-dessus du balayage en 2D
+ou décale-toi face à l’estoc en FPS. Pour le tir croisé, sors de l’axe du
+deuxième tireur. Une frappe lourde détache la plaque entière, une charge
+avec **L** ou une riposte avec **J** en sépare les trois lamelles.
 
 Sur un [adversaire en armure](docs/armures-combat.jpg), frappe avec **L**
 pour détacher l’épaulière ou tire avec **K** pour faire tomber le cuissard.
@@ -300,6 +327,12 @@ Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 | Vétéran | 125 % | 90 % | 130 ms |
 
 ## Ciel, lumière et chargement
+
+La campagne commence à **7 h 30**. Une [journée complète](docs/lumiere.jpg)
+dure **12 minutes de jeu**. L’heure de la minicarte suit la sauvegarde.
+Observe l’ombre des pieds et des tréteaux au passage du soleil, puis les
+reflets des lanternes sur l’eau. En FPS, la lumière portée révèle les
+parois proches. Les tirs éclairent brièvement les surfaces devant toi.
 
 [Comparer quatre zones avant et après](docs/ciel-et-lumiere.jpg).
 

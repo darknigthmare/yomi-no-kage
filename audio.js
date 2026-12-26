@@ -1204,6 +1204,40 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "hatch":
+          noise(0, 580, 0.38, 0.11, { endFrequency: 130, attack: 0.041, pan });
+          tone(0.06, 405, 163, 0.28, 0.031, "triangle", pan);
+          noise(0.29, 320, 0.16, 0.17, { endFrequency: 85, pan });
+          break;
+        case "vault-open":
+          for (let i = 0; i < 3; i++) {
+            noise(i * 0.09, 1780, 0.097, 0.076, { endFrequency: 230, pan: i * 0.4 - 0.4 });
+          }
+          noise(0.25, 122, 0.61, 0.16, { endFrequency: 590, attack: 0.15 });
+          tone(0.71, 154, 53, 0.3, 0.12, "triangle");
+          break;
+        case "duo-call":
+          noise(0, 2400, 0.13, 0.11, { endFrequency: 570, pan });
+          tone(0.013, 650, 540, 0.16, 0.064, "triangle", pan);
+          noise(0.15, 3500, 0.23, 0.082, { endFrequency: 790, pan: -pan });
+          tone(0.16, 440, 715, 0.14, 0.054, "triangle", -pan);
+          break;
+        case "plate-fall":
+          // Une plaque heurte le sol puis rebondit de moins en moins haut.
+          for (const [delay, weight] of [[0, 1], [0.105, 0.54], [0.168, 0.32]]) {
+            noise(delay, 1670, 0.082, 0.096 * weight, { endFrequency: 320, pan });
+            tone(delay, 821, 778, 0.21, 0.03 * weight, "triangle", pan);
+          }
+          break;
+        case "street-call":
+          noise(0, 1150, 0.37, 0.043, { endFrequency: 2160, attack: 0.12, pan });
+          tone(0.04, 850, 1430, 0.2, 0.036, "sine", pan);
+          tone(0.22, 1430, 1020, 0.12, 0.027, "sine", pan);
+          break;
+        case "street-thanks":
+          noise(0, 1300, 0.26, 0.052, { endFrequency: 3750, attack: 0.035, pan });
+          for (const hz of [1285, 2103, 3356]) tone(0.085, hz, hz * 0.998, 0.6, 0.019, "sine", pan);
+          break;
         case "pincer":
           // Sifflement court depuis le flanc menacé.
           noise(0, 2130, 0.18, 0.058, { endFrequency: 1210, pan });

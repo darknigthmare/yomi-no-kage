@@ -20,6 +20,10 @@ route complète de la forêt de Kai au Shogun Zero :
 | Décors 2D | 830 placements, 120 modèles |
 | Décors réactifs | 183 en 2D, 244 en FPS, 233 sources d’étourdissement direct |
 | [Intérieurs explorables](docs/interieurs-2d.jpg) | 28 salles à étage, trois familles d’énigmes et 28 souvenirs |
+| [Galeries](docs/souterrains.jpg) | 28 souterrains, sept architectures et sept familles de mécanismes |
+| [Combats en duo](docs/combats-coordonnes.jpg) | Trois attaques combinées, parade et rupture physique des plaques |
+| [Activités de rue](docs/vie-quotidienne.jpg) | 56 services, deux horaires dans chacune des 28 zones |
+| [Éclairage](docs/lumiere.jpg) | Cycle de 12 minutes, ombres de contact et lumière portée dans les 17 intérieurs FPS |
 | [Manœuvres](docs/manoeuvres.jpg) | Six manœuvres et une protection commune aux deux vues |
 | [Terrain](docs/terrain.jpg) | 13 sources, cinq fuites et des traces dans les deux vues |
 | [Mise en scène](docs/chroniques.jpg) | 12 gardiens, six changements d’acte et 38 dialogues |
@@ -480,9 +484,10 @@ Les [28 relais](docs/villages.jpg) changent d’état avec les foyers,
 les zones sécurisées et les sauvetages. Dix habitants reviennent après
 les cinq sauvetages. Deux fanions matérialisent chaque héritage.
 
-- diversifier les deux dispositions des relais et mesurer le temps de recherche des passages ;
-- mesurer les interceptions alliées et les dégâts subis face aux tenailles selon la difficulté ;
-- tester les traces, les reflets et les feux simultanés sur téléphone physique ;
+- varier les deux plans des étages et mesurer le temps de découverte de la trappe et des puits de sortie
+- observer les parades et les dégâts des trois attaques en duo auprès de joueurs de chaque difficulté
+- suivre les achats après les 56 services facultatifs et donner aux habitants des répliques liées aux travaux terminés
+- mesurer la fluidité en soirée avec pluie, reflets, feux et ombres sur téléphone physique
 - relire les répliques des gardiens et vérifier la durée des sous-titres avec des joueurs ;
 - ajouter dialogues de refuge, survivants et antagonistes ;
 - donner aux héritiers des répliques qui évoquent le retour des rescapés ;

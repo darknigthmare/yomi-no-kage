@@ -22,6 +22,107 @@
   const fract = x => x - Math.floor(x);
   const wrap = (x, span) => fract(x / span) * span;
   const pulse = x => Math.max(0, 1 - x * x) ** 2;
+  // Trente secondes de jeu par heure. Seul le temps de campagne est
+  // sauvegardé, le soleil retrouve donc son angle après un chargement.
+  let observed, lightState;
+  function daylight(elapsed = 0) {
+    if (observed === elapsed) return lightState;
+    observed = elapsed;
+    const hour = (7.5 + elapsed / 30) % 24;
+    const arc = (hour - 6) * Math.PI / 12;
+    const height = Math.sin(arc);
+    const blend = Math.min(1, Math.max(0, (0.08 - height) / 0.42));
+    lightState = {
+      hour, sun: Math.max(0, height), night: blend * blend * (3 - 2 * blend),
+      twilight: pulse(height / 0.58), slope: Math.cos(arc),
+      phase: hour < 5 || hour >= 20 ? "night" : hour < 8 ? "dawn" : hour < 17 ? "day" : "dusk",
+    };
+    return lightState;
+  }
+
+  // La crête passe derrière le soleil au lever et au coucher. La
+  // translation du ciel peint sert aussi au disque et aux bancs de nuages.
+  function sunPosition(day, sky) {
+    const parallax = sky ? (sky.x + sky.width / 2 - 320) * 0.62 : 0;
+    return [Math.round(320 - 226 * day.slope + parallax), Math.round(139 - day.sun * 98)];
+  }
+  const cloudBanks = Array.from({ length: 36 }, (_, i) => {
+    const w = 17 + (i * 29) % 115, height = 3 + i * 5 % 10;
+    // Profil découpé par tranches de deux pixels. Les deux extrémités
+    // s'effilent différemment selon la hauteur et le sens des courants.
+    const bands = [];
+    for (let j = 0; j < height; j += 2) {
+      const t = j / height;
+      const start = Math.round(w * ((1 - t) ** 2 * 0.45 + 0.1 * Math.sin(i + j * 0.4)));
+      const end = Math.round(w * (1 - 0.38 * (1 - t) ** 2 + 0.07 * Math.cos(i * 5 - j * 0.7)));
+      if (end > start) bands.push({ x: start, y: j, width: end - start });
+    }
+    return { x: (i * 281) % 786, y: 9 + (i * 47) % 134, w, bands, strata: i % 3 };
+  });
+  function drawHour(c, day, climate, sky, era) {
+    if (!sky || !c.createRadialGradient) return;
+    const { sun, night, twilight, slope } = day;
+    const [x, y] = sunPosition(day, sky);
+    const warmth = slope > 0;
+    const clear = 1 - climate.rainfall * 0.62;
+    const noon = Math.min(1, sun * 2.4);
+    c.save();
+    const gradient = c.createLinearGradient(0, 0, 0, 210);
+    const high = era === 4 ? "#5d68a1" : era === 3 ? "#56768c" : "#4889ab";
+    gradient.addColorStop(0, high);
+    gradient.addColorStop(0.58, era === 4 ? "#bd94bf" : "#b6dadd");
+    gradient.addColorStop(1, "#fae7bb");
+    c.globalAlpha = 0.87 * noon;
+    c.fillStyle = gradient;
+    c.fillRect(0, 0, 640, 250);
+    const dusk = c.createLinearGradient(0, 0, 0, 172);
+    dusk.addColorStop(0, warmth ? "#8f739c" : "#493970");
+    dusk.addColorStop(0.52, warmth ? "#ffae85" : "#e65c49");
+    dusk.addColorStop(1, "#ffcb79");
+    c.fillStyle = dusk;
+    c.globalAlpha = twilight * 0.88;
+    c.fillRect(0, 0, 640, 250);
+    c.globalAlpha = 0.28 * night;
+    c.fillStyle = "#131838";
+    c.fillRect(0, 0, 640, 250);
+    c.globalAlpha = climate.rainfall * 0.42;
+    c.fillStyle = "#36445c";
+    c.fillRect(0, 0, 640, 250);
+    if (sun > 0) {
+      const beam = Math.min(1, sun * 6) * clear;
+      const halo = c.createRadialGradient(x, y, 4, x, y, 108);
+      halo.addColorStop(0, "#fffab1");
+      halo.addColorStop(0.26, "#ffd2878c");
+      halo.addColorStop(1, "#ffdb8500");
+      c.globalCompositeOperation = "screen";
+      c.globalAlpha = beam;
+      c.fillStyle = halo;
+      c.fillRect(x - 108, y - 108, 216, 216);
+      c.fillStyle = "#fffde6";
+      const r = Math.round(14 + twilight * 5);
+      for (let j = -r; j < r; j++) {
+        const w = Math.round(Math.sqrt(r * r - (j + 0.5) ** 2));
+        c.fillRect(x - w, y + j, 2 * w, 1);
+      }
+      c.globalCompositeOperation = "source-over";
+    }
+    // Trois vitesses de dérive, avec une tranche éclairée sur le côté
+    // tourné vers l'astre. Pas de temps propre au dessin.
+    for (const bank of cloudBanks) {
+      const u = Math.floor(wrap(bank.x + sky.x + climate.wind * (0.06 + bank.strata * 0.034), 786)) - 140;
+      if (u + bank.w < 0 || u >= 640) continue;
+      const v = bank.y;
+      c.fillStyle = "#252c4e";
+      c.globalAlpha = (0.12 + climate.cover * 0.28) * (1 - 0.45 * night);
+      for (const band of bank.bands) c.fillRect(u + band.x, v + band.y, band.width, 2);
+      c.globalAlpha = (0.14 + twilight * 0.3) * clear * (1 - night);
+      c.fillStyle = twilight > 0.3 ? "#ffe296" : "#fffcf2";
+      const rim = v > y ? bank.bands[0] : bank.bands[bank.bands.length - 1];
+      c.fillRect(u + rim.x + (x > u ? Math.floor(rim.width / 3) : 0), v + rim.y + (v > y ? -1 : 2),
+        Math.ceil(rim.width * 0.65), 1);
+    }
+    c.restore();
+  }
   // Les averses traversent aussi quelques lieux normalement secs. Les
   // intérieurs et les incendies de scénario gardent leur propre ambiance.
   const showers = new Set(["kai-forest-pass", "shigure-bamboo-grove", "bamboo-moon-clearing",
@@ -773,8 +874,10 @@
 
     // Reflet de la scène dans les flaques. `mirror` contient la bande située
     // juste au-dessus du sol. Les flaques sont ancrées dans le monde.
-    function reflect(ctx, cam, mirror, still) {
+    function reflect(ctx, cam, mirror, still, day) {
       const depth = 15;
+      const gleam = day && (!area.scenery.panorama || area.scenery.panorama === "clinic")
+        ? (day.sun * 0.43 + day.twilight * 0.48) * (1 - rainfall * 0.87) : 0;
       ctx.save();
       for (const { x, half, permanent } of water) {
         const center = x - cam;
@@ -790,6 +893,12 @@
             }
           }
         }
+        let impulse = 0;
+        if (!still) for (const mark of tracks) {
+          if (!mark.liquid || Math.abs(mark.x - x) > half) continue;
+          const age = (time - mark.start) / mark.life;
+          if (age < 1) impulse += mark.power * (1 - age);
+        }
         for (let row = 0; row < depth; row++) {
           const v = (row + 0.5) / depth * 2 - 1;
           const r = Math.round(half * Math.sqrt(1 - v * v));
@@ -801,11 +910,22 @@
           ctx.fillStyle = permanent ? "#0e3c4a" : "#070b16";
           ctx.fillRect(left, y, right - left, 1);
           // L'impact des gouttes et le vent décalent les lignes du reflet.
-          const wave = still ? 0 : Math.round(Math.sin(row * 1.7 + time * 5 + x) * (0.6 + intensity + gust));
+          const wave = still ? 0 : Math.round(Math.sin(row * 1.7 + time * 5 + x) * (0.6 + intensity + gust)
+            + Math.sin(row * 0.92 - time * 23) * Math.min(7, impulse * 5));
           const from = Math.max(0, Math.min(width - (right - left), left + wave));
           ctx.globalCompositeOperation = "lighter";
           ctx.globalAlpha = 1 - row * 0.03;
           ctx.drawImage(mirror, from, mirror.height - 1 - row * 5, right - left, 1, left, y, right - left, 1);
+          if (gleam && row % 3 !== 2) {
+            const shine = center - Math.round(half * 0.63 * day.slope) + wave * 2;
+            const span = Math.max(2, Math.floor(half * (0.04 + 0.09 * fract(x * 0.12 + row * 0.31))));
+            const a = Math.max(left, shine - span), b = Math.min(right, shine + span);
+            if (b > a) {
+              ctx.globalAlpha = gleam * (1 - row / 18);
+              ctx.fillStyle = day.slope > 0 ? "#ffe8a6" : "#ff9f79";
+              ctx.fillRect(a, y, b - a, 1);
+            }
+          }
           // Tension de surface : un liseré du ciel sur le bord lointain.
           if (row < 2) {
             ctx.globalAlpha = 0.2;
@@ -898,5 +1018,5 @@
     };
   }
 
-  host.KageAtmosphere = { create };
+  host.KageAtmosphere = { create, daylight, sunPosition, drawHour };
 })(typeof window !== "undefined" ? window : module.exports);

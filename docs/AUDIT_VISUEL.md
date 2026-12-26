@@ -6,6 +6,39 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Sous les relais, les voies oubliées](souterrains.jpg)
+
+Les sept premières vues montrent un mécanisme par acte. Il faut porter
+une braise, ordonner les carillons, ajuster le niveau d’une citerne, orienter
+des conduites, peser des offrandes, rétablir le courant ou reproduire un signal.
+La dernière vue montre le reliquaire du maglev. Le chemin bas relie les puits
+de sortie si Akio rate une corniche. Le contrôle parcourt les 28 galeries
+en 232 sauts et teste les deux retours de chaque galerie. L’option de
+réduction des mouvements supprime la limite de 20 secondes des générateurs.
+
+### [Les métiers du Yomi](vie-quotidienne.jpg)
+
+Le losange doré repère le poste sur le plan. Le cadre vert indique le bon
+moment pour agir. Le curseur ralentit après une erreur et la zone de réussite
+s’élargit. Avec la réduction des mouvements, le curseur reste dans le cadre.
+Les 56 services ont été interrompus puis terminés. Les essais incluent la
+relève, la remise après rechargement, la manette simulée et les formats
+tactiles de 390 × 844 et 844 × 390 pixels.
+
+### [Du soleil aux lanternes](lumiere.jpg)
+
+Les cinq premières lignes reprennent le même cadrage à 7 h, midi, 17 h 24
+et 22 h. Suivre la crête des montagnes, les ombres sous les tréteaux et
+les reflets des canaux. Le jeu lit les pixels opaques près de la base du
+dessin pour séparer les appuis. Le contrôle des 475 accessoires au sol
+couvre les 28 zones. Les éléments suspendus sont exclus de ce décompte.
+
+Les deux dernières lignes comparent la lumière portée, le sceau de
+protection, le tir et le choc sur l’armure. La distance des parois limite
+la portée de la lumière. Le contrôle parcourt les 17 intérieurs FPS,
+dont sept avec sol réfléchissant. Les images prises dans Chromium ne
+mesurent ni le contraste en plein soleil ni la fluidité sur téléphone.
+
 ### [Les deux étages des relais](interieurs-2d.jpg)
 
 Les huit vues montrent le comptoir, la montée et la réserve. Les 28 pièces
@@ -210,6 +243,16 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Attaques en duo et armures brisées](combats-coordonnes.jpg)
+
+Lire de gauche à droite pour suivre l’annonce, la frappe et la réaction.
+Le deuxième attaquant verrouille son axe après le premier coup. Dans les
+essais, les impacts sont espacés de 850 à 858 ms, au-delà des 720 ms
+d’invulnérabilité. La parade parfaite du premier coup interrompt le duo.
+Les vues rapprochées montrent aussi le départ de l’épaulière et la séparation
+des lamelles. Les essais vérifient les rebonds et la chute d’une pièce
+quand son appui disparaît, à 33 et 16,67 ms par pas.
+
 ### [Six manœuvres et la protection des alliés](manoeuvres.jpg)
 
 Les 18 vues isolent des rencontres contrôlées. À 33 et 16,67 ms, le saut de
@@ -321,7 +364,7 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles; do
+for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles underground coordinated-combat daily-life lighting-cycle; do
   node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
 done
 ```

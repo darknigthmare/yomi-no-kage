@@ -4331,6 +4331,7 @@
     if (side.areaId !== areaId && !game.restoringProgress) game.activeCheckpointId = null;
     side.areaId = areaId;
     side.roadside = roadsideLife(areaId);
+    side.post = null;
     side.village = villageStreet(areaId);
     side.room = null;
     side.guide = side.litPlatforms = null;
@@ -5468,7 +5469,7 @@
     }
     if (game.sceneryFlights.length) updateSceneryFlights(dt);
     if (game.sceneryFires.size) updateSceneryFires();
-    while (game.looseArmor.length && game.elapsed - game.looseArmor[0].time > 4) game.looseArmor.shift();
+    if (game.looseArmor.length) updateLooseArmor(dt);
 
     if (
       previousAttackTimer > 0
@@ -5537,6 +5538,7 @@
     const px = side.player.x + side.player.w / 2;
     const fighting = game.attackTimer > 0 || game.rangedViewTimer > 0 || game.hurtTimer > 0;
     const storm = currentSideArea()?.scenery?.weather === "storm" && sideClimate()?.flash > 0.1;
+    const shift = side.post?.phase;
     for (const actor of side.roadside) {
       if (side.escort?.actor === actor) continue;
       const { x, left, right, kind } = actor;
@@ -5570,13 +5572,14 @@
         actor.wait = Math.max(0, actor.wait - dt);
         continue;
       }
-      const speed = alarm ? (pet ? 85 : 46) : pet ? 23 : kind === "drone" ? 36 : 17;
+      const speed = alarm ? (pet ? 85 : 46) : pet ? 23 : kind === "drone" ? 36
+        : shift === "night" ? (guard ? 27 : 12) : shift === "dusk" ? 24 : 17;
       actor.x = approach(x, actor.facing > 0 ? right : left, speed * dt);
       actor.stride += Math.abs(actor.x - x);
       actor.walking = actor.x !== x;
       if (!alarm && (actor.x === left || actor.x === right)) {
         actor.facing *= -1;
-        actor.wait = guard ? 1.25 : 2.4;
+        actor.wait = shift === "night" ? (guard ? 0.8 : 4.5) : guard ? 1.25 : 2.4;
       }
     }
   }
@@ -5770,6 +5773,7 @@
     updateSidePickups();
     updateSideCheckpoint();
     updateHearthGuide(side, dt);
+    updateStreetPost(dt);
     updateRoadsideLife(side, dt);
     updateVillageWatch(side, dt);
     updateEscort(side, dt);
@@ -6020,6 +6024,7 @@
   };
 
   function applyAuthoredCombatStats(enemy, profile) {
+    if (enemy.attack > 0 && enemy.duoStrike) return enemy.duoStrike;
     const stats = enemy.authoredStats;
     if (enemy.boss && !game.duel && !isMassiveEnemy(enemy)
         && (enemy.attack > 0 ? enemy.signature : enemy.strikeIndex % 2 === 1)) {
@@ -6246,7 +6251,11 @@
 
   function leaveFormation(area) {
     game.watchCover = null;
+    area.duo = null;
+    area.duoDelay = 0;
     for (const e of area.enemies) {
+      if (e.duoStrike) e.attack = 0;
+      e.duoStrike = null;
       if (e.order?.kind === "vault") e.y = e.order.floor;
       e.order = null;
       e.regroup = 0;
@@ -6312,6 +6321,7 @@
 
   function updateSquad(dt, mission = null) {
     if (game.duel || game.side.room) return;
+    updateDuo(dt, mission);
     const { player: p, enemies } = mission || game.side;
     const pair = [];
     for (const e of enemies) {
@@ -6327,7 +6337,7 @@
           e.order = null;
         }
       }
-      if (!isEnemyAlive(e) || e.attack || e.hurtTimer || e.order || !e.ai?.targetVisible
+      if ((mission || game.side).duo || !isEnemyAlive(e) || e.attack || e.hurtTimer || e.order || !e.ai?.targetVisible
           || e.ai.state !== "pursue") continue;
       const dx = mission ? e.x - p.x : e.x + e.w / 2 - p.x - p.w / 2;
       const dy = mission ? e.y - p.y : 0;
@@ -6379,6 +6389,14 @@
   }
 
   function followSquadOrder(e, profile, dt, mission = null) {
+    if ((mission || game.side).duo?.other === e && !e.attack) {
+      if (!mission && !profile.ranged) {
+        const px = game.side.player.x + game.side.player.w / 2;
+        const gap = Math.abs(px - e.x - e.w / 2) - 48;
+        if (gap > 0) moveSideEnemyToward(e, px, Math.min(gap / Math.max(dt, 0.001), profile.speed * 1.7), dt);
+      }
+      return true;
+    }
     const order = e.order;
     if (!order || e.attack || game.duel || game.side.room) return false;
     const p = (mission || game.side).player;
@@ -6419,9 +6437,101 @@
     return moved;
   }
 
+  // Le premier combattant conserve son attaque ordinaire. Le partenaire
+  // réserve le second temps, sans attaquer à travers le premier rang.
+  function duoLane(e, mission) {
+    const p = (mission || game.side).player;
+    if (mission) return !fpsAllyInLine(mission, e)
+      && lineOfSight(mission, e.x, e.y, p.x, p.y);
+    return Math.abs(e.y + e.h - SIDE_GROUND_Y) < 1 && !sideAllyAhead(e, p)
+      && !sideStrikeBlocked(e.x + e.w / 2, p.x + p.w / 2);
+  }
+
+  function startDuo(lead, profile, mission = null) {
+    const area = mission || game.side;
+    if (game.duel || game.side.room || lead.boss || isMassiveEnemy(lead)
+        || area.duo || area.duoDelay > 0 || game.transition > 0.05 || game.engagementGrace > 0) return;
+    const p = area.player;
+    if (!mission && (!p.grounded || lead.ai.platformId)) return;
+    for (const other of area.enemies) {
+      if (other === lead || other.boss || isMassiveEnemy(other) || !isEnemyAlive(other)
+          || other.attack || other.attackCooldown > 0 || other.hurtTimer || other.armGuard === 2
+          || !other.ai?.targetVisible || other.ai.state !== "pursue"
+          || (other.order && !["cover", "pincer"].includes(other.order.kind)
+            && !(other.order.kind === "flank" && other.order.turned))) continue;
+      const base = applyAuthoredCombatStats(other, mission ? fpsEnemyCombatProfile(other) : sideEnemyCombatProfile(other));
+      const gap = mission ? Math.hypot(p.x - other.x, p.y - other.y)
+        : Math.abs(p.x + p.w / 2 - other.x - other.w / 2);
+      if (gap > (base.ranged ? base.reach : mission ? 1.5 : 63) || !duoLane(other, mission)) continue;
+      if (mission) other.ai.heading = Math.atan2(p.y - other.y, p.x - other.x);
+      else other.facing = Math.sign(p.x - other.x) || other.facing;
+      lead.order = other.order = null;
+      area.duo = { lead, other, base, firstAt: profile.activeAt,
+        label: base.ranged ? "TIR CROISÉ" : mission ? "ESTOC" : "BALAYAGE" };
+      area.duoDelay = 6;
+      const pan = mission ? Math.sin(Math.atan2(other.y - p.y, other.x - p.x) - p.angle)
+        : clamp((other.x - p.x) / 78, -1, 1);
+      playAudio("playObjectiveCue", "duo-call", { pan });
+      break;
+    }
+  }
+
+  function updateDuo(dt, mission) {
+    const area = mission || game.side;
+    area.duoDelay = Math.max(0, (area.duoDelay || 0) - dt);
+    const duo = area.duo;
+    if (!duo) return;
+    const { lead, other, base } = duo;
+    const striker = other.duoStrike ? other : lead;
+    const interrupted = [lead, other].some(e => !isEnemyAlive(e) || e.hurtTimer > 0 || !area.enemies.includes(e))
+      || (!striker.attack && !striker.attackHitApplied);
+    if (interrupted || (other.duoStrike && other.attackHitApplied)) {
+      if (interrupted) {
+        if (other.duoStrike) other.attack = 0;
+        other.attackCooldown = Math.max(other.attackCooldown, 0.9);
+        const witness = isEnemyAlive(other) ? other : lead;
+        if (!witness.guardNotice || witness.guardNotice.end <= game.elapsed) {
+          witness.guardNotice = { label: "DUO ROMPU", end: game.elapsed + 0.85 };
+        }
+      }
+      other.duoStrike = null;
+      area.duo = null;
+      return;
+    }
+    if (!lead.attackHitApplied || other.duoStrike) return;
+    // La trajectoire est verrouillée au signal du deuxième temps. Un saut,
+    // un pas de côté ou un allié qui traverse la ligne suffit à l'éviter.
+    const p = area.player;
+    const dx = mission ? p.x - other.x : p.x + p.w / 2 - other.x - other.w / 2;
+    const gap = mission ? Math.hypot(dx, p.y - other.y) : Math.abs(dx);
+    if (gap > (base.ranged ? base.reach : mission ? 1.6 : 54)
+        || !other.ai.targetVisible || !duoLane(other, mission)) {
+      area.duo = null;
+      other.attackCooldown = 0.5;
+      return;
+    }
+    // Laisser passer les 720 ms d'invulnérabilité du premier impact.
+    const strike = other.duoStrike = { ...base, attackDuration: 1.32, activeAt: 0.64,
+      reach: base.ranged ? base.reach : mission ? 0.8 : 51,
+      charge: Boolean(mission && !base.ranged), aimWidth: base.ranged ? 0.16 : 0.24,
+      damage: Math.round(base.damage * 0.8), postureDamage: Math.round(base.postureDamage * 0.85) };
+    other.attackDuration = other.attack = strike.attackDuration;
+    other.attackHitApplied = false;
+    other.attackCooldown = strike.attackDuration + strike.recovery;
+    other.attackKind = strike.attackKind;
+    if (mission) {
+      other.ai.heading = Math.atan2(p.y - other.y, dx);
+      transitionFpsEnemyAi(other, "attack", "duo");
+    } else {
+      other.facing = Math.sign(dx) || other.facing;
+      transitionEnemyAi(other, "attack", "duo");
+    }
+  }
+
   // Une seule préparation de frappe à lire. La relève peut armer son coup
   // dès l'impact, pendant la récupération du premier combattant.
   function allyWindingUp(enemy, enemies) {
+    if (!enemy.boss && (enemies === game.side.enemies ? game.side : currentMission()).duo) return true;
     return !enemy.boss && !game.duel && enemies.some(other => other !== enemy
       && isEnemyAlive(other) && ((other.attack > 0 && !other.attackHitApplied) || other.banner?.attack > 0));
   }
@@ -6976,7 +7086,7 @@
               && (playerCenter - strike.end) * strike.direction <= 0
             : (Math.sign(dx) === enemy.facing || Math.abs(dx) < Math.max(10, enemy.w * 0.7))
               && Math.abs(dx) <= profile.reach + 6;
-          const connects = inReach && feetGap < (strike?.low ? 24 : 55)
+          const connects = inReach && feetGap < (strike?.low || enemy.duoStrike ? 24 : 55)
             && !sideStrikeBlocked(center, playerCenter) && !sideAllyAhead(enemy, player);
           if (strike) {
             bossStrikeTerrain(enemy, profile);
@@ -7051,6 +7161,7 @@
               enemy.attackCooldown = profile.attackDuration + profile.recovery;
               if (enemy.boss) prepareSideBossStrike(enemy, profile, dx);
               transitionEnemyAi(enemy, "attack", "in-range");
+              startDuo(enemy, profile);
             }
           } else {
             const pace = enemy.order?.kind === "cover" || enemy.order?.kind === "pincer" ? 1.3 : 1;
@@ -8290,7 +8401,7 @@
         if (profile.charge && progress < profile.activeAt) {
           // Une charge annoncée suit l'axe initial, même si Akio esquive.
           const pace = profile.speed * 2.15 * dt;
-          if (enemy.signature && profile.aimWidth) {
+          if ((enemy.signature || enemy.duoStrike) && profile.aimWidth) {
             const heading = ai.heading;
             const ux = Math.cos(heading), uy = Math.sin(heading);
             const gap = dx * ux + dy * uy - 0.48;
@@ -8425,6 +8536,7 @@
             enemy.attackHitApplied = false;
             enemy.attackCooldown = profile.attackDuration + profile.recovery;
             transitionFpsEnemyAi(enemy, "attack", "in-range");
+            startDuo(enemy, profile, mission);
           }
         }
       } else if (ai.state === "investigate") {
@@ -8951,12 +9063,12 @@
     };
   }
 
-  function spawnImpactParticles(enemy, material, mode, part) {
+  function spawnImpactParticles(enemy, material, mode, part, plate = null) {
     const particles = mode === "side" ? game.side.particles : currentMission().particles;
     const level = part === "legGuard" ? 0.7 : 0.42;
-    const point = mode === "side"
+    const point = plate?.origin || (mode === "side"
       ? { x: enemy.x + enemy.w / 2, y: enemy.y + (part ? enemy.h * level : 8) }
-      : { x: enemy.x, y: enemy.y, z: Math.min(0.94, fpsEnemyWorldHeight(enemy) * (1 - level)) };
+      : { x: enemy.x, y: enemy.y, z: Math.min(0.94, fpsEnemyWorldHeight(enemy) * (1 - level)) });
     const palette = material === "armor"
       ? ["#fff4b0", "#e9b84f", "#ffffff"]
       : material === "spirit"
@@ -9011,23 +9123,129 @@
     return id.startsWith("new-cyber") ? "neon" : id.startsWith("new-modern") ? "steel" : "lacquer";
   }
 
-  function shedArmor(enemy, leg, finish, mode) {
+  // La silhouette animée fournit le point d'arrachement, recalé en unités
+  // du monde. Sans image récente (hors champ), partir du volume du corps.
+  const armorSockets = new WeakMap();
+
+  function shedArmor(enemy, leg, finish, mode, hit) {
     const mission = mode === "fps" ? currentMission() : null;
-    const x = mission ? enemy.x : enemy.x + enemy.w / 2;
-    const y = mission ? enemy.y : enemy.y + enemy.h;
-    let dx, dy = 0;
-    if (mission) {
-      const bearing = Math.atan2(y - mission.player.y, x - mission.player.x) + (leg ? 1 : -1) * 1.15;
-      dx = Math.cos(bearing) * 0.34;
-      dy = Math.sin(bearing) * 0.34;
-      if (!lineOfSight(mission, x, y, x + dx, y + dy)) dx = dy = 0;
-    } else {
-      const band = sideEnemyNavigationBand(enemy);
-      dx = clamp(x - enemy.facing * (leg ? 16 : 26), band.minX, band.maxX + enemy.w) - x;
-      if (sideStrikeBlocked(x, x + dx)) dx = 0;
+    const p = (mission || game.side).player;
+    const pose = armorSockets.get(enemy);
+    const socket = pose && game.elapsed - pose.time < 0.15 && pose.mission === mission
+      ? pose[leg ? "thigh" : "shoulder"] : null;
+    const strong = hit.charged || hit.counter;
+    const lateral = socket?.offset || 0;
+    const scale = mission ? 1 : 52;
+    const height = socket?.height || scale * (leg ? 0.32 : 0.65);
+    const size = socket?.size || scale * (leg ? 0.13 : 0.16);
+    const sign = mission ? (leg ? 1 : -1) : hit.direction || Math.sign(enemy.x - p.x) || 1;
+    const angle = mission ? Math.atan2(enemy.y - p.y, enemy.x - p.x) + sign * 1.35 : 0;
+    let x = mission ? enemy.x - Math.sin(p.angle) * lateral : enemy.x + enemy.w / 2 + lateral;
+    let y = mission ? enemy.y + Math.cos(p.angle) * lateral : SIDE_GROUND_Y;
+    if (mission && !isWalkable(mission.map, x, y, size / 2)) {
+      x = enemy.x;
+      y = enemy.y;
     }
-    game.looseArmor.push({ x, y, dx, dy, leg, finish, mission, time: game.elapsed });
+    const z = mission ? clamp(height, 0.08, 0.91) : height + SIDE_GROUND_Y - enemy.y - enemy.h;
+    const origin = mission ? { x, y, z } : { x, y: y - z };
+    const plate = { mission, finish, leg, origin, time: game.elapsed, parts: [] };
+    // Un contre ou une charge rompt les lacets. Les trois lamelles
+    // commencent jointives puis rebondissent chacune sur leur tranche.
+    for (const band of strong ? [0, -1, 1] : [0]) {
+      const speed = scale * ((strong ? 2 : 1.3) - band * 0.63) * (leg ? 0.83 : 1);
+      const heading = angle + band * 0.32;
+      plate.parts.push({ x, y, z: z - size * band / 4, floor: 0, size, band, split: Boolean(strong),
+        vx: mission ? Math.cos(heading) * speed : sign * speed,
+        vy: mission ? Math.sin(heading) * speed : 0,
+        vz: scale * ((leg ? 1.32 : 1.63) - band * 0.58),
+        spin: sign * (10 + band * 6), angle: 0, bounces: 0 });
+    }
+    game.looseArmor.push(plate);
+    if (game.settings.reducedMotion) updateLooseArmor(0);
     playAudio("playObjectiveCue", "armor-break");
+    return plate;
+  }
+
+  function armorClatter(part, mission) {
+    const p = (mission || game.side).player;
+    const pan = mission ? Math.sin(Math.atan2(part.y - p.y, part.x - p.x) - p.angle)
+      : clamp((part.x - p.x) / 215, -1, 1);
+    playAudio("playObjectiveCue", "plate-fall", { pan });
+    for (let i = 0; i < 5; i++) {
+      const speed = (i - 2) * 0.48;
+      const spark = { x: part.x, kind: "spark", size: 2, life: 0.22, max: 0.22,
+        color: i % 2 ? "#f5a640" : "#fff3c2" };
+      if (mission) mission.particles.push({ ...spark, y: part.y, z: 0.02, vx: speed,
+        vy: Math.cos(i * 3.8) * 0.8, vz: 0.84 + i % 2 * 0.4, gravity: 8 });
+      else game.side.particles.push({ ...spark, y: SIDE_GROUND_Y - part.floor - 3,
+        vx: speed * 77, vy: -43 - i % 2 * 33, gravity: 610 });
+    }
+  }
+
+  function armorFloor(x, z) {
+    let floor = 0;
+    for (const s of currentSidePlatforms()) {
+      if (x >= s.x && x <= s.x + s.w && SIDE_GROUND_Y - s.y <= z + 0.01) {
+        floor = Math.max(floor, SIDE_GROUND_Y - s.y);
+      }
+    }
+    return floor;
+  }
+
+  function updateLooseArmor(dt) {
+    while (game.looseArmor.length && game.elapsed - game.looseArmor[0].time > 4) game.looseArmor.shift();
+    for (const { mission, parts } of game.looseArmor) for (const a of parts) {
+      if (a.rest) {
+        // Une passerelle peut céder après le rebond de la plaque.
+        if (mission || !a.floor || armorFloor(a.x, a.z) === a.floor) continue;
+        a.rest = false;
+        a.vx = a.vy = a.vz = a.spin = 0;
+      }
+      if (game.settings.reducedMotion) {
+        a.rest = true;
+        a.z = a.floor = mission ? 0 : armorFloor(a.x, a.z);
+        continue;
+      }
+      const gravity = mission ? 8.6 : 490;
+      for (let left = dt; !a.rest && left > 0; left -= 1 / 120) {
+        const step = Math.min(left, 1 / 120);
+        const nx = a.x + a.vx * step, ny = a.y + a.vy * step;
+        const radius = a.size * 0.45;
+        if (mission) {
+          if (isWalkable(mission.map, nx, a.y, radius)) a.x = nx;
+          else a.vx *= -0.5;
+          if (isWalkable(mission.map, a.x, ny, radius)) a.y = ny;
+          else a.vy *= -0.5;
+        } else {
+          const blocked = nx < radius || nx > game.side.width - radius
+            || sideStrikeBlocked(a.x, nx + Math.sign(a.vx) * radius)
+            || currentSidePlatforms().some(s => s.ownerPropId && nx + radius > s.x
+              && nx - radius < s.x + s.w && a.z < SIDE_GROUND_Y - s.y - 0.01);
+          if (blocked) a.vx *= -0.45;
+          else a.x = nx;
+          a.floor = armorFloor(a.x, a.z);
+        }
+        a.angle += a.spin * step;
+        a.z += (a.vz - gravity * step / 2) * step;
+        a.vz -= gravity * step;
+        if (mission && a.z > 1 - radius) {
+          a.z = 1 - radius;
+          a.vz = -Math.abs(a.vz) * 0.38;
+        }
+        if (a.z > a.floor) continue;
+        a.z = a.floor;
+        if (!a.bounces && !a.band) armorClatter(a, mission);
+        a.bounces++;
+        a.spin *= -0.54;
+        a.vz *= -0.34;
+        a.vx *= 0.64;
+        a.vy *= 0.64;
+        if (a.vz < gravity * 0.048 || a.bounces >= 3) {
+          a.rest = true;
+          a.vx = a.vy = a.vz = a.spin = 0;
+        }
+      }
+    }
   }
 
   // 0 = protection intacte, 1 = pièce perdue, 2 = membre affaibli.
@@ -9040,15 +9258,15 @@
     const aimed = leg || hit.heavy || hit.counter || hit.charged;
     if (!aimed && (!finish || enemy[part] || !postureBroken)) return;
     if (enemy[part] === 2) return;
-    if (finish && !enemy[part]) shedArmor(enemy, leg, finish, mode);
+    const plate = finish && !enemy[part] ? shedArmor(enemy, leg, finish, mode, hit) : null;
     const wound = !finish || hit.counter || hit.charged || enemy[part] === 1;
-    if (enemy.hp <= 0) return part;
+    if (enemy.hp <= 0) return { part, plate };
     enemy[part] = wound ? 2 : 1;
     enemy.guardNotice = {
       label: wound ? (leg ? "RALENTI" : "BRAS AFFAIBLI") : leg ? "CUISSARD" : "ÉPAULIÈRE",
       broken: !wound, end: game.elapsed + 0.92,
     };
-    return part;
+    return { part, plate };
   }
 
   function hitEnemy(enemy, damage, options = {}) {
@@ -9061,7 +9279,6 @@
       banner.repeats = technique === banner.last ? banner.repeats + 1 : 1;
       banner.last = technique;
     }
-    const material = enemy.impactMaterial || impactMaterialForEntry(enemy.modularEntry, enemy);
     const weakPoint = mode === "side" && enemy.weakPointTimer > 0 ? enemy.weakPoint : null;
     const exposed = weakPoint && (weakPoint.attachTo !== "rearLegs" || normalized.direction === enemy.facing);
     if (exposed) damage = Math.round(damage * weakPoint.damageMultiplier);
@@ -9072,7 +9289,8 @@
     enemy.posture = Math.min(enemy.maxPosture, (Number(enemy.posture) || 0) + postureDamage);
     enemy.postureDelay = 1.15;
     const postureBroken = enemy.posture >= enemy.maxPosture;
-    const part = resolveGuardHit(enemy, normalized, mode, postureBroken);
+    const { part, plate } = resolveGuardHit(enemy, normalized, mode, postureBroken) || {};
+    const material = plate ? "armor" : enemy.impactMaterial || impactMaterialForEntry(enemy.modularEntry, enemy);
     if (postureBroken) {
       if (game.duel?.oath) game.duel.brokePosture = true;
       enemy.posture = 0;
@@ -9092,7 +9310,7 @@
     game.hitStop = material === "armor" ? 0.055 : 0.042;
     if (!enemy.ambush) game.score += 25;
     playAudio("playImpact", material);
-    spawnImpactParticles(enemy, material, mode, part);
+    spawnImpactParticles(enemy, material, mode, part, plate);
     if (mode === "side") {
       const direction = normalized.direction || Math.sign(enemy.x - game.side.player.x) || 1;
       const knockback = isMassiveEnemy(enemy)
@@ -9635,6 +9853,42 @@
     announce(route.name.toUpperCase() + " À L’ABRI · RETROUVE " + route.heir.toUpperCase());
   }
 
+  function streetPost() {
+    if (!window.KageDailyLife || previewEnvironmentIndex != null || game.mode !== "side"
+        || game.duel || game.side.room) return;
+    return game.side.post ||= window.KageDailyLife.create(currentSideArea(), game.side.roadside, game.elapsed);
+  }
+
+  function clearAtPost(post) {
+    const side = game.side;
+    if (game.status !== "playing" || side.activeEncounterId || side.escort || game.pendingTravel
+        || game.transition > 0.05 || game.hurtTimer || game.attackTimer || game.rangedViewTimer
+        || game.dodgeTimer || game.playerStagger || game.chronicle) return false;
+    return !side.enemies.some(e => areaThreat(e) && Math.abs(e.x + e.w / 2 - post.x) < (e.attack ? 265 : 120)
+      && !sideStrikeBlocked(post.x, e.x + e.w / 2));
+  }
+
+  function atStreetPost(e) {
+    const p = game.side.player;
+    const x = p.x + p.w / 2;
+    return p.grounded && Math.abs(x - e.x) <= 48 && Math.abs(p.y + p.h - SIDE_GROUND_Y) < 10
+      && !sideStrikeBlocked(e.x, x);
+  }
+
+  function updateStreetPost(dt) {
+    const post = streetPost();
+    if (!post) return;
+    const near = atStreetPost(post);
+    window.KageDailyLife.tick(post, game.elapsed, dt, game.settings?.reducedMotion,
+      near && clearAtPost(post), near, playAudio);
+  }
+
+  function nearbyStreetPost() {
+    const post = streetPost();
+    if (post && (post.state === "idle" || post.state === "adjust")
+        && atStreetPost(post) && clearAtPost(post)) return post;
+  }
+
   function nearbyTraveller() {
     const side = game.side;
     const p = side.player;
@@ -9653,6 +9907,10 @@
   }
 
   function travellerPrompt(actor) {
+    const post = game.side.post;
+    if (post?.state === "ready" && post.host === actor && !travellerInDanger(actor)) {
+      return "E · Prévenir " + post.name;
+    }
     return travellerInDanger(actor) ? "Hors combat uniquement" : "E · Parler à " + actor.person[0];
   }
 
@@ -9807,6 +10065,15 @@
         offers[1] = ["legacy", (choices[key] ? "Souvenir " : "Héritage ") + source];
       }
     }
+    const post = game.side.post;
+    if (post?.host === actor && post.state === "ready" && (!action || action === "report")) {
+      const report = window.KageDailyLife.settle(post, profile, action, offers, playAudio);
+      if (report) {
+        line = report.line;
+        note = report.note;
+        changed = Boolean(report.changed);
+      }
+    }
     if (!changed && game.sceneryFires.size && area.props.some(p => game.sceneryFires.has(p.id)
         && Math.abs(sceneryX(p) - actor.x) < 132 && !sideStrikeBlocked(sceneryX(p), actor.x))) {
       line = "Au feu ! Éloigne-toi des braises ! " + line;
@@ -9814,7 +10081,7 @@
     if (!met || changed) {
       choices[metKey] = true;
       window.KageSave.save(profile);
-      if (changed) playAudio("playPickup");
+      if (changed && action !== "report") playAudio("playPickup");
     }
     if (window.KageSave.storageStatus().fallback) note += " · Sauvegarde limitée à cette session";
     const el = key => document.getElementById("encounter-" + key);
@@ -9886,6 +10153,12 @@
         if (traveller) return speakToTraveller(traveller);
         const street = relayThreshold();
         if (street) return enterRelay(street);
+        const post = nearbyStreetPost();
+        if (post) {
+          window.KageDailyLife.help(post, game.settings?.reducedMotion, playAudio, announce);
+          updateHud();
+          return;
+        }
         announce("APPROCHEZ-VOUS DE L'ENTRÉE");
         return;
       }
@@ -10612,6 +10885,7 @@
       if (scene) {
         drawPuddles(cam);
         if (!game.settings?.reducedMotion) currentAtmosphere()?.drawTracks(ctx, cam);
+        drawStreetLight(cam, props, scene);
       }
       if (sideEmitters) drawSideLight(cam, scene);
       ctx.translate(-cam, 0);
@@ -10627,7 +10901,7 @@
     const bossWarning = side.enemies.some(e => e.boss && isEnemyAlive(e)
       && ((e.attack > 0 && !e.attackHitApplied && e.bossStrike) || e.weakPointTimer > 0 || e.rupture)
       && nearSideViewport(e.x, e.w));
-    if (!bossWarning) drawSideObjectiveTargetMarkers();
+    if (!bossWarning && !side.duo) drawSideObjectiveTargetMarkers();
     drawWorldParticles(side.particles);
     for (const enemy of side.enemies) {
       if (enemy.order?.kind === "vault") drawVaultMark(enemy.order);
@@ -10639,12 +10913,13 @@
         drawSideWeakPoint(enemy);
       }
     }
+    drawDuoSignal();
     drawWatchCover(false);
     ctx.restore();
 
     if (scene) sideSceneryStrips(scene).verge?.(cam);
     if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.front(ctx, cam, game.brokenScenery);
-    if (!bossWarning) drawSideEntrancePrompt(cam);
+    if (!bossWarning && !side.duo) drawSideEntrancePrompt(cam);
     if (side.escort) drawEscort(side.escort, cam);
     drawSideMiniMap();
     drawHitConfirm(cam);
@@ -10745,13 +11020,29 @@
     ctx.font = "bold 10px monospace";
     ctx.fillStyle = "#ebdec7";
     ctx.textAlign = "left";
-    ctx.fillText(ordinal ? `ZONE ${ordinal}/${route.length}` : "ZONE", 6, 11);
+    ctx.fillText(ordinal ? `ZONE ${ordinal}/${route.length}` : "ZONE", 6, 11, 61);
+    const day = window.KageAtmosphere?.daylight(game.elapsed);
+    if (day && !game.duel) {
+      const minute = Math.floor(day.hour * 60);
+      const pad = n => String(n).padStart(2, "0");
+      ctx.save();
+      ctx.fillStyle = day.night > 0.5 ? "#a5d6ff" : day.twilight > 0.3 ? "#ffb18d" : "#ffe097";
+      ctx.fillRect(71, 5, 6, 6);
+      if (day.night > 0.5) {
+        ctx.fillStyle = "#15151f";
+        ctx.fillRect(73, 4, 5, 5);
+      }
+      ctx.fillStyle = "#fff0d6";
+      ctx.font = "bold 9px monospace";
+      ctx.fillText(pad(Math.floor(minute / 60)) + ":" + pad(minute % 60), 80, 11);
+      ctx.restore();
+    }
     if (target) {
       const delta = target.x - playerX;
       const near = Math.abs(delta) <= (target.interactionRange || 34);
       ctx.textAlign = "right";
       ctx.fillStyle = "#ffd071";
-      ctx.fillText(near ? label : delta < 0 ? "◂ " + label : label + " ▸", width - 6, 11);
+      ctx.fillText(near ? label : delta < 0 ? "◂ " + label : label + " ▸", width - 6, 11, 59);
     }
     ctx.fillStyle = "#3e4146";
     ctx.fillRect(mapX(side.cameraX), 14, mapX(side.cameraX + W) - mapX(side.cameraX), 13);
@@ -10762,6 +11053,11 @@
       ctx.fillRect(mapX(surface.x), mapY(surface.y), Math.max(2, mapX(surface.x + surface.w) - mapX(surface.x)), 2);
     }
     if (side.guide?.target) mapDiamond(mapX(side.guide.target.x), 18, "#75efdf");
+    const post = side.post;
+    if (post && post.state !== "done" && !side.escort && !side.activeEncounterId) {
+      const ready = post.state === "ready";
+      mapDiamond(mapX(ready ? post.host.x : post.x), 18, ready ? "#82f6c6" : "#ffd87a");
+    }
     if (side.village) {
       const x = mapX(side.village.x);
       ctx.fillStyle = ["#9a8181", "#f7ba5d", "#8ce7c3"][side.village.stage];
@@ -11534,6 +11830,14 @@
 
   function drawSideEntrancePrompt(cam) {
     const entrance = nearestSidePortal();
+    const post = streetPost();
+    if (post && !game.side.escort && !game.side.activeEncounterId && !game.chronicle) {
+      const show = !entrance && nearbyStreetPost() && !nearbyTraveller() && !relayThreshold();
+      if (post.state !== "ready" || nearbyTraveller() !== post.host) {
+        window.KageDailyLife.banner(post, ctx, SIDE_GROUND_Y, cam, show, controlPrompt);
+      }
+      if (show) return;
+    }
     if (!entrance) {
       const actor = game.traveller || nearbyTraveller();
       const street = relayThreshold();
@@ -11727,6 +12031,7 @@
     const { focus = 0.5, depth = 1, mist = "#7983a0", panorama } = scene || {};
     const view = bitmapAssets.panoramas[panorama];
     const weather = scene && !game.settings?.reducedMotion ? currentAtmosphere() : null;
+    const day = scene && !game.duel && window.KageAtmosphere?.daylight(game.elapsed);
     const mistShift = weather?.mistShift ?? 0;
     const ambient = game.settings?.reducedMotion ? 0 : cam;
     ctx.save();
@@ -11769,7 +12074,7 @@
       const cache = touchDisplay?.matches && scene && sky && far && mid
         && !weather?.climate?.flash && !activeRenderer()
         && (distantLayers ||= mobileLayer(canvas.width));
-      const key = cache && [sky.x, far.x, mid.x, shift].join("/");
+      const key = cache && [sky.x, far.x, mid.x, shift, Math.floor(game.elapsed * 2)].join("/");
       if (!cache || cache.scene !== scene || cache.key !== key) {
         const c = cache ? cache.context : ctx;
         c.fillStyle = "#0d101a";
@@ -11781,9 +12086,18 @@
           c.fillStyle = shade;
           c.fillRect(0, 0, W, H);
         }
-        if (scene && !cache) drawVolumetricSky(index, sky);
+        if (day) window.KageAtmosphere.drawHour(c, day, sideClimate(), sky, index);
+        if (scene && !cache) drawVolumetricSky(index, sky, day);
         if (scene?.weather === "storm") weather?.lightning(c, cam);
         paintLayer(c, far);
+        if (day) {
+          c.save();
+          c.globalCompositeOperation = "screen";
+          c.fillStyle = day.slope >= 0 ? "#ffc885" : "#ff894d";
+          c.globalAlpha = day.twilight * 0.22 + day.sun * 0.09;
+          c.fillRect(0, 0, W, horizon);
+          c.restore();
+        }
         if (horizon < SIDE_GROUND_Y) {
           c.fillStyle = "#191829";
           c.fillRect(0, horizon - 1, W, SIDE_GROUND_Y - horizon + 1);
@@ -11860,16 +12174,17 @@
     return { ...climate, time: 0, wind: 0, flash: 0 };
   }
 
-  function drawVolumetricSky(index, sky) {
+  function drawVolumetricSky(index, sky, day) {
     const renderer = activeRenderer();
     const climate = renderer && sideClimate();
     if (!climate) return;
     const light = SKY_LIGHTS[index] || SKY_LIGHTS[0];
-    const moon = light.moon && sky
+    const moon = day?.sun > 0 ? window.KageAtmosphere.sunPosition(day, sky) : light.moon && sky
       ? [Math.round(sky.x + sky.width * light.moon[0]), Math.round(sky.y + sky.height * light.moon[1])]
       : [430, -60];
     renderer.sky(ctx, {
-      moon, moonColor: light.color, skyTint: light.tint, glowTint: light.glow,
+      moon, moonColor: day?.sun > 0 ? [1, 0.91 - 0.36 * day.twilight, 0.76 - 0.45 * day.twilight] : light.color,
+      skyTint: day?.sun > 0 ? light.tint.map(c => c + day.sun * 0.32) : light.tint, glowTint: light.glow,
       cover: climate.cover, flash: climate.flash, strike: climate.strike, time: climate.time,
       // Le vent au sol pousse aussi les nuages, dans le même sens.
       drift: [-climate.wind * 0.0018, climate.time * 0.007],
@@ -11906,6 +12221,98 @@
 
   // Liste remplie pendant le dessin des décors, vidée par drawSideLight().
   let sideEmitters = null;
+  const warmFlame = /brasero|burning|campfire|foyer-incendie/;
+  const coolLight = /neon|battery|kiosk|charging|holo|coolant|courier|generator|vending/;
+  const lampGlass = /lantern|lanterne/;
+
+  function muzzleLight() {
+    if (game.settings?.reducedMotion || game.rangedViewTimer <= 0.06) return 0;
+    const weapon = arsenalWeaponById(game.lastRangedWeaponId);
+    if (weaponFamilyKey(weapon || {}) !== "firearm") return 0;
+    return clamp((game.rangedViewTimer - 0.06) / 0.14, 0, 1) ** 2;
+  }
+
+  // La lumière diffuse touche les façades et le sol avant les repères
+  // d'interaction. Ce passage reste disponible sans contexte WebGL.
+  function drawStreetLight(cam, props, scene) {
+    const day = window.KageAtmosphere?.daylight(game.elapsed);
+    if (!day || game.duel || !ctx.createRadialGradient) return;
+    const atmosphere = currentAtmosphere();
+    const climate = sideClimate();
+    const interior = scene.panorama && scene.panorama !== "clinic";
+    const sky = interior ? 0.18 : 1 - climate.rainfall * 0.53;
+    const dusk = day.twilight * sky;
+    const glow = day.sun * sky;
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    ctx.globalAlpha = 0.42 * day.night * sky + 0.12 * climate.rainfall;
+    ctx.fillStyle = "#364888";
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "screen";
+    const direction = day.slope > 0;
+    const haze = ctx.createLinearGradient(0, 0, 0, H);
+    haze.addColorStop(0, direction ? "#ffdeb1" : "#fc8250");
+    haze.addColorStop(0.5, direction ? "#ffab68" : "#eb6864");
+    haze.addColorStop(1, "#761d5300");
+    ctx.fillStyle = haze;
+    ctx.globalAlpha = 0.2 * dusk;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = glow * 0.105;
+    ctx.fillStyle = "#ffe1aa";
+    ctx.fillRect(0, 0, W, H);
+    const time = climate.time;
+    function bounce(x, y, color, radius, power) {
+      if (x + radius < cam || x - radius > cam + W) return;
+      ctx.globalAlpha = power;
+      fpsPropGlow(x - cam, y, radius, color);
+      if (y < SIDE_GROUND_Y - 95) return;
+      const wet = atmosphere.surfaceAt(x, "stone") === "water";
+      ctx.save();
+      ctx.translate(x - cam, SIDE_GROUND_Y + 4);
+      ctx.scale(1, wet ? 0.31 : 0.19);
+      ctx.globalAlpha = Math.min(1, power * (wet ? 1.65 : 0.8));
+      fpsPropGlow(0, 0, radius * 0.85, color);
+      ctx.restore();
+    }
+    const intensity = 0.13 + day.night * 0.26 + dusk * 0.08 + (interior ? 0.1 : 0);
+    for (const prop of props) {
+      const x = sceneryX(prop);
+      if (x < cam - 155 || x > cam + W + 155 || prop.layer !== "world") continue;
+      const fire = game.sceneryFires.get(prop.id);
+      if (fire) {
+        bounce(x, SIDE_GROUND_Y - 12, "#ff6d21", 66, Math.min(0.53, Math.max(0, fire.end - game.elapsed)));
+        continue;
+      }
+      if (game.brokenScenery.has(prop.id) || !bitmapReady(prop.image)) continue;
+      const hot = warmFlame.test(prop.file), cold = coolLight.test(prop.file);
+      if (!hot && !cold && !lampGlass.test(prop.file)) continue;
+      const bounds = opaqueGroundBoundsForImage(prop.image);
+      const y = prop.bottomY - Math.min(96, prop.width * bounds.h / bounds.w * (hot ? 0.44 : 0.6));
+      const energy = hot ? 0.16 + intensity + 0.04 * Math.sin(time * 9 + x) : intensity;
+      const color = hot ? "#ff6029" : cold ? "#31ccff" : "#ffad4b";
+      bounce(x, y, color, Math.min(138, 50 + prop.width * 0.45), energy);
+    }
+    const street = game.side.village;
+    if (street?.stage) {
+      const color = currentSideEnvironmentIndex() === 4 ? "#fa57cf" : "#ffc364";
+      for (const sign of [-1, 1]) bounce(street.x + sign * 37, SIDE_GROUND_Y - 39, color, 59, intensity);
+    }
+    if (!game.settings?.reducedMotion) {
+      const flare = muzzleLight();
+      if (flare) {
+        const [dx, dy] = akioShot(arsenalWeaponById(game.lastRangedWeaponId), false, 0).muzzle;
+        const p = game.side.player;
+        const x = p.x + p.w / 2;
+        const tip = x + dx * p.facing;
+        bounce(sideStrikeBlocked(x, tip) ? x : tip, p.y + p.h + dy, "#ffd287", 122, flare * 0.79);
+      }
+      for (const spark of game.side.particles) {
+        if (spark.kind !== "spark" || spark.life < spark.max * 0.58) continue;
+        bounce(spark.x, spark.y, "#ffc351", 36, 0.065 * spark.life / spark.max);
+      }
+    }
+    ctx.restore();
+  }
 
   function drawSideLightSources({ emission, occlusion }, emitters, cam, climate, flicker) {
     const street = game.side.village;
@@ -11948,12 +12355,14 @@
     const flicker = !game.settings?.reducedMotion;
     const sky = SKY_LIGHTS[currentSideEnvironmentIndex()] || SKY_LIGHTS[0];
     const indoor = Boolean(scene.panorama && scene.panorama !== "clinic");
-    const open = indoor ? 0.3 : 0.52 - climate.cover * 0.16;
+    const day = window.KageAtmosphere.daylight(game.elapsed);
+    const open = indoor ? 0.3 : 0.52 - climate.cover * 0.16 + day.sun * 0.09 - day.night * 0.09;
     renderer.light(ctx, {
       cam,
       pauseKey: game.status === "paused" ? `${cam}/${bitmapLoadMetrics.loaded}/${flicker}` : null,
       ambient: sky.ambient,
-      skyLight: sky.color.map((c, i) => (0.35 + 0.65 * c) * open + climate.flash * [0.5, 0.65, 0.9][i]),
+      skyLight: sky.color.map((c, i) => (0.35 + 0.65 * c) * open + climate.flash * [0.5, 0.65, 0.9][i]
+        + (indoor ? 0 : day.twilight * [0.09, 0.019, 0][i])),
       scatter: 0.05 + (climate.puddle > 0 ? 0.05 * climate.intensity : 0),
     }, layers => drawSideLightSources(layers, emitters, cam, climate, flicker));
   }
@@ -11971,7 +12380,8 @@
     const c = puddleMirror.getContext?.("2d");
     if (!c?.drawImage) return;
     c.drawImage(canvas, 0, (SIDE_GROUND_Y - 76) * RENDER_SCALE_Y, canvas.width, 76 * RENDER_SCALE_Y, 0, 0, W, 76);
-    atmosphere.reflect(ctx, cam, puddleMirror, game.settings?.reducedMotion);
+    atmosphere.reflect(ctx, cam, puddleMirror, game.settings?.reducedMotion,
+      game.duel ? null : window.KageAtmosphere.daylight(game.elapsed));
   }
 
   // Chargement anticipé, hors du dessin. Priorité au décor vers lequel la
@@ -12514,6 +12924,28 @@
     return bounds;
   }
 
+  const contactBands = new WeakMap();
+  function contactIntervals(pixels, stride, bounds) {
+    // Deux piliers, deux appuis. Rassembler uniquement les lacunes
+    // inférieures à 3 % du dessin, en lisant les derniers pixels opaques.
+    const bands = [];
+    const bottom = bounds.y + bounds.h;
+    const top = bottom - Math.max(1, Math.ceil(bounds.h * 0.055));
+    for (let x = 0; x < bounds.w; x++) {
+      let touches = false;
+      for (let y = top; y < bottom; y++) {
+        if (pixels[(y * stride + bounds.x + x) * 4 + 3] < 60) continue;
+        touches = true;
+        break;
+      }
+      if (!touches) continue;
+      const last = bands[bands.length - 1];
+      if (last && x / bounds.w - last[1] < 0.03) last[1] = (x + 1) / bounds.w;
+      else bands.push([x / bounds.w, (x + 1) / bounds.w]);
+    }
+    return bands;
+  }
+
   function opaqueGroundBoundsForImage(image) {
     if (!bitmapReady(image)) return null;
     if (opaqueGroundBoundsCache.has(image)) {
@@ -12635,6 +13067,7 @@
           w: Math.max(1, right - x),
           h: Math.max(1, bottom - y),
         };
+        contactBands.set(image, contactIntervals(pixels, sampleWidth, bounds));
       }
     } catch (_) {
       // Le crop de secours correspond à la bordure transparente des exports
@@ -13553,6 +13986,9 @@
         ctx.globalAlpha = alpha * (0.32 + 0.68 * clamp(gap / 20, 0, 1));
       }
     }
+    if (prop.layer === "world" && bottomY === SIDE_GROUND_Y && previewEnvironmentIndex == null) {
+      drawPropGrounding(prop, centeredX, bottomY, width);
+    }
     const sprite = drawGroundedWorldSprite(prop.image, centeredX, bottomY, width);
     if (sprite && sealedProp) drawSupplySeal(prop.file, centeredX, bottomY, sprite, opened);
     if (sprite && previewEnvironmentIndex == null && !game.settings?.reducedMotion) {
@@ -13943,9 +14379,11 @@
     const sceneEntries = [];
     if (previewEnvironmentIndex == null) {
       for (const enemy of side.enemies) drawCrackedGround(enemy);
-      for (const piece of game.looseArmor) {
-        if (!piece.mission) sceneEntries.push({ kind: "armor", payload: piece,
-          baseline: piece.y, depthBias: 0, tieOrder: 1.5, x: piece.x });
+      for (const plate of game.looseArmor) {
+        if (!plate.mission) for (const part of plate.parts) {
+          sceneEntries.push({ kind: "armor", plate, part,
+            baseline: SIDE_GROUND_Y, depthBias: 0, tieOrder: 1.5, x: part.x });
+        }
       }
     }
     if (previewEnvironmentIndex == null && !game.settings?.reducedMotion) {
@@ -14035,8 +14473,7 @@
       else if (entry.kind === "equipment") drawDetachedEnemyEquipment(entry.payload);
       else if (entry.kind === "banner") drawWarBanner(entry.payload, entry.x, SIDE_GROUND_Y, 1);
       else if (entry.kind === "armor") {
-        const piece = entry.payload;
-        drawLooseArmor(piece, piece.x + piece.dx * armorTravel(piece), piece.y, 52);
+        drawLooseArmor(entry.plate, entry.part, entry.part.x, SIDE_GROUND_Y, 1);
       }
       else if (entry.kind === "escort") {
         const actor = entry.payload;
@@ -14176,7 +14613,7 @@
     Nagi: ["#533477", "#d792ff"], Sen: ["#196474", "#91e4f6"],
   };
 
-  function drawPasserby({ kind, time, lift, stride, walking, person }, era) {
+  function drawPasserby({ kind, time, lift, stride, walking, person, task }, era) {
     const guard = kind === "watch", umbrella = kind === "umbrella";
     const modern = era === 3 || era === 4;
     const neon = era === 4;
@@ -14292,9 +14729,19 @@
       }
       roadPixel(-16, -45, 34, 1, accent);
       roadPixel(1, -53, 2, 2, ink);
+      if (task === "shade") {
+        // La lumière pend au bord de l'ombrelle, le poignet reste sur le manche.
+        const x = 14 + Math.round(1.7 * Math.sin(time * 3));
+        roadPixel(14, -44, 1, 5, ink);
+        roadPixel(x - 3, -40, 7, 9, ink);
+        roadPixel(x - 2, -39, 5, 7, neon ? "#dd69ed" : "#f08c3d");
+        roadPixel(x - 1, -38, 2, 5, "#ffeed0");
+      }
     }
-    const hand = guard ? -22 - Math.round(lift * 8) : umbrella ? -24 : -16 + step * 2;
-    const reach = guard ? 12 : umbrella ? 8 : step * 5 + 2;
+    const wave = task === "salute" || task === "call";
+    const hand = wave ? -31 + Math.sin(time * 5) * 4 : task && !umbrella ? -22 + Math.sin(time * 3) * 2
+      : guard ? -22 - Math.round(lift * 8) : umbrella ? -24 : -16 + step * 2;
+    const reach = wave ? 11 + Math.sin(time * 3) * 2 : task && !umbrella ? 13 : guard ? 12 : umbrella ? 8 : step * 5 + 2;
     roadPixel(0, -29, 7, 11, ink);
     roadPixel(1, -28, 5, 9, coat);
     roadPixel(1, -28, 5, 1, trim);
@@ -14310,6 +14757,11 @@
     roadPixel(1, -24, 4, 0.5, trim);
     roadPixel(5, -27, 0.5, 4, trim);
     roadPixel(reach, hand - 1, 3, 3, skin);
+    if (task) {
+      if (task === "carry") window.KageDailyLife.carry(roadPixel, hand, reach,
+        game.side.post.act, game.side.post.phase, time);
+      return;
+    }
     if (!guard) return;
     roadPixel(14, hand - 4, 1, 9, trim);
     roadPixel(14, hand - 4, 5, 1, ink);
@@ -14324,10 +14776,10 @@
     fpsPropGlow(18, hand + 5, 16 + lift * 8, accent);
   }
 
-  function drawRoadDrone({ time, lift }) {
+  function drawRoadDrone({ time, lift, person }) {
     const high = 68 + Math.round(4 * Math.sin(time * 3) + lift * 18);
     const scan = 14 + Math.round(20 * Math.sin(time * 2) * (1 - lift) + 32 * lift);
-    const accent = lift > 0.3 ? "#eb74c5" : "#63deeb";
+    const accent = lift > 0.3 ? "#eb74c5" : person && game.side.post?.shift === "night" ? "#ffcc67" : "#63deeb";
     roadsideShadow(0, 11, 0.29);
     ctx.translate(0, -high);
     ctx.fillStyle = accent + "20";
@@ -14382,6 +14834,10 @@
   function drawRoadsideLife(side) {
     if (previewEnvironmentIndex != null) return;
     const era = currentSideEnvironmentIndex();
+    const post = streetPost();
+    if (post && !side.activeEncounterId && nearSideViewport(post.x - 47, 94)) {
+      window.KageDailyLife.draw(post, ctx, roadPixel, drawPasserby, era, SIDE_GROUND_Y, clearAtPost(post));
+    }
     for (const actor of side.roadside) {
       if (actor.arrived || actor === side.escort?.actor || !nearSideViewport(actor.x - 110, 220)) continue;
       ctx.save();
@@ -14409,7 +14865,12 @@
         }
       } else {
         ctx.scale(1.16, 1.16);
-        drawPasserby(actor, era);
+        const duty = post && !actor.alarm && !lift && actor.person && actor.kind !== "umbrella"
+          && (actor.kind !== "watch" || post.phase === "day" || post.phase === "dawn");
+        const task = actor.kind === "umbrella" && (post?.phase === "dusk" || post?.phase === "night") ? "shade"
+          : post?.host === actor && post.state === "ready" && !actor.alarm && actor.kind !== "umbrella"
+          ? "call" : duty ? "carry" : null;
+        drawPasserby(task ? { ...actor, task } : actor, era);
       }
       ctx.restore();
     }
@@ -18388,9 +18849,52 @@
     ctx.restore();
   }
 
+  // Un masque par dessin, indépendant de la distance et de l'heure.
+  // Les ombres des objets ne sont jamais intégrées à la texture source.
+  const propShadows = new WeakMap();
+  function drawPropGrounding(prop, left, foot, w) {
+    const image = prop.image;
+    const bounds = opaqueGroundBoundsForImage(image);
+    if (!bounds || !document.createElement || !ctx.transform) return;
+    const h = Math.round(w * bounds.h / bounds.w);
+    let mask = propShadows.get(image);
+    if (!mask) {
+      mask = document.createElement("canvas");
+      mask.width = Math.min(bounds.w, 168);
+      mask.height = Math.min(bounds.h, 168);
+      const c = mask.getContext("2d");
+      c.drawImage(scenerySurface(image), bounds.x, bounds.y, bounds.w, bounds.h, 0, 0, mask.width, mask.height);
+      c.globalCompositeOperation = "source-in";
+      c.fillStyle = "#0c0918";
+      c.fillRect(0, 0, mask.width, mask.height);
+      propShadows.set(image, mask);
+    }
+    const { skew, strength } = sideLightDirection(left + w / 2);
+    ctx.save();
+    ctx.translate(left, foot);
+    ctx.save();
+    ctx.transform(1, 0, -skew * Math.min(0.76, 80 / h), -Math.min(0.21, 17 / h), 0, 0);
+    ctx.globalAlpha *= strength * 0.74;
+    ctx.drawImage(mask, 0, -h, w, h);
+    ctx.restore();
+    ctx.globalAlpha *= 0.93;
+    for (const [a, b] of contactBands.get(image) || []) {
+      const half = Math.max(2, (b - a) * w * 0.69);
+      ctx.save();
+      ctx.translate((a + b) * w / 2, 0);
+      ctx.scale(1, Math.min(0.56, (2 + Math.min(5, w * 0.048)) / half));
+      fpsPropGlow(0, 0, half, "#070510");
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function sideLightDirection(x) {
     const climate = sideClimate();
-    let skew = -0.39, strength = 0.3;
+    const day = window.KageAtmosphere?.daylight(game.elapsed);
+    const outdoor = day && !currentSideArea()?.scenery?.panorama && !game.duel;
+    const solar = outdoor ? day.slope * 0.72 * (1 - day.night) - day.night * 0.36 : -0.39;
+    let skew = solar, strength = outdoor ? 0.23 + day.sun * 0.25 : 0.3;
     let nearest = 213;
     for (const prop of currentSideArea()?.props || []) {
       if (!EMISSIVE_ART.test(prop.file) || game.brokenScenery.has(prop.id)) continue;
@@ -18398,9 +18902,12 @@
       const distance = Math.abs(x - source);
       if (distance >= nearest || sideStrikeBlocked(source, x)) continue;
       nearest = distance;
-      const power = 1 - distance / 213;
-      skew = -0.39 * (1 - power) + clamp((x - source) / 78, -1, 1) * power;
-      strength = 0.3 + power * 0.31;
+      // En plein jour, la bioluminescence des souches ne doit pas
+      // inverser l'ombre du soleil au même titre qu'un brasier.
+      const dim = outdoor && /mushroom|holo-planter/.test(prop.file);
+      const power = (1 - distance / 213) * (dim ? 0.21 + 0.59 * day.night : 1);
+      skew = solar * (1 - power) + clamp((x - source) / 78, -1, 1) * power;
+      strength = dim ? 0.23 + day.sun * 0.25 + power * 0.16 : 0.3 + power * 0.31;
     }
     if (climate?.flash) {
       const dx = x - game.side.cameraX * 0.965 - climate.strike;
@@ -18428,6 +18935,12 @@
       ctx.rect(deck.x, y, deck.w, deck.h);
       ctx.clip();
     }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.18);
+    ctx.globalAlpha *= 0.91 / (1 + rise * 0.18);
+    fpsPropGlow(0, 0, Math.max(8, actor.w * 0.95), "#070510");
+    ctx.restore();
     projectSilhouette(sheet, frame, crop, x + (rise - margin) * skew, y + (rise - margin) * depth,
       w, h, flip, skew, depth, strength / (1 + rise * 0.045), 0,
       actor === game.side.player ? akioProfilePose(actor) : null);
@@ -18520,19 +19033,28 @@
     else ctx.fillRect(-5, -5, 10, 1);
   }
 
-  function drawWornArmor(enemy, set, animation, frame, width, height, rear = false) {
+  function drawWornArmor(enemy, set, animation, frame, width, height, rear, mirror, margin = 0, depth = 0) {
     const finish = armorFinish(enemy);
     if (!finish || (enemy.armGuard && enemy.legGuard)) return;
     const bounds = opaqueAnimationFrameBounds(set, animation, frame);
     if (!bounds) return;
     const body = height * bounds.h / set[animation].naturalHeight;
+    const pose = { time: game.elapsed, mission: depth ? currentMission() : null };
+    const reaction = !depth && animation === "hurt" ? ENEMY_HURT_RENDER_SCALE : 1;
+    armorSockets.set(enemy, pose);
     for (const leg of [false, true]) {
       const anchor = leg ? bounds.thigh : bounds.shoulder;
       if (!anchor || (leg ? enemy.legGuard : enemy.armGuard)) continue;
       const size = Math.min(body * (leg ? 0.135 : 0.16), width * anchor.span * 0.9);
       ctx.save();
       const x = rear ? anchor.rearX : anchor.x;
-      ctx.translate(Math.round((x - 0.5) * width), Math.round((anchor.y - 1) * height));
+      const dx = Math.round((x - 0.5) * width), dy = Math.round((anchor.y - 1) * height);
+      pose[leg ? "thigh" : "shoulder"] = {
+        offset: dx * (mirror ? -1 : 1) * (depth ? depth * Math.tan(FOV / 2) * 2 / W : reaction),
+        height: -dy * (depth ? depth / H : reaction) - margin,
+        size: size * (depth ? depth / H : reaction),
+      };
+      ctx.translate(dx, dy);
       ctx.scale(size / 12, size / 12);
       drawArmorPlate(finish, leg);
       ctx.restore();
@@ -18541,26 +19063,47 @@
 
   function armorTravel(piece) {
     if (game.settings?.reducedMotion) return 1;
-    const t = clamp((game.elapsed - piece.time) / 0.58, 0, 1);
-    return t * (1.35 - t * 0.35);
+    return piece.parts.every(part => part.rest) ? 1 : 0;
   }
 
-  function drawLooseArmor(piece, center, ground, scale) {
-    const age = game.elapsed - piece.time;
-    const t = game.settings?.reducedMotion ? 1 : clamp(age / 0.46, 0, 1);
-    const bounce = game.settings?.reducedMotion ? 0 : clamp((age - 0.46) / 0.12, 0, 1);
-    const lift = scale * ((1 - t) * ((piece.leg ? 0.35 : 0.64) + 1.2 * t) + bounce * (1 - bounce) * 0.22);
-    const size = scale * (piece.leg ? 0.145 : 0.19) / 12;
-    const flatten = 1 - 0.61 * t;
+  function drawLooseArmor(plate, part, center, ground, scale) {
+    const age = game.elapsed - plate.time;
+    const size = part.size * scale / 12;
+    const flatten = part.rest || armorTravel(plate) ? 0.48 : 0.66 + Math.cos(part.angle * 1.6) * 0.34;
+    const half = part.split ? 2 : 5;
     ctx.save();
     ctx.globalAlpha *= clamp(4 - age, 0, 1);
-    ctx.translate(center, ground);
+    ctx.translate(center, ground - part.floor * scale);
     ctx.fillStyle = "rgba(14,7,18,.52)";
     ctx.fillRect(-7 * size, -size, 14 * size, 2 * size);
-    ctx.translate(0, -lift - 5 * flatten * size);
+    ctx.translate(0, -(part.z - part.floor) * scale - (part.rest ? half * flatten * size : 0));
+    if (!part.bounces && !part.rest && !game.settings.reducedMotion) {
+      const angle = plate.mission?.player.angle || 0;
+      const vx = plate.mission ? part.vy * Math.cos(angle) - part.vx * Math.sin(angle) : part.vx;
+      ctx.save();
+      ctx.strokeStyle = PLATE_COLORS[plate.finish][3];
+      ctx.lineWidth = Math.max(1, size);
+      ctx.globalAlpha *= 0.65;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      const length = Math.min(0.073, Math.max(0, age));
+      ctx.lineTo(-vx * scale * length, (part.vz + (plate.mission ? 4.3 : 245) * length) * scale * length);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.scale(size, size * flatten);
-    ctx.rotate(t * 2 * Math.PI * (piece.leg ? 1 : -1));
-    drawArmorPlate(piece.finish, piece.leg);
+    if (!part.rest) ctx.rotate(part.angle);
+    if (part.split) {
+      ctx.beginPath();
+      ctx.rect(-6, -2, 12, 4);
+      ctx.clip();
+      ctx.translate(0, -part.band * 3);
+    }
+    drawArmorPlate(plate.finish, plate.leg);
+    if (!part.rest && Math.sin(part.angle * 2) > 0.45) {
+      ctx.fillStyle = "#fffcdb";
+      ctx.fillRect(-6, -3 + 3 * part.band, 11, 1);
+    }
     ctx.restore();
   }
 
@@ -18589,6 +19132,65 @@
     ctx.fillRect(-13, -1, 26, 2);
     for (let i = -4; i <= 4; i++) {
       ctx.fillRect(i, Math.round(-7 - Math.abs(i) + Math.sin(time * 10) * 2), 1, 3);
+    }
+    ctx.restore();
+  }
+
+  function drawDuoSignal(mission = null) {
+    const area = mission || game.side;
+    if (!area.duo) return;
+    const { lead, other, label, firstAt } = area.duo;
+    const strike = other.duoStrike;
+    const e = strike ? other : lead, p = area.player;
+    if (!e.attack || e.attackHitApplied || !isEnemyAlive(e)) return;
+    const remaining = e.attack - e.attackDuration * (1 - (strike ? strike.activeAt : firstAt));
+    const fraction = clamp(1 - remaining / (e.attackDuration * (strike ? strike.activeAt : firstAt)), 0, 1);
+    const pan = mission ? normalizeAngle(Math.atan2(e.y - p.y, e.x - p.x) - p.angle) : e.x - p.x;
+    const facing = attackInsideGuardArc({ attacker: e, mode: mission ? "fps" : "side" });
+    const parry = facing && remaining <= combatRules().parry;
+    const color = parry ? "#9dfff0" : strike ? "#ffaf76" : "#f8da8f";
+    const text = (strike ? "2/2 · " + label : "1/2 · DUO") + " · "
+      + (parry ? "U PARADE" : strike ? (mission ? "PAS DE CÔTÉ" : "SAUT") : facing ? "U AU SIGNAL" : "SE RETOURNER");
+    ctx.save();
+    if (!mission) {
+      if (strike) {
+        const x = e.x + e.w / 2;
+        const left = Math.round(x + Math.min(e.facing * (strike.reach + 6), 0));
+        ctx.fillStyle = "#ba492568";
+        ctx.fillRect(left, SIDE_GROUND_Y - 15, strike.reach + 6, 15);
+        ctx.fillStyle = color;
+        for (let i = 0; i < strike.reach + 6; i += 5) ctx.fillRect(left + i, SIDE_GROUND_Y - 9, 3, 2);
+      }
+      for (const actor of [lead, other]) {
+        const x = Math.round(actor.x + actor.w / 2);
+        const y = Math.round(actor.y + actor.h - 78);
+        ctx.fillStyle = "#161420";
+        ctx.fillRect(x - 7, y - 6, 14, 14);
+        ctx.fillStyle = actor === e ? color : "#c2a395";
+        ctx.font = "bold 11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(actor === lead ? "1" : "2", x, y + 5);
+        if (actor === e) for (let i = 0; i < 4; i++) ctx.fillRect(x - 3 + i, y + 8 + i, 7 - i * 2, 1);
+      }
+    }
+    const x = mission ? W / 2 : clamp(p.x + p.w / 2, area.cameraX + 108, area.cameraX + W - 108);
+    ctx.translate(Math.round(x), mission ? 68 : SIDE_GROUND_Y - 111);
+    ctx.fillStyle = "#100e19f5";
+    ctx.fillRect(-94, -11, 188, 23);
+    ctx.font = "bold 11px monospace";
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.fillText(controlPrompt(text), 0, 3, 158);
+    if (facing) {
+      const segment = Math.min(182, Math.round(182 * combatRules().parry / (e.attackDuration * (strike ? strike.activeAt : firstAt))));
+      ctx.fillStyle = "#397d7a";
+      ctx.fillRect(91 - segment, 8, segment, 2);
+      ctx.fillStyle = color;
+    }
+    ctx.fillRect(-91, 8, Math.round(182 * fraction), 2);
+    if (!mission || Math.abs(pan) > 0.1) {
+      const direction = Math.sign(pan) || 1;
+      for (let i = -4; i <= 4; i++) ctx.fillRect(direction * (89 - Math.abs(i)), i, 2, 1);
     }
     ctx.restore();
   }
@@ -18886,7 +19488,8 @@
           renderHeight,
         );
       }
-      if (!dying) drawWornArmor(e, modularEnemy, animation, frame, renderWidth, renderHeight, true);
+      if (!dying) drawWornArmor(e, modularEnemy, animation, frame, renderWidth, renderHeight,
+        true, (e.facing < 0) === reversed, bottomMargin);
       if (!dying && !equipmentBehindBody) {
         drawEnemyWeapon(
           e,
@@ -20053,6 +20656,16 @@
       ctx.restore();
     }
     drawFpsPropFloor(lamp, center, ground, w, depth, focal, pulse * opacity);
+    if (ground < H && depth < 5) {
+      for (const [a, b] of contactBands.get(prop.image) || []) {
+        const x = left + (a + b) * w / 2;
+        ctx.save();
+        ctx.transform(1, 0, (x - W / 2) / focal, 0.26 / depth, x, ground);
+        ctx.globalAlpha *= 0.73;
+        fpsPropGlow(0, 0, (b - a) * w * 0.61, "#05060e");
+        ctx.restore();
+      }
+    }
 
     // La flamme passe derrière les barreaux du panier. Seule la lumière
     // diffuse recouvre le fer, comme le cadre des lanternes.
@@ -20113,14 +20726,15 @@
     const cos = Math.cos(player.angle), sin = Math.sin(player.angle);
     const focal = W / (2 * Math.tan(FOV / 2));
     const visible = [];
-    for (const piece of game.looseArmor) {
-      if (!mission || piece.mission !== mission) continue;
-      const travel = armorTravel(piece);
-      const dx = piece.x + piece.dx * travel - player.x, dy = piece.y + piece.dy * travel - player.y;
-      const depth = dx * cos + dy * sin;
-      if (depth < 0.55 || depth > 9) continue;
-      const center = W / 2 + (dy * cos - dx * sin) * focal / depth;
-      visible.push({ piece, center, depth });
+    for (const plate of game.looseArmor) {
+      if (!mission || plate.mission !== mission) continue;
+      for (const piece of plate.parts) {
+        const dx = piece.x - player.x, dy = piece.y - player.y;
+        const depth = dx * cos + dy * sin;
+        if (depth < 0.4 || depth > 9) continue;
+        const center = W / 2 + (dy * cos - dx * sin) * focal / depth;
+        visible.push({ plate, piece, center, depth });
+      }
     }
     if (mission && !game.settings?.reducedMotion) {
       if (interior?.mission === mission) projectLampWings(interior, player, visible, cos, sin, focal);
@@ -20168,11 +20782,11 @@
         continue;
       }
       if (visible[i].piece) {
-        const { piece, depth, center } = visible[i];
+        const { plate, piece, depth, center } = visible[i];
         const scale = H / depth;
         ctx.save();
         if (clipBillboardToDepth(center - scale * 0.15, scale * 0.3, depth)) {
-          drawLooseArmor(piece, center, H / 2 + Math.round(scale / 2), scale);
+          drawLooseArmor(plate, piece, center, H / 2 + Math.round(scale / 2), scale);
         }
         ctx.restore();
         continue;
@@ -21081,6 +21695,92 @@
     }
   }
 
+  // Lumière portée par Akio. Dans le repère du regard, chaque échantillon
+  // touche soit une paroi (profondeur du rayon), soit le sol, soit le plafond.
+  // Un pas décale la source, un tir en change momentanément la couleur.
+  let lampLayer;
+  function drawCarriedLight(interior) {
+    if (!interior || !document.createElement || game.duel) return;
+    const { mission, gloss, air } = interior;
+    const still = game.settings?.reducedMotion;
+    const step = !still && mission.walking ? Math.sin(mission.walkDistance * TAU / 1.68) : 0;
+    const shot = muzzleLight();
+    const sourceX = shot ? 0.16 : -0.17 + step * 0.058;
+    const sourceZ = shot ? 0.48 : 0.39 + Math.abs(step) * 0.038;
+    const day = window.KageAtmosphere?.daylight(game.elapsed);
+    const night = day?.night || 0;
+    const lit = mission.watch || mission.lanterns.some(item => game.takenPickupIds.has(item.id));
+    const color = shot ? [255, 158, 66] : lit ? [90, 237, 211]
+      : air === "data" ? [116, 174, 255] : [255, 188, 118];
+    const power = 0.18 + (lit ? 0.12 : 0) + night * 0.09 + shot * 0.78;
+    if (!lampLayer) {
+      const surface = document.createElement("canvas");
+      surface.width = W / 4;
+      surface.height = H / 4;
+      const c = surface.getContext("2d");
+      if (!c?.createImageData) return;
+      lampLayer = { surface, c, frame: c.createImageData(surface.width, surface.height) };
+    }
+    const { surface, c, frame } = lampLayer;
+    const p = mission.player;
+    const key = [p.x, p.y, p.angle, sourceX, power, lit, air, gloss, Boolean(shot)].join("/");
+    if (lampLayer.key !== key || lampLayer.light !== interior.light) {
+      const { data, width, height } = frame;
+      const plane = Math.tan(FOV / 2);
+      for (let x = 0; x < width; x++) {
+        const wall = game.fps.zBuffer[2 * x + 1];
+        const slope = ((x + 0.5) * 2 / width - 1) * plane;
+        for (let y = 0; y < height; y++) {
+          const v = (y + 0.5) / height - 0.5;
+          const d = Math.min(wall, 0.5 / Math.abs(v));
+          const dx = slope * d - sourceX, dz = 0.5 - v * d - sourceZ;
+          const distance2 = dx * dx + dz * dz + d * d;
+          const incidence = d === wall ? 0.83 : v > 0 ? 0.64 : 0.31;
+          let energy = incidence / (1 + distance2 * 0.76);
+          if (gloss && v > 0 && d < wall) {
+            // Le reflet est étroit de face et s'étale à incidence rasante.
+            const axis = dx + sourceX * 0.61;
+            energy += gloss / (1 + 29 * axis * axis + d * d * 0.38);
+          }
+          const i = (y * width + x) * 4;
+          data[i] = color[0];
+          data[i + 1] = color[1];
+          data[i + 2] = color[2];
+          data[i + 3] = 255 * power * energy;
+        }
+      }
+      c.putImageData(frame, 0, 0);
+      lampLayer.key = key;
+      lampLayer.light = interior.light;
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(surface, 0, 0, W, H);
+    // Étincelles proches, avant la projection des corps. Le masque du mur
+    // coupe aussi l'écho au sol d'une gerbe au coin d'un couloir.
+    if (!still) for (const particle of mission.particles) {
+      if (particle.kind !== "spark" || particle.z == null || particle.life < particle.max * 0.42) continue;
+      const point = projectRoomFragment(particle, p);
+      if (!point) continue;
+      const d = (particle.x - p.x) * Math.cos(p.angle) + (particle.y - p.y) * Math.sin(p.angle);
+      const radius = Math.min(115, 93 / d);
+      ctx.save();
+      if (clipBillboardToDepth(point.x - radius, radius * 2, d)) {
+        ctx.globalAlpha = 0.115 * particle.life / particle.max;
+        fpsPropGlow(point.x, point.y, radius, "#ffb245");
+        if (gloss && d >= 1) {
+          ctx.globalAlpha *= 2.8 * gloss;
+          ctx.translate(point.x, H / 2 + H / (2 * d));
+          ctx.scale(1, 0.36 / d);
+          fpsPropGlow(0, 0, radius, "#ffb245");
+        }
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   function drawFps() {
     const mission = currentMission();
     const p = mission.player;
@@ -21105,6 +21805,7 @@
 
     // Les personnages et objets occultent le voile, les armes et le HUD
     // conservent leur contraste, même sous la source la plus proche.
+    drawCarriedLight(interior);
     drawFpsTracks(mission);
     drawFpsAtmosphere(interior, room?.airCells);
     for (const enemy of mission.enemies) drawCrackedGround(enemy, mission);
@@ -21134,6 +21835,7 @@
     drawHitConfirm();
     drawCrosshair();
     drawRearThreat(mission);
+    drawDuoSignal(mission);
     drawWatchCover(true);
     const owner = mission.enemies.find(e => e.banner);
     if (owner?.rupture && isEnemyAlive(owner)) drawRuptureWarning(owner, mission);
@@ -21399,7 +22101,8 @@
         ctx.save();
         ctx.translate(Math.round(renderLeft) + renderWidth / 2, Math.round(renderTop) + renderHeight);
         ctx.scale(renderMirror ? -1 : 1, 1);
-        drawWornArmor(enemy, modularEnemy, animation, frame, renderWidth, renderHeight, viewFacing.direction.startsWith("back"));
+        drawWornArmor(enemy, modularEnemy, animation, frame, renderWidth, renderHeight,
+          viewFacing.direction.startsWith("back"), renderMirror, 0, projection.corrected);
         ctx.restore();
       }
       if (requested !== "death" && !legacyRearView && !equipmentBehindBody) {
@@ -21937,7 +22640,7 @@
     if (dom.seals.title !== sealTitle) dom.seals.title = sealTitle;
     hudText(dom.score, game.kills);
     const room = game.side.room;
-    hudText(dom.mode, room ? "RELAIS · INTÉRIEUR" : game.duel?.rush ? "LA PROCESSION DES SIX"
+    hudText(dom.mode, room?.mine ? "SOUTERRAIN" : room ? "RELAIS · INTÉRIEUR" : game.duel?.rush ? "LA PROCESSION DES SIX"
       : game.duel?.hunt ? "CHASSE AUX GÉANTS"
       : game.duel?.pair ? "LES CINQ ALLIANCES"
       : game.duel?.oath ? "SERMENTS DE MINUIT"
@@ -21945,14 +22648,16 @@
     const nearbyPortal = game.mode === "side" ? nearestSidePortal() : null;
     const person = !nearbyPortal && nearbyTraveller();
     const street = !nearbyPortal && relayThreshold();
-    const nearby = person ? travellerPrompt(person) : street ? relayPrompt(street) : nearbyPortal?.prompt;
+    const post = !nearbyPortal && !person && !street && nearbyStreetPost();
+    const nearby = person ? travellerPrompt(person) : street ? relayPrompt(street)
+      : post ? window.KageDailyLife.prompt(post) : nearbyPortal?.prompt;
     hudText(dom.hint, room ? controlPrompt("E · " + (window.KageRooms.nearest(room)?.label || "Interagir au repère"))
       : controls?.hint(game.mode, nearby) ?? (game.mode === "side"
       ? (nearbyPortal
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
       : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller"));
-    hudText(dom.objective, room ? room.title : controlPrompt(objectiveText()));
+    hudText(dom.objective, room?.mine ? room.cellar : room ? room.title : controlPrompt(objectiveText()));
     const activeWeapon = currentPlayerWeapon();
     hudText(dom.activeWeaponName, activeWeapon?.name || "KUROKAGE");
     const counterReady = game.counterTimer > 0;
@@ -22651,6 +23356,10 @@
     interact,
     getState: () => ({
       chronicle: game.chronicle?.type || null,
+      streetEvent: game.mode === "side" && !game.side.room && game.side.post ? {
+        x: game.side.post.x, host: game.side.post.name, shift: game.side.post.shift,
+        state: game.side.post.state, action: game.side.post.action,
+      } : null,
       difficulty: game.duel ? "standard" : campaignDifficulty,
       status: game.status, mode: game.mode, chapter: game.chapter, health: game.health,
       stamina: game.stamina, ammo: game.ammo, seals: game.seals, kills: game.kills,
@@ -22666,6 +23375,8 @@
       loadout: { ...game.loadout, omamori: [...(game.loadout.omamori || [])] },
       sideAreaId: game.side.areaId,
       room: game.side.room ? { title: game.side.room.title, open: Boolean(game.side.room.open),
+        underground: game.side.room.mine ? game.side.room.cellar : null,
+        unlocked: Boolean(game.side.room.unlocked), vault: Boolean(game.side.room.vault),
         prize: Boolean(game.side.room.prize), player: { ...game.side.room.player } } : null,
       campaignCompatibilityMode: game.campaignCompatibilityMode,
       visitedAreas: [...(game.side.visitedAreas || [])],

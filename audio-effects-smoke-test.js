@@ -19,7 +19,8 @@ const effects = {
     "rescue", "blessing", "lantern", "echo", "shortcut", "supply-wood", "supply-metal", "supply-tech",
     "brazier", "arc", "steam", "spores", "cones", "charge-ready", "finisher", "armor-break", "breach",
     "link-fire", "link-arc", "link-mist", "link-spores", "link-impact", "war-horn", "phase-shift", "foliage",
-    "pincer", "watch-cover", "chronicle-boss", "chronicle-era", "chronicle-win", "brush-fire", "douse"],
+    "pincer", "watch-cover", "chronicle-boss", "chronicle-era", "chronicle-win", "brush-fire", "douse",
+    "hatch", "vault-open", "duo-call", "plate-fall", "street-call", "street-thanks"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 

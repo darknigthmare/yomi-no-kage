@@ -431,22 +431,27 @@
       const route = snapshot.completion.route;
       const villages = route.flatMap(a => a.villages);
       const open = villages.filter(v => v.stage === 2).length;
+      const total = field => villages.filter(v => v.room?.[field]).length;
       if (dom.interiorCount) {
-        const total = field => villages.filter(v => v.room?.[field]).length;
         dom.interiorCount.textContent = "Visites · " + total("visited") + "/28 Passages · "
           + total("open") + "/28 Souvenirs · " + total("prize") + "/28";
       }
       dom.villageCount.textContent = `Relais ouverts · ${open}/${villages.length}`;
       dom.villageList.innerHTML = "<p>Sur la carte, repère les toits. Un foyer allumé attire une ronde. Sécurise la zone ou ramène les rescapés pour rouvrir le relais.</p>"
         + "<p>Entre au comptoir pendant une accalmie. Cherche les mécanismes de l’étage, puis saute jusqu’à la réserve. Le journal conserve tes trouvailles à la reprise au foyer.</p>"
+        + '<p id="underground-count">Souterrains · ' + total("below") + "/28 Grilles · "
+        + total("unlocked") + "/28 Gravures · " + total("vault") + "/28</p>"
+        + "<p>La trappe bleue du rez-de-chaussée mène aux souterrains. Saute sur les corniches, ouvre la grille et cherche le reliquaire à droite. Chaque puits ramène au relais.</p>"
         + route.map((act, i) => `<h4>Acte ${roman(i + 1)}</h4>` + act.villages.map(v => {
           const label = ["Fermé", "En veille", "Ouvert"][v.stage];
           const banners = v.banners.length ? "Fanions · " + v.banners.join(" et ") : "";
           const r = v.room;
           const progress = r?.prize ? "Souvenir · " + r.token : r?.open ? "Passage ouvert" : r?.visited ? "Visité" : "";
           const details = [r?.title, progress, r?.service && "Comptoir utilisé", v.reunion, banners];
+          if (r?.below) details.push(r.cellar, r.vault ? "« " + r.engraving + " »" : r.unlocked ? "Grille ouverte" : "Grille fermée");
           return `<p>${escapeHtml(v.area)} · <b>${label}</b></p><small>${escapeHtml(details.filter(Boolean).join(" · "))}</small>`;
-        }).join("")).join("");
+        }).join("") + (act.villages.some(v => v.room?.vault)
+          ? "<p>« " + escapeHtml(act.villages.find(v => v.room?.vault).room.inscription) + " »</p>" : "")).join("");
     }
     const escorts = snapshot.escorts || [];
     if (dom.escortCount && dom.escortList) {
