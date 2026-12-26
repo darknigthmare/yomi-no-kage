@@ -464,7 +464,7 @@ souvent d’arme ou manquent des contrats.
 
 Présent :
 
-- 53 armes jouables ;
+- 61 armes jouables ;
 - quatre monnaies principales ;
 - quatre services de refuge ;
 - améliorations jusqu’au rang `+5` ;

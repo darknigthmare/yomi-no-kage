@@ -703,7 +703,7 @@ async function traverse(run) {
   const start = game.campaignSnapshot();
   assert.deepEqual(start.completion.story, { done: 0, total: 35, percent: 0 });
   assert.deepEqual(start.completion.overall, { done: 0, total: 100, percent: 0 });
-  assert.deepEqual(start.completion.weapons, { done: 3, total: 53 });
+  assert.deepEqual(start.completion.weapons, { done: 3, total: 61 });
   assert.deepEqual(start.completion.rescues, { done: 0, total: 5 });
   assert.deepEqual(start.completion.lanterns, { done: 0, total: 10 });
   assert.equal(start.duels.done, 0);
@@ -883,7 +883,7 @@ async function traverse(run) {
     assert.ok(completion.route.every(a => a.completion.percent === 100));
     const summary = elements.get("end-completion").textContent;
     assert.match(summary, /Contrats 4\/4 · Fragments 21\/21/);
-    assert.match(summary, /Intérieurs secrets 3\/3 · Arsenal \d+\/53/);
+    assert.match(summary, /Intérieurs secrets 3\/3 · Arsenal \d+\/61/);
   }
   await resume();
   assert.deepEqual(game.campaignSnapshot().completion.overall, completion.overall);

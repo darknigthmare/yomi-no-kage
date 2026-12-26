@@ -825,6 +825,34 @@ body[data-state="cinematic"] .title-screen { display: none !important; }
   white-space: nowrap;
 }
 .loadout-slot small { color: #8d4b49; font-size: 0.48rem; }
+.dojo-wardrobe { margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px solid #34343a; }
+.dojo-wardrobe canvas {
+  display: block;
+  width: 100%;
+  height: 8.4rem;
+  object-fit: contain;
+  border: 1px solid #3c3e45;
+  background: radial-gradient(ellipse at 50% 88%, #3a2b33, #10131a 66%);
+  image-rendering: pixelated;
+}
+.dojo-look-title { display: flex; gap: 0.4rem; align-items: baseline; margin: 0.5rem 0 0.28rem; }
+.dojo-look-title small { color: #8c8880; font-size: 0.48rem; font-weight: 900; letter-spacing: 0.12em; }
+.dojo-look-title b { color: #eadcbf; font: 700 0.7rem/1.15 Georgia, serif; }
+.dojo-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(1.4rem, 1fr)); gap: 0.25rem; }
+.dojo-swatches button {
+  position: relative;
+  height: 1.75rem;
+  border: 1px solid #4a4b52;
+  background: var(--look);
+  color: #f3e6c8;
+  cursor: pointer;
+  font: 700 0.75rem/1 serif;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+.dojo-swatches button[data-locked="true"] { filter: saturate(0.35) brightness(0.55); }
+.dojo-swatches button[aria-pressed="true"] { border-color: #fff0cc; box-shadow: 0 0 0 2px #c54245; }
+.dojo-swatches button:focus-visible { outline: 2px solid #ffd98a; outline-offset: 1px; }
+.dojo-look-lore { min-height: 2.6em; margin: 0.45rem 0 0; color: #a39c8d; font: 0.58rem/1.4 Georgia, serif; }
 .dojo-rules {
   display: grid;
   gap: 0.35rem;
@@ -847,6 +875,7 @@ body[data-state="cinematic"] .title-screen { display: none !important; }
 .dojo-note p { margin: 0; color: #827e75; font: 0.5rem/1.45 Georgia, serif; }
 .dojo-browser {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   background: #0b0e14;
@@ -892,6 +921,7 @@ body[data-state="cinematic"] .title-screen { display: none !important; }
 .dojo-weapons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(7.3rem, 1fr));
+  grid-auto-rows: max-content;
   gap: 0.45rem;
   align-content: start;
   padding: 0.55rem;

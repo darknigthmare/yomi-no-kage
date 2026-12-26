@@ -288,6 +288,7 @@ async function scenario(view) {
     || (fs.existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined) });
   try {
     const page = await browser.newPage();
+    await require("./original-sheets.cjs")(page);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.route("**/game.js*", async route => {

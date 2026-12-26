@@ -16,11 +16,11 @@ async function open(browser, quality) {
   });
   await page.addInitScript(value => {
     localStorage.setItem("yomi-no-kage-ui-settings-v1", JSON.stringify({ quality: value }));
-    // Garder le contexte WebGL du moteur pour simuler sa perte.
+    // Garder les contextes WebGL du moteur pour simuler leur perte.
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
       const context = getContext.call(this, type, ...args);
-      if (type === "webgl2") window.testGl = context;
+      if (type === "webgl2" && context) (window.testGl ||= new Set()).add(context);
       return context;
     };
   }, quality);
@@ -115,13 +115,13 @@ async function open(browser, quality) {
       out.streamed = debug.assetStatus().parallaxBackgrounds[1];
 
       // Perte du pilote en pleine partie : une image, sans erreur.
-      window.testGl.getExtension("WEBGL_lose_context").loseContext();
+      for (const gl of window.testGl) gl.getExtension("WEBGL_lose_context").loseContext();
       await new Promise(resolve => setTimeout(resolve, 100));
       out.lost = debug.renderStatus().accelerated;
       out.afterLoss = mean(await shot(), [0, 0, 320, 180]).reduce((a, b) => a + b);
       return out;
     });
-    assert.deepEqual(result.status, { quality: "high", tier: "high", accelerated: true, interiorLight: false });
+    assert.deepEqual(result.status, { quality: "high", tier: "high", accelerated: true, interiorLight: false, postfx: true });
     assert.ok(result.still <= 2, result.still + " — image fixe en pause et en mouvement réduit");
     assert.equal(result.low, "low");
     assert.equal(result.medium, "medium");

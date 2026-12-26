@@ -292,6 +292,9 @@
     return {
       ...weaponSlots,
       armor: string(source.armor, "do-maru-voyage"),
+      // Apparence seule : ni la tenue ni la finition ne changent les coups.
+      outfit: string(source.outfit, "voyage"),
+      finish: string(source.finish, "origine"),
       omamori: uniqueStrings(source.omamori).slice(0, 2).length
         ? uniqueStrings(source.omamori).slice(0, 2)
         : ["ombre", "cendre"],

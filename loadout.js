@@ -37,6 +37,13 @@
     passiveDescription: document.getElementById("dojo-passive-description"),
     unlock: document.getElementById("dojo-unlock"),
     stats: document.getElementById("dojo-stats"),
+    wardrobe: document.getElementById("dojo-wardrobe"),
+    look: document.getElementById("dojo-look"),
+    outfits: document.getElementById("dojo-outfits"),
+    finishes: document.getElementById("dojo-finishes"),
+    outfitName: document.getElementById("dojo-outfit-name"),
+    finishName: document.getElementById("dojo-finish-name"),
+    lookLore: document.getElementById("dojo-look-lore"),
     unlockedCount: document.getElementById("dojo-unlocked-count"),
     totalCount: document.getElementById("dojo-total-count"),
     hudWeapon: document.getElementById("hud-weapon"),
@@ -99,6 +106,71 @@
       profile.unlocks.weapons.push(...newlyUnlocked);
       profile = save.save(profile);
     }
+  }
+
+  // Tenues et finitions : apparence seule, déduite de la campagne accomplie.
+  const wardrobe = global.KageWardrobe;
+  const looks = wardrobe && [
+    { key: "outfit", list: wardrobe.outfits, find: wardrobe.outfit, box: dom.outfits, name: dom.outfitName },
+    { key: "finish", list: wardrobe.finishes, find: wardrobe.finish, box: dom.finishes, name: dom.finishName },
+  ];
+  const sheetPath = "assets/modular/characters/player/akio/sheets/idle.png";
+  let sheet = null;
+  let lookFrame = 0;
+
+  function swatch({ cloth, cord, metal, grip }) {
+    const [a, b, c] = cloth ? [cloth[1], cord[1], metal[1]] : metal ? [grip[1], metal[1], metal[2]] : ["#24365f", "#a5281f", "#2a262a"];
+    return `linear-gradient(135deg, ${a} 0 40%, ${b} 40% 62%, ${c} 62%)`;
+  }
+
+  function renderLook() {
+    if (!looks || !dom.wardrobe) return;
+    dom.wardrobe.hidden = false;
+    for (const { key, list, find, box, name } of looks) {
+      const chosen = find(pendingLoadout[key]);
+      name.textContent = chosen.name;
+      box.innerHTML = list.map((entry) => {
+        const open = wardrobe.earned(profile, entry);
+        const label = open ? entry.name : `${entry.name}, verrouillée, ${wardrobe.condition(entry)}`;
+        return `<button type="button" data-look="${key}" data-look-id="${escapeHtml(entry.id)}" data-locked="${!open}"
+          aria-pressed="${entry === chosen}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"
+          style="--look:${swatch(entry)}">${open ? "" : "封"}</button>`;
+      }).join("");
+    }
+    dom.lookLore.textContent = wardrobe.outfit(pendingLoadout.outfit).lore;
+    animateLook();
+  }
+
+  function selectLook(key, id) {
+    const look = looks?.find((entry) => entry.key === key);
+    const entry = look?.list.find((item) => item.id === id);
+    if (!entry) return false;
+    const open = wardrobe.earned(profile, entry);
+    if (open) {
+      pendingLoadout[key] = id;
+      renderLook();
+      setStatus(`${entry.name} : apparence prête, sans effet sur le combat.`, "success");
+    } else setStatus(`VERROUILLÉE — ${wardrobe.condition(entry)}`, "locked");
+    dom.lookLore.textContent = open ? entry.lore : `${entry.name}. ${wardrobe.condition(entry)}`;
+    look.box.querySelector(`[data-look-id="${id}"]`)?.focus({ preventScroll: true });
+    return open;
+  }
+
+  // L'aperçu ne tourne que lorsque le dōjō est ouvert.
+  function animateLook() {
+    cancelAnimationFrame(lookFrame);
+    if (!active || !dom.look) return;
+    if (!sheet) {
+      sheet = new Image();
+      const source = global.KageAssets?.resolve(sheetPath) || sheetPath;
+      if (/^https?:\/\//i.test(source)) sheet.crossOrigin = "anonymous";
+      sheet.onload = animateLook;
+      sheet.src = source;
+    }
+    if (!sheet.naturalWidth) return;
+    const still = global.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    wardrobe.preview(dom.look.getContext("2d"), sheet, wardrobe.outfit(pendingLoadout.outfit), still ? 0.4 : performance.now() / 1000);
+    if (!still) lookFrame = requestAnimationFrame(animateLook);
   }
 
   function unlockCondition(entry) {
@@ -282,6 +354,7 @@
     renderCategories();
     renderWeapons();
     renderDetail();
+    renderLook();
     renderCollectionStatus();
     return true;
   }
@@ -382,6 +455,10 @@
       return false;
     }
 
+    // Une sauvegarde importée ne peut pas porter une apparence non gagnée.
+    for (const { key, list, find } of looks || []) {
+      if (!wardrobe.earned(profile, find(pendingLoadout[key]))) pendingLoadout[key] = list[0].id;
+    }
     const appliedLoadout = save.setLoadout(pendingLoadout);
     const context = sourceContext;
     updateHud(appliedLoadout, appliedLoadout.primary, "primary");
@@ -466,6 +543,10 @@
     const button = event.target.closest("[data-loadout-weapon]");
     if (button) selectWeapon(button.dataset.loadoutWeapon);
   });
+  dom.wardrobe?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-look]");
+    if (button) selectLook(button.dataset.look, button.dataset.lookId);
+  });
   dom.close?.addEventListener("click", () => close());
   dom.cancel?.addEventListener("click", () => close());
   dom.confirm?.addEventListener("click", applyPending);
@@ -526,6 +607,7 @@
     selectSlot,
     selectCategory,
     selectWeapon,
+    selectLook,
     updateHud,
     isOpen: () => active,
     getPending: () => clone(pendingLoadout),

@@ -228,11 +228,13 @@
     return data;
   }
 
-  function create(tierId = "high", allowSoftware = false) {
+  // Contexte WebGL2 et ses petits outils, partagés par la lumière et par
+  // la finition de l'image. Renvoie null sans carte graphique utilisable.
+  function openGl(width, height, allowSoftware) {
     if (typeof document !== "object" || typeof document.createElement !== "function") return null;
     const canvas = document.createElement("canvas");
-    canvas.width = FIELD_W;
-    canvas.height = FIELD_H;
+    canvas.width = width;
+    canvas.height = height;
     const gl = canvas.getContext?.("webgl2", {
       antialias: false, depth: false, stencil: false,
       failIfMajorPerformanceCaveat: !allowSoftware,
@@ -247,11 +249,6 @@
         return null;
       }
     }
-    let tier = TIERS[tierId] || TIERS.high;
-    let lost = false;
-    // Le jeu continue sur son rendu Canvas si le pilote perd le contexte.
-    canvas.addEventListener("webglcontextlost", () => { lost = true; });
-
     function program(source) {
       const p = gl.createProgram();
       for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, source]]) {
@@ -293,6 +290,18 @@
       gl.clear(gl.COLOR_BUFFER_BIT);
       return { texture: t, buffer, width, height };
     }
+
+    return { canvas, gl, program, texture, surface };
+  }
+
+  function create(tierId = "high", allowSoftware = false) {
+    const context = openGl(FIELD_W, FIELD_H, allowSoftware);
+    if (!context) return null;
+    const { canvas, gl, program, texture, surface } = context;
+    let tier = TIERS[tierId] || TIERS.high;
+    let lost = false;
+    // Le jeu continue sur son rendu Canvas si le pilote perd le contexte.
+    canvas.addEventListener("webglcontextlost", () => { lost = true; });
 
     function layer() {
       const c = document.createElement("canvas");
@@ -447,6 +456,9 @@
     return {
       enter, sky, beginLight, light,
       get lost() { return lost; },
+      // Dernière carte de lumière et sa position dans l'écran courant.
+      lightmap: lightmap.canvas,
+      lightX: cam => lightCam - cam - MARGIN,
       setTier(id) {
         tier = TIERS[id] || tier;
         cloudFrame = null;
@@ -638,5 +650,5 @@
     };
   }
 
-  host.KageRendering = { create, bakeInterior, emissiveMask, mipChain, noiseVolume, createGovernor };
+  host.KageRendering = { openGl, create, bakeInterior, emissiveMask, mipChain, noiseVolume, createGovernor };
 })(typeof window !== "undefined" ? window : module.exports);

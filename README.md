@@ -118,7 +118,7 @@ masqués dans une nouvelle chronique.
 
 - combo léger, attaque lourde, garde, parade parfaite et esquive ;
 - Ki, posture, recul et réactions distinctes pour chair, armure et esprit ;
-- arsenal modulaire de 53 armes jouables, dont 10 katanas ;
+- arsenal modulaire de 61 armes jouables, dont 10 katanas ;
 - armes séparées des corps pour le joueur et les ennemis ;
 - équipement principal, secondaire et à distance interchangeable ;
 - progression des armes jusqu’au rang `+5` ;
@@ -453,10 +453,31 @@ secondes pour retrouver tes traces.
 - **Streaming.** Six images au plus se chargent à la fois. Le décor situé
   devant Akio passe d’abord, puis la zone derrière la porte proche.
 
+**[Finition de l’image](docs/finition-avant-apres.jpg).** Une passe WebGL2
+reprend chaque image avant l’interface, en 2D et en FPS :
+
+- **Relief.** Des normales calculées depuis les dessins et les silhouettes
+  accrochent la lumière des lanternes, des néons et du ciel. Les matières
+  laquées ou mouillées renvoient un éclat étroit.
+- **Ombres et occlusion.** L’ombre des personnages s’élargit avec la distance.
+  Les creux, les angles des salles et les points de contact s’assombrissent.
+- **Contours et peau.** Un reflet de Fresnel détache les corps du fond. La
+  peau et les feuilles à contre-jour laissent passer un peu de lumière.
+- **Eau.** Les flaques reflètent la scène et projettent des caustiques.
+- **Brume et grain.** Une brume volumétrique passe dans la lumière des lampes.
+  Un bruit procédural brise la répétition des sols et des murs FPS.
+- **Couleur.** Les sources débordent en halo, puis une courbe ACES ramène
+  l’image à l’écran.
+
+Les dessins restent des images 2D. Leur relief est déduit de leurs pixels, pas
+d’un modèle 3D. Les pièces annexes en 2D et les galeries en hauteur gardent
+l’ancien rendu.
+
 Le réglage **Paramètres → Qualité graphique** propose Automatique, Élevée,
 Moyenne et Économe. En automatique, le jeu descend d’un palier sous
 45 images par seconde. Sans WebGL2 ni GPU, il garde le rendu Canvas. Le mode
-Économe désactive les nuages volumétriques et l’éclairage indirect 2D.
+Économe désactive les nuages volumétriques, l’éclairage indirect 2D et la
+finition de l’image.
 Les flaques et les ombres au sol restent visibles en mode Canvas.
 
 Dans **Paramètres → Affichage**, active **Mesurer la fluidité** puis joue
@@ -464,6 +485,18 @@ en 2D et en FPS. Rouvre les paramètres depuis la pause pour lire la cadence
 moyenne et le temps sous lequel 95 % des images sont affichées. Chaque vue
 conserve au plus 120 intervalles en mémoire. Désactiver la mesure ou recharger
 la page efface les résultats.
+
+## Tenues et finitions
+
+**[Quatorze tenues et huit finitions d’armes](docs/tenues-akio.jpg)** se
+choisissent au dōjō (`I`), sous **Apparence**. Chacune se gagne avec un objectif
+ou un sceau FPS de la campagne. Touche une case scellée pour lire sa condition.
+La tenue suit Akio en 2D, en FPS et dans les scènes. Elle ne change ni les
+dégâts, ni la défense, ni la vitesse.
+
+Huit armes alternatives rejoignent l’arsenal : les deux maillets, la
+poutre-massue, l’ancre et le nodachi des titans, la porte de métro,
+l’holo-shakujō et le phase-nodachi.
 
 ## Défi des treize
 
@@ -618,7 +651,7 @@ Les manifests sources déclarent :
 - 6 personnages historiques conservés ;
 - 5 planches 2D de base par personnage (`idle`, `move`, `attack`, `hurt`, `death`) ;
 - 6 frames par planche ;
-- 61 sprites d’équipement au catalogue et 53 entrées dans l’arsenal jouable.
+- 61 sprites d’équipement au catalogue et 61 entrées dans l’arsenal jouable.
 - 7 identités environnementales ;
 - des bâtiments, murs, tours, foyers, plateformes et objets de premier plan
   indépendants.
