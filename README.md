@@ -70,6 +70,10 @@ Une fois le joug détaché, frappez par derrière après la ruade.
 | [Appuis et prises](docs/mouvement-combat.jpg) | Sept séquences de combat vues de profil et à la première personne |
 | [Convois](docs/convois.jpg) | 28 voyageurs à dépanner, six types d’attelages et sept incidents |
 | [De la pluie aux braises](docs/brume-et-pluie.jpg) | Deux nappes de brume, gouttes aux rebords et foyers en 2D et FPS |
+| [Derrière les sceaux violets](docs/passages-pieges.jpg) | 34 voies et 68 pièges dans les 17 intérieurs FPS |
+| [Protections et blessures](docs/impacts-localises.jpg) | L’épaule et la cuisse après un choc en 2D et en FPS |
+| [La route des marchands](docs/commerce.jpg) | 28 livraisons et une foire par acte |
+| [Sous les nuages et les lanternes](docs/fronts-et-lumiere.jpg) | Averses, lianes et faisceaux de lumière en mouvement |
 | [Chroniques en scène](docs/chroniques.jpg) | 12 face-à-face, 12 victoires, 6 traversées, 38 dialogues |
 | [Métamorphoses des boss](docs/phases-boss.jpg) | 12 combats de campagne, 3 formes chacun et 12 attaques de rupture |
 | [Herbes et lumière](docs/sillage.jpg) | 124 touffes dans 10 zones, projections au sol dans les 17 intérieurs FPS |
@@ -154,6 +158,17 @@ Suis ensuite les marques au sol et utilise la même commande à chaque
 charge s’est renversée, soulève le sac puis rapporte-le à la charrette.
 Tu peux reprendre plus tard. Chaque départ rapporte **20 mon** une seule
 fois. Le journal suit les 28 haltes dans **Convois repartis**.
+
+**Commerce.** Reviens près du conducteur après le dépannage. Appuie une
+fois sur `E`, `RB` ou l’action tactile pour consulter l’offre, une seconde
+fois pour confirmer. Éloigne-toi pour annuler. Tu peux transporter un
+seul lot à la fois. Rapporte-le au vendeur pour te faire rembourser ou
+livre-le au convoi indiqué dans le journal. Le dernier trajet ramène à Kai.
+
+Un conducteur déjà livré baisse son prix de **3 mon**. Livre tous les lots
+d’un acte pour gagner **30 mon** de prime et ouvrir sa foire. Chaque foire
+vend une spécialité en un seul exemplaire, partagé entre les conducteurs
+de l’acte.
 
 Dans chaque acte, deux chemins en hauteur mènent chacun à un fragment et
 rejoignent la rue. [Voir les sept nouveaux parcours](docs/parcours-hauts.jpg).
@@ -273,6 +288,14 @@ le ki, la posture et la souillure ne demandent aucun soin.
 
 ## Combat et difficulté
 
+**[Briser une protection](docs/impacts-localises.jpg).** Sur un adversaire
+en armure, frappe lourd pour détacher l’épaulière ou tire pour faire sauter
+le cuissard. Touche la même attache à découvert pour infliger une blessure.
+Ce coup ajoute **20 % de pression sur la posture**, jusqu’à 6 points,
+et retarde sa récupération de 0,30 s. Le bonus s’applique une fois par
+membre. Une croix ambrée indique un bras affaibli et deux bandes vertes
+signalent une jambe ralentie.
+
 Le [mouvement des armes](docs/mouvement-combat.jpg) suit les appuis d’Akio.
 Pendant la marche, le pied au sol reste en place jusqu’au prochain pas.
 À l’arrêt, le poids passe vers l’avant pendant la frappe. En vue FPS,
@@ -374,6 +397,12 @@ Les épreuves chronométrées du refuge utilisent toujours le mode Équilibré.
 | Vétéran | 125 % | 90 % | 130 ms |
 
 ## Ciel, lumière et chargement
+
+Dans les [treize zones pluvieuses](docs/fronts-et-lumiere.jpg), surveille
+le nuage près de l’heure. Il annonce une averse. Les flaques persistent
+après l’éclaircie. L’heure de la campagne détermine aussi l’humidité du
+sol à la reprise. Sous les passerelles, les lianes s’écartent au passage
+et repoussent huit secondes après la coupe.
 
 Sous un auvent, la pluie s’assourdit du côté abrité. Près d’une ouverture,
 les gouttes restent audibles de ce côté. En intérieur, le délai de l’écho
@@ -508,6 +537,17 @@ les voyants selon le lieu. Suis l’indice en bas de l’écran, puis rejoins
 le coffre doré pour un souvenir et **1 tamahagane**. Redescends avec `V`
 ou avec `E` près de l’échelle. Une grille ouverte le reste. Si tu quittes
 l’étage avant de l’ouvrir, il faudra recommencer l’énigme.
+
+**[Passages piégés](docs/passages-pieges.jpg).** Depuis le palier, ouvre le
+sceau violet au sud avec `E`, même si l’énigme reste à résoudre. Au premier
+fanion bleu, prends la voie directe au nord ou descends jusqu’au treuil
+pour abaisser le pont avec `E`. Surveille les dalles et reste immobile
+quand le laser passe au rouge. Un piège te ramène au dernier fanion sans
+te coûter de vie. Le mode mouvement réduit prolonge le préavis de 0,45 s.
+
+Prends la relique avec `E` pour désarmer le passage et gagner **1 cendre
+du Yomi**. Appuie de nouveau sur `E` pour revenir au palier. Le journal
+des **Galeries FPS** suit les passages, les ponts et les reliques.
 
 Dans les actes I, II, III, VI et VII, monte sur les deux passerelles qui mènent
 au portique éclairé et presse `E`. Récupère les deux lanternes signalées en

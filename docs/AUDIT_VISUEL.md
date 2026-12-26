@@ -6,6 +6,38 @@ Les captures de gauche proviennent de la révision `39cab422`. Celles de droite 
 
 ## Décors et déplacements
 
+### [Derrière les sceaux violets](passages-pieges.jpg)
+
+Les huit vues suivent le chemin du palier au coffre. Le contrôle parcourt
+les deux voies des 17 plans au clavier, vérifie les cinq familles de pièges
+et provoque un échec sur chacune. Le laser laisse passer un joueur immobile.
+Le préavis dure 1,65 s en histoire, 1,18 s en standard et 0,86 s en vétéran.
+Le contrôle répète ces trois mesures avec le mouvement réduit.
+
+### [La route des marchands](commerce.jpg)
+
+Les deux premières captures montrent le prix de départ et la vente à Kai.
+Les six suivantes permettent de comparer charges, pavillons et lanternes.
+Le test place Akio à chaque halte et fait venir l’autre attelage. Il
+contrôle le retour des marchandises, l’annulation par éloignement, les
+plafonds de réserve et le partage du stock après rechargement. Le temps de
+voyage entre vendeurs reste à mesurer en partie libre.
+
+### [Sous les nuages et les lanternes](fronts-et-lumiere.jpg)
+
+Les trois premières lignes comparent la même caméra à différents instants
+de la matinée. Le contrôle recrée chaque climat à onze instants et compare
+les surfaces humides. Un tablier ajouté sur toute la largeur intercepte les
+rayons, puis le décor d’origine est rétabli.
+
+Les détails au centre montrent les tiges au repos, au contact et après
+la coupe. La simulation isole le passage d’Akio, d’un ennemi et d’un tir.
+Elle vérifie l’attache sous chaque plateforme, la repousse et la suppression
+des feuilles projetées en mouvement réduit. Les deux dernières lignes
+suivent la lumière d’une lanterne en tournant la caméra. Dans chacun des
+17 intérieurs, le test place aussi une paroi virtuelle à trois distances
+pour distinguer l’occultation totale, partielle et le faisceau libre.
+
 ### [Les galeries au-dessus des foyers](hauteurs-fps.jpg)
 
 Les huit captures suivent les marches et les garde-corps du point de vue
@@ -319,6 +351,16 @@ Le contrôle du détourage lit la couleur déclarée par chaque import. Trois pe
 
 ## Combat et lisibilité en mouvement
 
+### [Protections et impacts localisés](impacts-localises.jpg)
+
+Sur les 21 vues, suivre la plaque du corps jusqu’au sol, puis les liens
+déchirés et la marque de blessure. Le contrôle des attaches couvre les
+21 combattants en armure en vue latérale et sous huit angles FPS. Sur
+chaque pose de repos, de marche, d’attaque et de réaction au choc, il
+vérifie l’épaule et la cuisse dans les trois états. L’écart géométrique
+reste inférieur à 0,01 pixel sur 27 216 raccords. La lisibilité des
+marques en plein combat reste à examiner sur petit écran.
+
 ### [Appuis, prises et trajectoires](mouvement-combat.jpg)
 
 Les sept séquences montrent l’armement, le contact puis la fin du geste.
@@ -468,8 +510,8 @@ node tools/test-enemy-tactics.cjs
 node tools/test-side-walkthrough.cjs --damage
 node tools/test-side-walkthrough.cjs --damage --60hz
 node tools/test-regular-equipment-browser.cjs http://127.0.0.1:8765/ --elites
-for test in props fps-props platforms doors parallax akio-actions akio-grips enemy-grips regular-equipment aka-ushi giant-equipment fps-depth fps-directions bitmap-loading input controls combat-balance mobile-rendering reactive-scenery supplies advanced-moves encounters armor-combat evolving-levels akio-techniques escorts living-arenas immersion field-effects villages boss-phases terrain manoeuvres relay-rooms chronicles underground coordinated-combat daily-life lighting-cycle relay-wings boss-counters living-streets landscape heights combat-motion convoys acoustics; do
-  node "tools/test-$test-browser.cjs" http://127.0.0.1:8765/
+for test in tools/test-*-browser.cjs; do
+  node "$test" http://127.0.0.1:8765/
 done
 ```
 

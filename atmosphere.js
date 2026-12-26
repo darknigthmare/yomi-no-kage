@@ -197,6 +197,16 @@
     ["#152727", "#275046", "#769d63", "#beda84", "#e7f2ab"],
     ["#33292a", "#72502d", "#bea34c", "#e8c369", "#fff0a5"],
   ];
+  // Tiges, face ombrée, nervure et floraison par acte.
+  const creepers = [
+    ["#334238", "#496143", "#95ba73", "#ffb279"],
+    ["#203933", "#406446", "#9ebf6a", "#ebd992"],
+    ["#503b2e", "#8d5b29", "#d5aa5d", "#ffe29a"],
+    ["#45272d", "#762d24", "#c05632", "#ffc467"],
+    ["#342a38", "#70503c", "#e08048", "#ffe19c"],
+    ["#1e2d38", "#205156", "#6db5a8", "#bedbff"],
+    ["#222045", "#394180", "#47bebd", "#ff79e5"],
+  ];
   function plantRoadside(area, ground, street) {
     const patches = [];
     if (!area || !/^(kai-|forest-|shigure-|bamboo-|tsuru-|fields-)/.test(area.id)) return patches;
@@ -301,7 +311,7 @@
     return sheet;
   }
 
-  function create(area, ground, width, roomCue, street) {
+  function create(area, ground, width, roomCue, street, elapsed = 0) {
     const kind = area?.scenery?.weather;
     const wet = kind === "rain" || kind === "storm";
     const leak = kind === "leak";
@@ -310,11 +320,86 @@
     const seed = area?.campaignRouteIndex || 0;
     const plants = plantRoadside(area, ground, street);
     const species = seed < 3 ? 0 : seed < 6 ? 1 : 2;
+    const vines = new Map();
+    let decks = area?.platforms || [];
+    const leaf = creepers[(area?.actOrder || 1) - 1];
+    function hangVines(decks) {
+      for (const p of vines.keys()) if (!decks.includes(p)) vines.delete(p);
+      for (const p of decks) {
+        if (p.visual === false || p.ownerPropId || p.hearth || p.tile === "step"
+            || p.w < 85 || p.y > ground - 42 || vines.has(p)) continue;
+        const x = p.x + ((p.x + seed) % 2 ? 31 : p.w - 31);
+        const y = p.y + 4;
+        let floor = ground;
+        for (const lower of decks) {
+          if (lower.visual !== false && lower.y > y && x + 24 > lower.x && x - 24 < lower.x + lower.w)
+            floor = Math.min(floor, lower.y);
+        }
+        const length = Math.min(floor - y - 5, 47 + x % 28);
+        if (length >= 27) vines.set(p, { x, y, length, bend: 0, speed: 0, contact: false, cut: 0 });
+      }
+    }
+    if (area?.actOrder) hangVines(area.platforms);
     let rustleAt = 0;
 
+    function press(side, x, y) {
+      const convoy = side.convoy;
+      if (convoy?.moving && !side.escort && !side.activeEncounterId && y >= ground - 34) {
+        const offset = (x - convoy.x) * convoy.direction;
+        if (offset > -63 && offset < 50) return convoy.direction * 16;
+      }
+      for (const e of side.enemies || []) {
+        if (e.dead || !(e.hp > 0) || y < e.y || y > e.y + e.h) continue;
+        const dx = x - e.x - e.w / 2;
+        if (Math.abs(dx) < e.w / 2 + 5) return Math.sign(e.knockbackX || e.vx || dx || 1) * (e.boss ? 18 : 12);
+      }
+      return 0;
+    }
+    // Même ressort amorti au sol et en hauteur, sans intégration par image.
+    function bend(patch, target, dt) {
+      const x = patch.bend - target;
+      const t = 16 * dt, decay = Math.exp(-10 * dt);
+      const c = decay * Math.cos(t), s = decay * Math.sin(t) / 16;
+      patch.bend = target + c * x + s * (patch.speed + 10 * x);
+      patch.speed = c * patch.speed - s * (356 * x + 10 * patch.speed);
+      if (!target && Math.abs(patch.bend) + Math.abs(patch.speed) < 0.08) patch.bend = patch.speed = 0;
+    }
     function disturb(side, dt, strike, rustle, still) {
       const p = side.player;
       const center = p.x + p.w / 2;
+      for (const v of vines.values()) {
+        const dx = v.x - center;
+        const bottom = v.y + v.length;
+        const close = Math.abs(dx) < 23 && p.y < bottom && p.y + p.h > v.y;
+        if (strike) {
+          // La lame peut toucher le bout d’une longue liane depuis le sol.
+          const hit = Math.min(bottom, Math.max(v.y, p.y + p.h / 2));
+          if (v.cut || p.y >= bottom || p.y + p.h <= v.y || !strike(v.x, hit + p.h / 2)) continue;
+          v.cut = 8;
+        } else {
+          v.cut = Math.max(0, v.cut - dt);
+          if (still || v.cut || (Math.abs(dx) > width && !v.bend)) continue;
+          const hit = side.projectiles?.find(a => !a.dead && a.y >= v.y && a.y <= bottom && Math.abs(a.x - v.x) < 12);
+          const force = hit ? Math.sign(hit.vx) * 25 : close ? Math.sign(p.vx || dx || 1) * 18 : press(side, v.x, bottom);
+          bend(v, force, dt);
+          const shake = force && !v.contact;
+          v.contact = !!force;
+          if (!shake) continue;
+        }
+        if (Math.abs(dx) < 180 && time >= rustleAt) {
+          rustle(dx, !!strike, "fronds");
+          rustleAt = time + 0.32;
+        }
+        if (still) continue;
+        const wetLeaves = rainfall > 0.15 && top?.[v.x] === v.y - 4;
+        for (let i = 0; i < (strike ? 10 : 4); i++) {
+          const life = 0.45 + i * 0.053;
+          side.particles.push({ x: v.x + (i * 11 % 19) - 9, y: bottom - 6 - i % 4 * 3,
+            vx: (strike ? p.facing * 65 : v.speed * 0.34) + 10 * i % 33 - 17, vy: -17 - i * 8 % 53,
+            gravity: 196, drag: 0.98, kind: "leaf", life, max: life, color: wetLeaves && i % 2 ? "#bdecff" : leaf[2 + i % 2],
+            spin: 3 + i, size: 2 + i % 4 });
+        }
+      }
       for (const patch of plants) {
         if (patch.charred) continue;
         const dx = patch.x - center;
@@ -322,17 +407,11 @@
         if (!strike) {
           patch.cut = Math.max(0, patch.cut - dt);
           if (still) continue;
-          if (Math.abs(dx) > 160 && !patch.bend) continue;
+          if (Math.abs(dx) > width && !patch.bend) continue;
           const target = Math.abs(dx) < 25 && p.y + p.h > ground - 13
-            ? Math.sign(p.vx || dx) * (1 - Math.abs(dx) / 25) * 19 : 0;
-          // Ressort amorti, solution continue même en cas de retard d'une image.
-          const x = patch.bend - target;
-          const t = 16 * dt, decay = Math.exp(-10 * dt);
-          const c = decay * Math.cos(t), s = decay * Math.sin(t) / 16;
-          patch.bend = target + c * x + s * (patch.speed + 10 * x);
-          patch.speed = c * patch.speed - s * (356 * x + 10 * patch.speed);
-          if (!target && Math.abs(patch.bend) + Math.abs(patch.speed) < 0.08) patch.bend = patch.speed = 0;
-          const shake = target && !patch.contact && !patch.cut && Math.abs(p.vx) > 70;
+            ? Math.sign(p.vx || dx) * (1 - Math.abs(dx) / 25) * 19 : press(side, patch.x, ground - 8);
+          bend(patch, target, dt);
+          const shake = target && !patch.contact && !patch.cut && Math.abs(p.vx) > 70 && Math.abs(dx) < 25;
           patch.contact = !!target;
           if (!shake) continue;
         } else {
@@ -349,6 +428,39 @@
             vx: (strike ? p.facing * 95 : p.vx * 0.23) + sway * 20 + i * 13 % 47 - 23,
             vy: -(strike ? 69 : 22) - i * 23 % 45, gravity: 176, drag: 0.982,
             kind: "leaf", life, max: life, color: meadowColors[species][2 + i % 3], spin: i + 6, size: 3 + i % 4 });
+        }
+      }
+    }
+    function drawVines(ctx, deck, still) {
+      const v = vines.get(deck);
+      if (!v) return;
+      const rain = top?.[v.x] === deck.y ? rainfall : 0;
+      const grow = still ? (v.cut ? 0.22 : 1) : Math.max(0.22, 1 - v.cut / 3);
+      const lean = still ? 0 : v.bend + sway * 13 + Math.sin(time * 2 + v.x) * 1.8;
+      const dot = (x, y, w, h, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), w, h);
+      };
+      for (let n = -2; n <= 2; n++) {
+        const root = v.x + 7 * n;
+        const size = Math.round(v.length * grow * (n ? 0.48 + 0.47 * fract(root * 0.31) : 1));
+        const shift = Math.min(size * 0.6, Math.max(-size * 0.6, lean));
+        const height = Math.round(Math.sqrt(size * size - shift * shift));
+        for (let j = 0; j < height; j += 2) {
+          const t = j / height;
+          const x = root + shift * t ** 1.5 + 2 * t * Math.sin(root + j * 0.21);
+          const y = v.y + j;
+          dot(x - 1, y, 3, 3, leaf[0]);
+          dot(x, y, 1, 2, leaf[1]);
+          if (j % 6 || !j) continue;
+          const sign = (j / 6 + n) % 2 ? 1 : -1;
+          const tip = x + sign * (3 + n % 2);
+          dot(x + sign - 2, y - 1, 5, 3, leaf[0]);
+          dot(tip - 2, y, 5, 3, leaf[1]);
+          dot(tip - 1, y, 4, 1, leaf[2]);
+          dot(tip + sign * 2, y + 2, 2, 2, leaf[2]);
+          if ((root + j / 6) % 5 === 0) dot(tip - 1, y + 3, 3, 3, leaf[3]);
+          if (rain > 0.32) dot(tip, y + 4, 1, 2, "#c4ebf9");
         }
       }
     }
@@ -380,6 +492,8 @@
     let sites = top ? contactSites(area, top, spacing, wet) : [];
     let drops = changeable ? contactSites(area, top, 12, true) : sites;
     function setPlatforms(platforms) {
+      decks = platforms;
+      if (area?.actOrder) hangVines(platforms);
       if (!top) return;
       const scene = { ...area, platforms };
       top = skyline(scene, ground);
@@ -406,11 +520,38 @@
     // Un front traverse la zone en une minute et demie. Couverture nuageuse,
     // pluie et eau au sol suivent la même courbe que le ciel.
     const baseCover = { storm: 0.92, rain: 0.8, snow: 0.72, ash: 0.62, embers: 0.55, leaves: 0.46, spores: 0.5 }[kind] ?? 0.4;
-    let pressure = 0.5, puddle = wet ? 0.6 : leak ? 0.5 : 0;
+    let pressure, puddle = leak ? 0.5 : 0;
     let nextCue = wet ? 0.3 : 1.4 + (seed % 5) * 0.27;
     let beat = 0, rainfall = wet ? 1 : 0, nextRain = 0;
     const frontDuration = 74 + seed % 4 * 5;
     const frontPeak = 27 + seed % 6 * 3;
+    // Horloge de campagne pour le front et le sol. Les sons ponctuels,
+    // empreintes, impacts et particules gardent leur horloge locale.
+    let clock = elapsed;
+    const region = (area?.actOrder || 1) * 1.41;
+    function rainAt(t) {
+      if (t <= 0) return Number(wet);
+      const pass = Math.floor(t / frontDuration);
+      const shift = pass ? Math.sin(pass * 3.8 + region) : 0;
+      // Dans les secteurs habituellement pluvieux, limiter l'accalmie à
+      // moins de 24 s pour que la relève puisse encore réparer son abri.
+      const half = wet ? 15.5 + shift * 0.6 : pass ? 18 + shift * 3 : 21;
+      const wave = pulse((t % frontDuration - frontPeak - shift * 4) / half);
+      const core = Math.min(1, wave * (wet ? 1.36 : 1.5 + shift * 0.45));
+      return wet ? 1 - core : core;
+    }
+    function updateFront(t) {
+      clock = t;
+      pressure = 0.5 + 0.5 * Math.sin(t * 0.068 + region - 0.19 * seed);
+      if (!rainZone) return;
+      rainfall = rainAt(t);
+      // Mémoire des 24 dernières secondes. Le remplissage des flaques
+      // comme l'évaporation se poursuivent quand Akio change de lieu.
+      let damp = 0;
+      for (let n = 0; n < 12; n++) damp += rainAt(t - 1 - n * 2) * (12 - n);
+      puddle = damp / 78 * (0.75 + 0.22 * pressure);
+    }
+    updateFront(elapsed);
     const flash = () => storm && rainfall > 0.35 ? pulse((cycle - strike) / 0.62) : 0;
 
     // Les bassins et les vannes alimentent le chemin même entre deux averses.
@@ -444,7 +585,7 @@
       for (const w of water) {
         if (w.permanent) continue;
         const half = Math.round((puddle * 1.25 - w.size * 0.8) * 62);
-        w.half = half < 5 ? 0 : half;
+        w.half = puddle < 0.12 || half < 5 ? 0 : half;
       }
     }
     waterLevel();
@@ -603,24 +744,16 @@
       ctx.restore();
     }
 
-    function advance(dt, play) {
+    function advance(dt, play, elapsed = clock + dt) {
       const previous = cycle;
       time += dt;
       cycle = time % period;
       gust = exterior ? pulse((cycle - strike) / 3.8) : 0;
-      pressure = 0.5 + 0.5 * Math.sin(time * 0.068 + seed);
-      if (rainZone) {
-        const t = (time % frontDuration - frontPeak) / 21;
-        const front = Math.min(1, pulse(t) * 1.5);
-        rainfall = wet ? 1 - front : front;
-      }
-      intensity = (0.46 + 0.22 * Math.sin(time * 0.87 + seed)) * (0.7 + 0.5 * pressure) + 0.32 * gust;
-      // Le sol se gorge d'eau vite et sèche lentement.
-      if (rainZone) {
-        const goal = rainfall * Math.min(1, 0.44 + intensity * 0.8);
-        puddle += (goal - puddle) * (1 - Math.exp(-dt * (goal > puddle ? 0.17 : 0.06)));
-        waterLevel();
-      }
+      updateFront(elapsed);
+      // Même à l'abri du vent, le pic de cendres ou de fuite peut
+      // déclencher l'alerte du poste quand le front est au plus bas.
+      intensity = (0.46 + 0.22 * Math.sin(time * 0.87 + seed)) * (0.76 + 0.44 * pressure) + 0.32 * gust;
+      if (rainZone) waterLevel();
       // Intégrale de la rafale. Les feuilles ne rebroussent pas chemin
       // lorsque le vent retombe, même au changement de période.
       const u = Math.max(-1, Math.min(1, (cycle - strike) / 3.8));
@@ -774,6 +907,68 @@
         const base = ground - (near ? 0 : 25);
         ctx.globalAlpha = density * (0.77 + 0.15 * Math.sin(phase + motion * 0.36));
         ctx.drawImage(sheet, x - Math.round(size / 2), base - h, size, h);
+      }
+      ctx.restore();
+    }
+
+    // On travaille dans le repère des rayons parallèles. La tranche
+    // horizontale d’un toit est projetée vers le ciel, puis chaque colonne
+    // s'arrête sur le premier toit rencontré. Les trous laissent passer le jour.
+    const limits = area && new Uint16Array(width + ground + 2);
+    function sunbeams(ctx, cam, day, still) {
+      if (!area || !ctx.transform || !ctx.createLinearGradient) return;
+      const artificial = !exterior || day.night > 0.5;
+      const slope = exterior ? 0.46 * day.slope : 0.09;
+      const margin = Math.ceil(ground / 2);
+      limits.fill(ground);
+      for (const p of decks) {
+        if (p.visual === false) continue;
+        const left = Math.round(p.x - cam - p.y * slope) + margin;
+        if (left >= limits.length || left + p.w <= 0) continue;
+        for (let k = Math.max(0, left); k < Math.min(limits.length, left + p.w); k++)
+          limits[k] = Math.min(limits[k], p.y);
+      }
+      const cool = area.actOrder >= 6;
+      const hue = cool ? (seed % 2 ? "#96eaff" : "#c2aaff")
+        : artificial ? (exterior ? "#acccfa" : "#ffc580") : day.twilight > 0.4 ? "#ffb365" : "#ffeab1";
+      const air = Math.max(puddle, rainfall, leak ? 0.54 : 0);
+      const power = exterior ? (0.27 + day.sun * 0.36 + day.twilight * 0.17) *
+        (1 - 0.77 * rainfall) * (1.17 - 0.42 * pressure + air * 0.65) : 0.49;
+      const seconds = still ? 0 : clock;
+      ctx.save();
+      ctx.transform(1, 0, slope, 1, 0, 0);
+      ctx.globalCompositeOperation = "screen";
+      const gap = 293 + seed * 17 % 107;
+      const drift = exterior ? 0.41 * (still ? 0 : wind) : 0;
+      const start = wrap(seed * 271 - cam + drift, gap) - gap;
+      for (let x = start - gap; x < width + margin; x += gap) {
+        const center = Math.round(x + 24 * Math.sin((x + cam - drift) * 0.05 + seconds * 0.26));
+        const radius = artificial ? 43 : 69;
+        if (center + radius < -margin || center - radius > width + margin) continue;
+        const beam = ctx.createLinearGradient(center - radius, 0, center + radius, 0);
+        for (const [pos, a] of [[0,"00"],[0.19,"19"],[0.29,"14"],[0.37,"59"],[0.44,"28"],
+          [0.51,"53"],[0.66,"25"],[0.73,"35"],[0.76,"18"],[1,"00"]]) beam.addColorStop(pos, hue + a);
+        const end = Math.min(width + margin, center + radius);
+        for (let u = Math.max(-margin, center - radius); u < end;) {
+          const y = limits[margin + u];
+          let b = u + 1;
+          while (b < end && y === limits[margin + b]) b++;
+          ctx.globalAlpha = Math.min(1, power);
+          ctx.fillStyle = beam;
+          ctx.fillRect(u, 0, b - u, y);
+          ctx.globalAlpha = Math.min(1, power * 1.65);
+          ctx.fillRect(u, y - 3, b - u, 3);
+          u = b;
+        }
+        if (still) continue;
+        ctx.fillStyle = hue;
+        for (let i = 0; i < 15; i++) {
+          const u = center + Math.floor(radius * 0.68 * Math.sin(i * 5 + seconds * 0.43));
+          const y = Math.floor(fract(i * 0.618 + seconds * 0.037) * ground);
+          if (y + 2 > (limits[margin + u] || 0)) continue;
+          ctx.globalAlpha = power * (0.48 + 0.42 * Math.sin(i + seconds * 1.85));
+          ctx.fillRect(u, y, 1, 2);
+        }
       }
       ctx.restore();
     }
@@ -1099,7 +1294,7 @@
 
     return {
       advance, lightning, rear, front, signal, propEffect, reflect, setPlatforms, disturb, drawPlants,
-      surfaceAt, footprint, drawTracks, coverAt, haze, runoff,
+      surfaceAt, footprint, drawTracks, coverAt, haze, runoff, drawVines, sunbeams,
       kindle, spread, splashAt, spill,
       get hasWater() { return water.some(w => w.half); },
       get wet() { return rainZone && puddle > 0.23; },
@@ -1107,7 +1302,8 @@
       get climate() {
         const ordinal = seed + Math.floor(time / period);
         return {
-          time, wind, puddle, intensity, rainfall,
+          time, wind, puddle, intensity, rainfall, pressure,
+          approaching: rainZone && rainfall < 0.32 && rainAt(clock + 6) > 0.48,
           cover: Math.min(1, baseCover + (pressure - 0.5) * 0.16 + (rainfall - Number(wet)) * 0.39),
           flash: flash(),
           strike: 100 + fract(ordinal * 0.618) * (width - 100),

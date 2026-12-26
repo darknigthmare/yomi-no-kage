@@ -1204,6 +1204,56 @@
       // Trajet du choc dans l'espace stéréo, du point de rupture au relais.
       const pan = options.pan ?? 0.45;
       switch (cue) {
+        case "passage":
+          noise(0, 245, 0.74, 0.16, { endFrequency: 80, attack: 0.09, pan });
+          noise(0.06, 1700, 0.46, 0.075, { endFrequency: 510, pan });
+          tone(0.53, 114, 55, 0.22, 0.14, "triangle", pan);
+          break;
+        case "warning-trap":
+          // Les cliquets se rapprochent avant le départ du piège.
+          for (const delay of [0, 0.17, 0.28]) {
+            noise(delay, 3760, 0.061, 0.19, { endFrequency: 940, pan });
+            tone(delay, 965, 692, 0.094, 0.086, "triangle", pan);
+          }
+          break;
+        case "escape-trap":
+          noise(0, 1860, 0.27, 0.11, { endFrequency: 83, pan });
+          tone(0.12, 340, 92, 0.14, 0.16, "triangle", pan);
+          tone(0.23, 1405, 1398, 0.47, 0.047, "sine", pan);
+          break;
+        case "trade-buy":
+          for (const [t, f] of [[0, 3290], [0.063, 4200], [0.146, 2560]]) {
+            noise(t, 2640, 0.03, 0.104, { pan });
+            tone(t, f, f * 0.96, 0.16, 0.036, "sine", pan);
+          }
+          noise(0.17, 316, 0.14, 0.079, { pan });
+          break;
+        case "trade-sale":
+          noise(0, 950, 0.11, 0.098, { endFrequency: 145, pan });
+          for (const f of [971, 2422, 3912]) tone(0.069, f, f * 0.996, 0.56, 0.047, "sine", pan);
+          break;
+        case "trade-alliance":
+          for (const dir of [-1, 1]) {
+            const t = dir > 0 ? 0.32 : 0;
+            noise(t, 590, 0.18, 0.092, { endFrequency: 176, pan: dir * 0.5 });
+            for (const f of [708, 1520, 2893]) tone(t + 0.05, f, f * 0.991, 0.9, 0.045, "sine", dir * 0.5);
+          }
+          break;
+        case "guard-torn":
+          noise(0, 2630, 0.178, 0.22, { endFrequency: 364, pan });
+          tone(0.026, 630, 163, 0.15, 0.13, "triangle", pan);
+          noise(0.088, 4650, 0.095, 0.086, { endFrequency: 553, pan });
+          break;
+        case "wall-stun":
+          tone(0, 138, 39, 0.32, 0.25, "triangle", pan);
+          noise(0, 316, 0.21, 0.2, { endFrequency: 87, pan });
+          noise(0.061, 1480, 0.23, 0.102, { endFrequency: 350, pan });
+          break;
+        case "fronds":
+          noise(0, 3560, 0.16, 0.066, { endFrequency: 1200, attack: 0.044, pan });
+          noise(0.068, 5030, 0.23, 0.043, { endFrequency: 1825, pan });
+          tone(0.17, 1440, 2060, 0.057, 0.025, "sine", pan);
+          break;
         case "ascent":
           // La roue porte la charge puis la chaîne accroche le cran suivant.
           noise(0, 115, 0.82, 0.16, { endFrequency: 330, attack: 0.08, pan });

@@ -5311,6 +5311,7 @@
       game.atmospherePlace = place;
       game.atmosphere = window.KageAtmosphere.create(
         side ? place : null, SIDE_GROUND_Y, W, side ? null : fpsAmbienceCue(place), side ? game.side.village : null,
+        game.elapsed,
       );
       if (side && game.side.litPlatforms) game.atmosphere.setPlatforms(game.side.litPlatforms);
       if (side && game.brokenScenery.size) {
@@ -5430,9 +5431,9 @@
   }
 
   function moveStems(dt, reach = 0) {
-    const swipe = reach ? x => canStrikeSideProp(game.side.player, x, reach) : null;
-    currentAtmosphere()?.disturb(game.side, dt, swipe, (dx, sliced) => {
-      playAudio("playObjectiveCue", "foliage", { pan: clamp(dx / 100, -1, 1), sliced });
+    const swipe = reach ? (x, y) => canStrikeSideProp(game.side.player, x, reach, y) : null;
+    currentAtmosphere()?.disturb(game.side, dt, swipe, (dx, sliced, cue = "foliage") => {
+      playAudio("playObjectiveCue", cue, { pan: clamp(dx / 100, -1, 1), sliced });
     }, game.settings?.reducedMotion);
   }
 
@@ -5457,7 +5458,7 @@
       time.fps += activeSeconds;
       const turn = Number(key("ArrowRight")) - Number(key("ArrowLeft"));
       window.KageHeights.walk(high, dt, fpsForwardInput(), Number(key("d")) - Number(key("a")),
-        turn || controls?.turn() || 0, key("Shift"), game.settings.reducedMotion, playAudio);
+        turn || controls?.turn() || 0, key("Shift"), game.settings.reducedMotion, playAudio, campaignDifficulty);
       updateHud();
       return;
     }
@@ -5476,7 +5477,7 @@
     // Seule la simulation est plafonnée à 33 ms. Le chrono mesure le temps
     // actif réel, même sur un écran lent. Les menus arrêtent les deux.
     game.elapsed += activeSeconds;
-    currentAtmosphere()?.advance(dt, playAtmosphereSound);
+    currentAtmosphere()?.advance(dt, playAtmosphereSound, game.elapsed);
     if (game.duel && game.transition <= 0.05 && !game.duel.victoryMs) {
       game.duel.elapsed += activeSeconds;
     }
@@ -7448,11 +7449,11 @@
     return supply && !game.openedSupplyIds.has(supply.id) ? supply : null;
   }
 
-  function canStrikeSideProp(player, x, reach) {
+  function canStrikeSideProp(player, x, reach, base = SIDE_GROUND_Y) {
     const center = player.x + player.w / 2;
     const dx = x - center;
     return Math.abs(dx) < reach + 4 && (Math.sign(dx) === player.facing || Math.abs(dx) < 12)
-      && Math.abs(player.y + player.h - SIDE_GROUND_Y) < 30 && !sideStrikeBlocked(center, x);
+      && Math.abs(player.y + player.h - base) < 30 && !sideStrikeBlocked(center, x);
   }
 
   // Les objets de décor n'absorbent aucun coup destiné à un adversaire.
@@ -9303,22 +9304,26 @@
     };
   }
 
-  function spawnImpactParticles(enemy, material, mode, part, plate = null) {
+  function spawnImpactParticles(enemy, material, mode, part, plate = null, repeat = false) {
     const particles = mode === "side" ? game.side.particles : currentMission().particles;
     const level = part === "legGuard" ? 0.7 : 0.42;
-    const point = plate?.origin || (mode === "side"
+    const wound = !repeat && part && enemy[part] === 2;
+    const joint = part && impactSocket(enemy, part === "legGuard", mode === "fps" ? currentMission() : null);
+    const point = plate?.origin || joint?.origin || (mode === "side"
       ? { x: enemy.x + enemy.w / 2, y: enemy.y + (part ? enemy.h * level : 8) }
       : { x: enemy.x, y: enemy.y, z: Math.min(0.94, fpsEnemyWorldHeight(enemy) * (1 - level)) });
-    const palette = material === "armor"
+    const palette = wound && !plate
+      ? ["#ffe2a8", "#ce8952", "#fff4d4"]
+      : material === "armor"
       ? ["#fff4b0", "#e9b84f", "#ffffff"]
       : material === "spirit"
         ? ["#b9e7b0", "#719c76", "#d9d7c5"]
-        : ["#8f1d29", "#d73a40", "#5b101c"];
+        : ["#cf7456", "#f7b76c", "#ffe4ab"];
     const count = material === "armor" ? 11 : material === "spirit" ? 12 : 9;
     for (let i = 0; !game.settings?.reducedMotion && i < count; i++) {
       const angle = -Math.PI * (0.12 + Math.random() * 0.76);
       const speed = material === "armor" ? 75 + Math.random() * 115 : 35 + Math.random() * 80;
-      const kind = material === "armor" ? "spark" : material === "spirit" ? "ash" : "blood";
+      const kind = wound && !plate ? "lace" : material === "armor" ? "spark" : "ash";
       if (mode === "fps") {
         const azimuth = i * 2.4 + currentMission().player.angle;
         const velocity = speed / 130;
@@ -9367,42 +9372,66 @@
   // du monde. Sans image récente (hors champ), partir du volume du corps.
   const armorSockets = new WeakMap();
 
-  function shedArmor(enemy, leg, finish, mode, hit) {
-    const mission = mode === "fps" ? currentMission() : null;
-    const p = (mission || game.side).player;
+  function impactSocket(enemy, leg, mission) {
     const pose = armorSockets.get(enemy);
     const socket = pose && game.elapsed - pose.time < 0.15 && pose.mission === mission
       ? pose[leg ? "thigh" : "shoulder"] : null;
-    const strong = hit.charged || hit.counter;
-    const lateral = socket?.offset || 0;
     const scale = mission ? 1 : 52;
-    const height = socket?.height || scale * (leg ? 0.32 : 0.65);
     const size = socket?.size || scale * (leg ? 0.13 : 0.16);
+    const height = socket?.height ?? scale * (leg ? 0.32 : 0.65);
+    const offset = socket?.offset || 0;
+    const angle = socket?.angle || 0;
+    if (!mission) return { size, angle, origin: {
+      x: enemy.x + enemy.w / 2 + offset, y: enemy.y + enemy.h - height,
+    } };
+    // Un changement de visée entre dessin et contact ne doit pas faire
+    // pivoter la cible ni sa protection autour de l'axe de la caméra.
+    const yaw = pose?.yaw ?? mission.player.angle;
+    return { size, angle, origin: { x: enemy.x - Math.sin(yaw) * offset,
+      y: enemy.y + Math.cos(yaw) * offset, z: clamp(height, 0.03, 0.99) } };
+  }
+
+  function impactPan(e, mission) {
+    const p = (mission || game.side).player;
+    return mission ? Math.sin(Math.atan2(e.y - p.y, e.x - p.x) - p.angle)
+      : clamp((e.x - p.x) / 180, -1, 1);
+  }
+
+  function shedArmor(enemy, leg, finish, mode, hit) {
+    const mission = mode === "fps" ? currentMission() : null;
+    const p = (mission || game.side).player;
+    const { origin, size, angle: tilt } = impactSocket(enemy, leg, mission);
+    const strong = hit.charged || hit.counter;
+    const scale = mission ? 1 : 52;
+    const inertia = finish === "steel" ? 1.24 : finish === "neon" ? 1.12 : 1;
     const sign = mission ? (leg ? 1 : -1) : hit.direction || Math.sign(enemy.x - p.x) || 1;
     const angle = mission ? Math.atan2(enemy.y - p.y, enemy.x - p.x) + sign * 1.35 : 0;
-    let x = mission ? enemy.x - Math.sin(p.angle) * lateral : enemy.x + enemy.w / 2 + lateral;
-    let y = mission ? enemy.y + Math.cos(p.angle) * lateral : SIDE_GROUND_Y;
+    let x = origin.x, y = mission ? origin.y : SIDE_GROUND_Y;
     if (mission && !isWalkable(mission.map, x, y, size / 2)) {
       x = enemy.x;
       y = enemy.y;
     }
-    const z = mission ? clamp(height, 0.08, 0.91) : height + SIDE_GROUND_Y - enemy.y - enemy.h;
-    const origin = mission ? { x, y, z } : { x, y: y - z };
+    const z = mission ? Math.min(origin.z, 1 - size * 0.5) : y - origin.y;
     const plate = { mission, finish, leg, origin, time: game.elapsed, parts: [] };
     // Un contre ou une charge rompt les lacets. Les trois lamelles
     // commencent jointives puis rebondissent chacune sur leur tranche.
     for (const band of strong ? [0, -1, 1] : [0]) {
-      const speed = scale * ((strong ? 2 : 1.3) - band * 0.63) * (leg ? 0.83 : 1);
+      const speed = scale * ((strong ? 2 : 1.3) - band * 0.63) * (leg ? 0.83 : 1) / inertia;
       const heading = angle + band * 0.32;
-      plate.parts.push({ x, y, z: z - size * band / 4, floor: 0, size, band, split: Boolean(strong),
+      const lateral = -Math.sin(tilt) * size * band / 4;
+      const px = x + lateral * (mission ? -Math.sin(p.angle) * H * 2 * Math.tan(FOV / 2) / W : 1);
+      const py = y + (mission ? lateral * Math.cos(p.angle) * H * 2 * Math.tan(FOV / 2) / W : 0);
+      const blocked = mission && !isWalkable(mission.map, px, py, size / 2);
+      plate.parts.push({ x: blocked ? x : px, y: blocked ? y : py,
+        z: z - Math.cos(tilt) * size * band / 4, floor: 0, size, band, split: Boolean(strong),
         vx: mission ? Math.cos(heading) * speed : sign * speed,
         vy: mission ? Math.sin(heading) * speed : 0,
-        vz: scale * ((leg ? 1.32 : 1.63) - band * 0.58),
-        spin: sign * (10 + band * 6), angle: 0, bounces: 0 });
+        vz: scale * ((leg ? 1.32 : 1.63) - band * 0.58) / inertia,
+        spin: sign * (10 + band * 6) / inertia, angle: tilt, bounces: 0 });
     }
     game.looseArmor.push(plate);
     if (game.settings.reducedMotion) updateLooseArmor(0);
-    playAudio("playObjectiveCue", "armor-break");
+    playAudio("playObjectiveCue", "armor-break", { pan: impactPan(enemy, mission) });
     return plate;
   }
 
@@ -9497,10 +9526,13 @@
     const part = leg ? "legGuard" : "armGuard";
     const aimed = leg || hit.heavy || hit.counter || hit.charged;
     if (!aimed && (!finish || enemy[part] || !postureBroken)) return;
-    if (enemy[part] === 2) return;
+    if (enemy[part] === 2) return { part, repeat: true };
     const plate = finish && !enemy[part] ? shedArmor(enemy, leg, finish, mode, hit) : null;
     const wound = !finish || hit.counter || hit.charged || enemy[part] === 1;
     if (enemy.hp <= 0) return { part, plate };
+    if (enemy[part] === 1) {
+      playAudio("playObjectiveCue", "guard-torn", { pan: impactPan(enemy, mode === "fps" ? currentMission() : null) });
+    }
     enemy[part] = wound ? 2 : 1;
     enemy.guardNotice = {
       label: wound ? (leg ? "RALENTI" : "BRAS AFFAIBLI") : leg ? "CUISSARD" : "ÉPAULIÈRE",
@@ -9510,19 +9542,21 @@
   }
 
   function startProjection(e, hit, part, mission) {
-    if (game.duel || isMassiveEnemy(e) || e.flight || e.order?.kind === "vault") return;
+    if (game.duel || e.flight || e.order?.kind === "vault") return;
     const p = (mission || game.side).player;
     const direction = mission ? Math.atan2(e.y - p.y, e.x - p.x) : 0;
     const side = mission ? (Math.sin(direction - p.angle) < 0 ? -1 : 1)
       : hit.direction || Math.sign(e.x - p.x) || 1;
     const wound = part && e[part] === 2;
-    e.reaction = { time: game.elapsed, leg: part === "legGuard" && wound, side,
+    const mass = isMassiveEnemy(e) ? 4.5 : e.boss ? 1.48 : e.behaviorFamily === "shield" ? 1.3
+      : armorFinish(e) ? 1.14 : 1;
+    e.reaction = { time: game.elapsed, leg: part === "legGuard", side, mass,
       duration: wound ? 0.4 : hit.heavy ? 0.28 : 0.18,
-      strength: wound ? 1 : hit.heavy ? 0.78 : 0.48 };
-    if (e.boss || (!hit.charged && !hit.counter) || hit.finisher) return;
+      strength: (wound ? 1 : hit.heavy ? 0.78 : 0.48) / mass };
+    if (isMassiveEnemy(e) || e.boss || (!hit.charged && !hit.counter) || hit.finisher) return;
     e.knockbackVx = e.knockbackX = e.knockbackY = 0;
-    const speed = (hit.charged ? 1 : 0.72) * (mission ? 2.5 : 164);
-    e.flight = { t: 0, duration: hit.charged ? 0.47 : 0.38, side, lift: 0,
+    const speed = (hit.charged ? 1 : 0.72) * (mission ? 2.5 : 164) / mass;
+    e.flight = { t: 0, duration: hit.charged ? 0.47 : 0.38, side, mass, lift: 0,
       vx: mission ? speed * Math.cos(direction) : speed * side, vy: speed * Math.sin(direction) };
     if (e.hp > 0) e.hurtTimer = Math.max(e.hurtTimer, e.flight.duration + 0.14);
   }
@@ -9542,6 +9576,8 @@
         if (mission) e.y = y;
       } else {
         f.blocked = true;
+        f.collisionTime = f.t;
+        playAudio("playObjectiveCue", "wall-stun", { pan: impactPan(e, mission) });
         if (isEnemyAlive(e)) {
           e.hurtTimer = Math.max(e.hurtTimer, f.duration - f.t + 0.48);
           e.guardNotice = { label: "SONNÉ", end: game.elapsed + 0.82 };
@@ -9552,9 +9588,9 @@
     f.lift = 4 * u * (1 - u);
     if (u < 1) return;
     e.flight = null;
-    const p = (mission || game.side).player;
-    const pan = mission ? Math.sin(Math.atan2(e.y - p.y, e.x - p.x) - p.angle)
-      : clamp((e.x - p.x) / 180, -1, 1);
+    e.reaction = { time: game.elapsed, side: f.side, landing: true, duration: 0.21,
+      strength: (f.blocked ? 1 : 0.76) * f.mass };
+    const pan = impactPan(e, mission);
     playAudio("playObjectiveCue", "body-fall", { pan });
     if (game.settings.reducedMotion) return;
     for (let i = -4; i <= 4; i++) {
@@ -9580,13 +9616,22 @@
     const exposed = weakPoint && (weakPoint.attachTo !== "rearLegs" || normalized.direction === enemy.facing);
     if (exposed) damage = Math.round(damage * weakPoint.damageMultiplier);
     enemy.hp = Math.max(0, enemy.hp - damage);
-    const postureDamage = Math.max(0, Number(normalized.postureDamage) || 8)
+    // Reprendre une attache mise à nu donne une seule ouverture, sur ce
+    // membre uniquement. Ni dégâts de vie ni bonus après la blessure.
+    const target = normalized.ranged ? "legGuard"
+      : normalized.heavy || normalized.counter || normalized.charged ? "armGuard" : null;
+    const opening = target && enemy[target] === 1 && armorFinish(enemy)
+      && !normalized.finisher && !isMassiveEnemy(enemy);
+    const pressure = Math.max(0, Number(normalized.postureDamage) || 8)
       * (exposed ? weakPoint.postureDamageMultiplier || 1 : 1);
+    const bonus = opening ? Math.min(6, pressure * 0.2) : 0;
+    const postureDamage = pressure + bonus;
     enemy.maxPosture = Math.max(20, Number(enemy.maxPosture) || (enemy.boss ? 96 : 36));
     enemy.posture = Math.min(enemy.maxPosture, (Number(enemy.posture) || 0) + postureDamage);
-    enemy.postureDelay = 1.15;
+    enemy.postureDelay = opening ? 1.45 : 1.15;
     const postureBroken = enemy.posture >= enemy.maxPosture;
-    const { part, plate } = resolveGuardHit(enemy, normalized, mode, postureBroken) || {};
+    const { part, plate, repeat } = resolveGuardHit(enemy, normalized, mode, postureBroken) || {};
+    if (bonus && enemy.hp > 0 && enemy.guardNotice) enemy.guardNotice.opening = bonus;
     const material = plate ? "armor" : enemy.impactMaterial || impactMaterialForEntry(enemy.modularEntry, enemy);
     if (postureBroken) {
       if (game.duel?.oath) game.duel.brokePosture = true;
@@ -9606,8 +9651,11 @@
     game.shake = Math.max(game.shake, material === "armor" ? 4.8 : 3.8);
     game.hitStop = material === "armor" ? 0.055 : 0.042;
     if (!enemy.ambush) game.score += 25;
-    playAudio("playImpact", material);
-    spawnImpactParticles(enemy, material, mode, part, plate);
+    // L'inertie dépend encore de la cuirasse portée. Au point découvert,
+    // en revanche, pas de résonance métallique ni d'étincelles fictives.
+    const surface = part && !plate && material === "armor" ? "flesh" : material;
+    playAudio("playImpact", surface);
+    spawnImpactParticles(enemy, surface, mode, part, plate, repeat);
     if (mode === "side") {
       const direction = normalized.direction || Math.sign(enemy.x - game.side.player.x) || 1;
       const knockback = isMassiveEnemy(enemy)
@@ -10197,13 +10245,30 @@
 
   function updateRoadConvoy(dt) {
     const c = roadConvoy();
-    if (!c || game.transition || game.side.activeEncounterId || game.side.escort) return;
+    if (!c) return;
+    if (game.transition || game.side.activeEncounterId || game.side.escort) {
+      if (c.review) window.KageConvoys.closeTrade(c);
+      return;
+    }
     const side = game.side;
     const p = side.player;
+    if (c.review && (!clearAtPost(c) || nearestSidePortal() || nearbyTraveller() || relayThreshold() || nearbyStreetPost())) {
+      window.KageConvoys.closeTrade(c);
+    }
+    const nearCart = (e, x) => Math.abs(e.x + e.w / 2 - x) < (e.attack ? 194 : 110)
+      && !sideStrikeBlocked(x, e.x + e.w / 2);
     const trouble = (Math.abs(p.x + p.w / 2 - c.x) < 169 && (game.attackTimer || game.rangedViewTimer || game.hurtTimer))
-      || side.enemies.some(e => areaThreat(e) && Math.abs(e.x + e.w / 2 - c.x) < (e.attack ? 194 : 110)
-        && !sideStrikeBlocked(c.x, e.x + e.w / 2));
+      || side.enemies.some(e => areaThreat(e) && (nearCart(e, c.x) || (c.meeting && nearCart(e, c.meeting.x))));
     window.KageConvoys.tick(c, dt, p, trouble, game.settings?.reducedMotion, playAudio);
+  }
+
+  function nearbyMerchant() {
+    const c = roadConvoy();
+    if (c?.phase !== "safe" || c.scare > 0) return;
+    const p = game.side.player;
+    const x = p.x + p.w / 2;
+    if (p.grounded && Math.abs(p.y + p.h - SIDE_GROUND_Y) < 10 && Math.abs(x - c.x) <= 91
+        && !sideStrikeBlocked(c.x, x) && clearAtPost(c)) return c;
   }
 
   function nearbyConvoy() {
@@ -10517,6 +10582,13 @@
         if (convoy) {
           const p = game.side.player;
           window.KageConvoys.help(convoy, p.x + p.w / 2, playAudio, announce);
+          updateHud();
+          return;
+        }
+        const merchant = nearbyMerchant();
+        if (merchant) {
+          const p = game.side.player;
+          window.KageConvoys.trade(merchant, p.x + p.w / 2, playAudio, announce);
           updateHud();
           return;
         }
@@ -10913,14 +10985,14 @@
         p.vy *= drag;
       }
       p.vy += (p.gravity ?? (p.screen ? 0 : 150)) * dt;
-      if (!p.screen && p.vy > 0 && (p.kind === "splinter" || p.kind === "spark" || p.kind === "leaf")) {
+      if (!p.screen && p.vy > 0 && (p.kind === "splinter" || p.kind === "spark" || p.kind === "leaf" || p.kind === "lace")) {
         let floor = SIDE_GROUND_Y;
         for (const ledge of currentSidePlatforms()) {
           if (p.x >= ledge.x && p.x < ledge.x + ledge.w && from <= ledge.y - 2) floor = Math.min(floor, ledge.y);
         }
         if (p.y >= floor - 2) {
           p.y = floor - 2;
-          p.vy *= p.kind === "leaf" ? 0 : -0.32;
+          p.vy *= p.kind === "leaf" || p.kind === "lace" ? 0 : -0.32;
           p.vx *= 0.58;
         }
       }
@@ -11246,7 +11318,9 @@
     drawSideBackdrop(cam, scene);
     if (scene && !game.duel && window.KageAtmosphere) {
       const weather = currentAtmosphere();
-      weather.haze(ctx, cam, window.KageAtmosphere.daylight(game.elapsed), game.settings?.reducedMotion);
+      const day = window.KageAtmosphere.daylight(game.elapsed);
+      weather.haze(ctx, cam, day, game.settings?.reducedMotion);
+      weather.sunbeams(ctx, cam, day, game.settings?.reducedMotion);
       if (!game.settings?.reducedMotion) weather.runoff(ctx, cam);
     }
     if (scene && !game.settings?.reducedMotion) currentAtmosphere()?.rear(ctx, cam);
@@ -11418,6 +11492,16 @@
         ctx.fillStyle = "#15151f";
         ctx.fillRect(73, 4, 5, 5);
       }
+      const climate = currentAtmosphere()?.climate;
+      if (climate?.approaching || climate?.rainfall >= 0.32) {
+        ctx.fillStyle = "#bcd2ec";
+        ctx.fillRect(73, 4, 5, 4);
+        ctx.fillRect(69, 6, 10, 3);
+        if (!climate.approaching) {
+          ctx.fillStyle = "#6ecbff";
+          for (let x = 70; x <= 76; x += 3) ctx.fillRect(x, 10, 1, 2);
+        }
+      }
       ctx.fillStyle = "#fff0d6";
       ctx.font = "bold 9px monospace";
       ctx.fillText(pad(Math.floor(minute / 60)) + ":" + pad(minute % 60), 80, 11);
@@ -11439,12 +11523,15 @@
       ctx.fillRect(mapX(surface.x), mapY(surface.y), Math.max(2, mapX(surface.x + surface.w) - mapX(surface.x)), 2);
     }
     if (side.guide?.target) mapDiamond(mapX(side.guide.target.x), 18, "#75efdf");
-    if (side.convoy && !side.escort && !side.activeEncounterId && side.convoy.phase !== "safe") {
-      ctx.fillStyle = "#ffb5df";
-      const mx = mapX(side.convoy.halt);
+    if (side.convoy && !side.escort && !side.activeEncounterId) {
+      const { phase, trade, x, halt } = side.convoy;
+      ctx.fillStyle = phase !== "safe" ? "#ffb5df" : trade.action === "sell" ? "#92fff3"
+        : trade.action === "fair" ? "#ffa263" : trade.sent ? "#98b6cc" : "#ffd077";
+      const mx = mapX(phase === "safe" ? x : halt);
       ctx.fillRect(mx - 2, 20, 5, 3);
       ctx.fillRect(mx - 2, 24, 1, 1);
       ctx.fillRect(mx + 2, 24, 1, 1);
+      if (trade.action === "sell") mapDiamond(mx, 16, "#92fff3");
     }
     const post = side.post;
     if (post && (post.alert || post.state !== "done") && !side.escort && !side.activeEncounterId) {
@@ -12226,7 +12313,7 @@
     const post = streetPost();
     const convoy = roadConvoy();
     if (convoy && !game.side.escort && !game.side.activeEncounterId && !game.chronicle) {
-      const show = !entrance && nearbyConvoy() && !nearbyTraveller() && !relayThreshold() && !nearbyStreetPost();
+      const show = !entrance && (nearbyConvoy() || nearbyMerchant()) && !nearbyTraveller() && !relayThreshold() && !nearbyStreetPost();
       const p = game.side.player;
       window.KageConvoys.marker(convoy, ctx, cam, SIDE_GROUND_Y, p.x + p.w / 2, show, controlPrompt);
       if (show) return;
@@ -13624,7 +13711,21 @@
     // protection jusqu'au poignet ou au bord du tissu.
     const edge = Math.min(best / 2 - inset, span * 0.12);
     const center = end - best / 2;
+    // Estimer l'axe du membre autour du rivet, sans poursuivre un bras
+    // tendu ni prendre la cape pour une jambe dans la cellule suivante.
+    const axis = x => {
+      const pivot = Math.floor(x);
+      const search = Math.max(2, Math.floor(span * 0.12));
+      const middle = row => {
+        let l = pivot, r = pivot;
+        while (l > 0 && pivot - l < search && opaque(l - 1, row)) l--;
+        while (r < width - 1 && r - pivot < search && opaque(r + 1, row)) r++;
+        return (l + r) / 2;
+      };
+      return clamp(Math.atan2(middle(y - margin) - middle(y + margin), 2 * margin), -0.46, 0.46);
+    };
     return { x: (center - edge) / width, rearX: (center + edge) / width,
+      tilt: axis(center - edge), rearTilt: axis(center + edge),
       y: (y + 0.5) / height, span: best / width };
   }
 
@@ -14876,7 +14977,8 @@
   function drawSideDepthScene(side, props = currentWorldProps()) {
     const sceneEntries = [];
     const convoy = roadConvoy();
-    if (convoy && !side.activeEncounterId && !side.escort && nearSideViewport(convoy.x - 106, 212)) {
+    if (convoy && !side.activeEncounterId && !side.escort && (nearSideViewport(convoy.x - 106, 212)
+        || (convoy.meeting && nearSideViewport(convoy.meeting.x - 106, 212)))) {
       sceneEntries.push({ kind: "convoy", payload: convoy, baseline: SIDE_GROUND_Y,
         depthBias: 0, tieOrder: 0.25, x: convoy.x });
     }
@@ -14971,7 +15073,11 @@
     for (const entry of sceneEntries) {
       if (entry.kind === "prop") drawModularWorldProp(entry.payload);
       else if (entry.kind === "flight") sceneryTrail(entry.payload);
-      else if (entry.kind === "platform") drawPlatform(entry.payload);
+      else if (entry.kind === "platform") {
+        drawPlatform(entry.payload);
+        if (previewEnvironmentIndex == null && nearSideViewport(entry.x, entry.payload.w))
+          currentAtmosphere()?.drawVines(ctx, entry.payload, game.settings?.reducedMotion);
+      }
       else if (entry.kind === "convoy") {
         window.KageConvoys.draw(entry.payload, ctx, roadPixel, drawPasserby, drawRoadAnimal,
           currentSideEnvironmentIndex(), SIDE_GROUND_Y);
@@ -19645,30 +19751,88 @@
     else ctx.fillRect(-5, -5, 10, 1);
   }
 
-  function drawWornArmor(enemy, set, animation, frame, width, height, rear, mirror, margin = 0, depth = 0) {
+  // La sangle rompue conserve ses deux rivets. Une fois le membre atteint,
+  // un lien croisé à l'épaule ou deux tours de toile à la cuisse restent
+  // lisibles de dos, même sans les particules et le mouvement de recul.
+  function drawBinding(leg, finish, state) {
+    const stripe = (color, x, y, w, h) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    const ink = "#150f1e";
+    if (state === 1 && finish) {
+      const [, leather, edge, stud] = PLATE_COLORS[finish];
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.rotate(side < 0 ? 0.4 : 0.15);
+        stripe(ink, 1, -3, 5, 5);
+        stripe(leather, 1, -2, 4, 3);
+        stripe(edge, 1, -2, 4, 1);
+        stripe(stud, 3, -1, 1.5, 1.5);
+        stripe(ink, 1, 1, 2, 3);
+        stripe("#f0ad5b", 1, 1, 1, side < 0 ? 4 : 2);
+        ctx.restore();
+      }
+      return;
+    }
+    const trim = leg ? "#127871" : "#97291d";
+    const silk = leg ? "#afffe6" : "#ffdb80";
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(0, leg ? side * 2 : 0);
+      ctx.rotate(leg ? -0.23 + side * 0.06 : side * 0.67);
+      stripe(ink, -6, -2.25, 12, 4.5);
+      stripe(trim, -5.5, -1.5, 11, 3);
+      stripe(silk, -5.3, -1.5, 10.6, 2.25);
+      stripe("#fff9e3", -3, -1.5, 4, 1.3);
+      ctx.restore();
+    }
+    const x = leg ? -3 : 0;
+    stripe(ink, x - 1.7, -1.7, 3.4, 3.4);
+    stripe(trim, x - 1, -1, 2, 2);
+    stripe("#fff3cd", x - 1, -1, 1, 1);
+  }
+
+  function drawWornArmor(enemy, set, animation, frame, width, height, rear, mirror,
+      margin = 0, depth = 0, motion = null) {
+    if (game.duel || isMassiveEnemy(enemy) || !enemy.modularEntry) return;
     const finish = armorFinish(enemy);
-    if (!finish || (enemy.armGuard && enemy.legGuard)) return;
     const bounds = opaqueAnimationFrameBounds(set, animation, frame);
     if (!bounds) return;
     const body = height * bounds.h / set[animation].naturalHeight;
-    const pose = { time: game.elapsed, mission: depth ? currentMission() : null };
+    const mission = depth ? currentMission() : null;
+    const pose = { time: game.elapsed, mission, yaw: mission?.player.angle };
     const reaction = !depth && animation === "hurt" ? ENEMY_HURT_RENDER_SCALE : 1;
+    const sign = mirror ? -1 : 1;
+    const [a, b, c, d, tx, ty] = motion || [1, 0, 0, 1, 0, 0];
     armorSockets.set(enemy, pose);
     for (const leg of [false, true]) {
       const anchor = leg ? bounds.thigh : bounds.shoulder;
-      if (!anchor || (leg ? enemy.legGuard : enemy.armGuard)) continue;
+      if (!anchor) continue;
+      const state = leg ? enemy.legGuard : enemy.armGuard;
       const size = Math.min(body * (leg ? 0.135 : 0.16), width * anchor.span * 0.9);
-      ctx.save();
       const x = rear ? anchor.rearX : anchor.x;
       const dx = Math.round((x - 0.5) * width), dy = Math.round((anchor.y - 1) * height);
+      const tilt = rear ? anchor.rearTilt : anchor.tilt;
+      // Rejouer le même pivot qu'au dessin dans le repère du sol. En
+      // perspective la focale horizontale diffère de l'échelle verticale.
+      const u = dx * sign * reaction, v = dy * reaction + margin;
+      const ux = -sign * Math.sin(tilt), uy = Math.cos(tilt);
       pose[leg ? "thigh" : "shoulder"] = {
-        offset: dx * (mirror ? -1 : 1) * (depth ? depth * Math.tan(FOV / 2) * 2 / W : reaction),
-        height: -dy * (depth ? depth / H : reaction) - margin,
+        offset: (a * u + c * v + tx) * (depth ? depth * Math.tan(FOV / 2) * 2 / W : 1),
+        height: -(b * u + d * v + ty) * (depth ? depth / H : 1),
+        angle: Math.atan2(-a * ux - c * uy, b * ux + d * uy),
         size: size * (depth ? depth / H : reaction),
       };
+      if (!state && !finish) continue;
+      ctx.save();
+      if (state) ctx.filter = "none";
       ctx.translate(dx, dy);
+      ctx.rotate(tilt);
       ctx.scale(size / 12, size / 12);
-      drawArmorPlate(finish, leg);
+      if (state) drawBinding(leg, finish, state);
+      else drawArmorPlate(finish, leg);
       ctx.restore();
     }
   }
@@ -19877,14 +20041,25 @@
     const order = enemy.order;
     const notice = enemy.guardNotice?.end > game.elapsed && !enemy.attack ? enemy.guardNotice : null;
     if (!notice && !order) return;
-    const label = notice?.label || ORDER_LABELS[order.kind];
+    const label = notice?.opening && notice.end - game.elapsed < 0.42
+      ? "POSTURE +" + Number(notice.opening.toFixed(1)).toString().replace(".", ",")
+      : notice?.label || ORDER_LABELS[order.kind];
     ctx.save();
     ctx.filter = "none";
     ctx.globalAlpha *= Math.min(1, (notice ? notice.end - game.elapsed : order.left) * 5);
     const x = Math.round(center);
     const higher = order?.kind === "cover" || (order?.kind === "pincer" && enemy.facing === 1);
-    const y = Math.max(26, Math.round(top) - (higher ? 24 : 7));
+    let y = Math.max(26, Math.round(top) - (higher ? 24 : 7));
     const half = label.length * 3 + 4;
+    // Au passage devant un poste, le « ! » de la rue est rendu après les
+    // acteurs. Dégager son emplacement sans décaler le texte de sa cible.
+    const post = game.mode === "side" && game.side.post;
+    const marker = post?.state === "ready" ? post.host : post;
+    if (marker && post.state !== "done" && Math.abs(marker.x - x) <= half + 7) {
+      const offset = marker.kind === "drone" ? 114 : marker !== post ? 94 : post.day || post.night ? 99 : 74;
+      const markerY = (marker.y || SIDE_GROUND_Y) - offset;
+      if (Math.abs(markerY - y) < 16) y = Math.max(26, markerY - 18);
+    }
     ctx.fillStyle = "#170f20";
     ctx.fillRect(x - half, y - 7, half * 2, 14);
     ctx.font = "bold 9px monospace";
@@ -19973,24 +20148,42 @@
 
   // Utiliser le même pivot pour le corps, l'armure et l'arme. L'ombre,
   // dessinée avant cette rotation, indique la zone de réception.
-  function reactionPose(e, x, floor, height, fps) {
+  function reactionPose(e, x, floor, height, fps, frame = 0) {
     if (game.settings.reducedMotion) return;
     const f = e.flight, reaction = e.reaction;
+    let matrix;
     if (f) {
-      ctx.translate(x, floor - height * (0.4 + (fps ? 0.14 : 0.48) * f.lift));
-      ctx.rotate(f.side * f.lift * (fps ? 0.32 : 0.68));
-      ctx.translate(-x, -floor + height * 0.4);
+      // Rotation autour du bassin, puis absorption du choc contre la
+      // paroi. L'empreinte physique reste au dernier emplacement libre.
+      const hit = f.blocked ? Math.sin(Math.PI * clamp((f.t - f.collisionTime) / 0.17, 0, 1)) : 0;
+      const lift = f.lift / (f.mass || 1);
+      const angle = f.side * lift * ((fps ? 0.32 : 0.68) - hit * 0.84);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const pivot = height * 0.4;
+      matrix = [c * (1 - 0.13 * hit), s, -s, c, -s * pivot,
+        (c - 1) * pivot - height * (fps ? 0.14 : 0.48) * lift];
     } else if (reaction && game.elapsed - reaction.time < reaction.duration) {
       // Le corps cède au choc puis se redresse. Le cisaillement laisse
       // les deux points d'appui sur le sol, même pour les grands sprites.
       const t = clamp((game.elapsed - reaction.time) / reaction.duration, 0, 1);
       const amount = Math.sin(Math.PI * Math.sqrt(t)) * reaction.strength;
-      const lean = reaction.side * amount * (reaction.leg ? -0.13 : 0.17);
-      const compression = amount * (reaction.leg ? 0.15 : 0.055);
-      ctx.translate(x, floor);
-      ctx.transform(1, 0, -lean, 1 - compression, 0, 0);
-      ctx.translate(-x, -floor);
-    }
+      const lean = reaction.side * amount * (reaction.landing ? -0.08 : reaction.leg ? -0.13 : 0.17);
+      const compression = amount * (reaction.landing ? 0.21 : reaction.leg ? 0.15 : 0.055);
+      matrix = [1, 0, -lean, 1 - compression, 0, 0];
+    } else if ((e.armGuard === 2 || e.legGuard === 2) && isEnemyAlive(e) && !e.attack) {
+      // Rentrer l'épaule blessée, alléger l'appui lésé un pas sur deux.
+      // Conserver l'arme dans la main et les deux semelles sur la ligne de sol.
+      const walk = Math.abs(e.ai?.moveVelocity || 0) > (fps ? 0.01 : 0.5);
+      const settle = reaction ? gestureEase((game.elapsed - reaction.time - reaction.duration) / 0.12) : 1;
+      const limp = e.legGuard === 2 ? (walk ? (1 - Math.cos(frame * TAU / 6)) * 0.046 : 0.04) * settle : 0;
+      const hunch = e.armGuard === 2 ? 0.06 * settle : 0;
+      const sign = fps ? (e.viewDirection?.includes("left") ? -1 : 1) : e.facing || 1;
+      matrix = [1, 0, -sign * (hunch - limp), 1 - hunch * 0.55 - limp, 0, 0];
+    } else return;
+    ctx.translate(x, floor);
+    ctx.transform(...matrix);
+    ctx.translate(-x, -floor);
+    return matrix;
   }
 
   function drawZombie2d(e) {
@@ -20068,7 +20261,7 @@
         (e.facing < 0) !== reversedEnemyProfile(e.modularEntry?.id, animation) ? 1 : -1, bottomMargin);
       ctx.save();
       ctx.translate(x + e.w / 2, y + e.h + bottomMargin);
-      reactionPose(e, 0, -bottomMargin, renderHeight, false);
+      const motion = reactionPose(e, 0, -bottomMargin, renderHeight, false, frame);
       // Retourner la main et le corps ensemble autour du pivot des pieds.
       const reversed = reversedEnemyProfile(e.modularEntry?.id, animation);
       ctx.scale((e.facing < 0) !== reversed ? 1 : -1, 1);
@@ -20123,7 +20316,7 @@
         );
       }
       if (!dying) drawWornArmor(e, modularEnemy, animation, frame, renderWidth, renderHeight,
-        true, (e.facing < 0) === reversed, bottomMargin);
+        true, (e.facing < 0) === reversed, bottomMargin, 0, motion);
       if (!dying && !equipmentBehindBody) {
         drawEnemyWeapon(
           e,
@@ -20335,6 +20528,17 @@
     ctx.globalAlpha = alpha;
     ctx.translate(Math.round(p.x), Math.round(p.y));
 
+    if (p.kind === "lace") {
+      const half = size * 0.92;
+      ctx.rotate(Math.atan2(p.vy, p.vx) + (p.max - p.life) * 9);
+      ctx.fillStyle = "#512730";
+      ctx.fillRect(-half, -size * 0.4, half * 2, size * 0.8);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-half, -size * 0.22, half * 2, size * 0.44);
+      ctx.fillRect(half, 0, half * 0.6, 1);
+      ctx.restore();
+      return;
+    }
     if (p.kind === "leaf") {
       const spin = (p.max - p.life) * p.spin;
       ctx.rotate(spin);
@@ -21647,6 +21851,40 @@
     ctx.restore();
   }
 
+  // Épaisseur de la colonne de poussière éclairée vue le long de chaque
+  // rayon. Le mur borne la corde du cylindre, y compris à travers une porte.
+  function scatterFpsLight(interior, depth, side, focal, power) {
+    const radius = 0.41;
+    const height = H / depth;
+    const center = W / 2 + side * focal / depth;
+    const half = radius * focal * 1.24 / depth;
+    const first = Math.max(0, Math.floor((center - half) / 2));
+    const last = Math.min(game.fps.zBuffer.length, Math.ceil((center + half) / 2));
+    if (first >= last) return;
+    const top = (H - height) / 2;
+    const light = ctx.createLinearGradient(0, top, 0, top + height);
+    for (const [at, alpha] of [[0, 0.05], [0.19, 0.26], [0.54, 0.11], [0.91, 0.19], [1, 0]]) {
+      light.addColorStop(at, "rgba(" + interior.lamp + "," + alpha + ")");
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = light;
+    for (let ray = first; ray < last; ray++) {
+      const u = (2 * ray + 1 - W / 2) / focal;
+      const k = 1 + u * u;
+      const offset = side - depth * u;
+      const disc = k * radius * radius - offset * offset;
+      if (disc <= 0) continue;
+      const d = (depth + side * u) / k;
+      const span = Math.sqrt(disc) / k;
+      const length = Math.min(d + span, game.fps.zBuffer[ray]) - (d - span);
+      if (length <= 0) continue;
+      ctx.globalAlpha = Math.min(1, power * length * Math.sqrt(k));
+      ctx.fillRect(ray * 2, top, 2, height);
+    }
+    ctx.restore();
+  }
+
   function drawFpsAtmosphere(interior, visibleCells) {
     if (!interior) return;
     const { mission, air, cells, shaft } = interior;
@@ -21668,13 +21906,15 @@
       if (depth < -0.3 || depth > 9 || Math.abs(side) > depth * plane + 0.75) continue;
       const seed = cell.phase * TAU;
       if (cell.lit && depth > 0.55) {
+        const fade = Math.min(1, (depth - 0.55) * 2, (9 - depth) / 5);
+        const mass = air === "drip" || spore ? 0.95 : ember ? 0.82 : 0.64;
+        scatterFpsLight(interior, depth, side, focal, fade * mass * (1 + 0.15 * Math.sin(seed + time * 0.8)));
         const center = W / 2 + focal * side / depth;
         const width = focal * 0.93 / depth;
         const height = H / depth;
         const left = center - width / 2;
         ctx.save();
         if (clipBillboardToDepth(left, width, depth)) {
-          const fade = Math.min(1, (depth - 0.55) * 2, (9 - depth) / 5);
           const pulse = ember ? Math.sin(time * 5 + seed) * 0.09 : 0;
           ctx.globalAlpha = fade * (0.79 + pulse + Math.sin(time * 1.5 + seed) * 0.08);
           ctx.drawImage(shaft, left, H / 2 - height * 0.62, width, height * 1.12);
@@ -22725,7 +22965,7 @@
     }
     if (modularAnimationReady(modularEnemy, animation)) {
       ctx.save();
-      reactionPose(enemy, projection.screenX, projection.groundY, actorHeight, true);
+      const motion = reactionPose(enemy, projection.screenX, projection.groundY, actorHeight, true, frame);
       const drawEnemyAnimation = massiveBoss
         ? drawCroppedAnimationSprite
         : drawAnimationSprite;
@@ -22816,12 +23056,12 @@
           viewFacing,
         );
       }
-      if (requested !== "death" && armorFinish(enemy)) {
+      if (requested !== "death" && !massiveBoss) {
         ctx.save();
         ctx.translate(Math.round(renderLeft) + renderWidth / 2, Math.round(renderTop) + renderHeight);
         ctx.scale(renderMirror ? -1 : 1, 1);
         drawWornArmor(enemy, modularEnemy, animation, frame, renderWidth, renderHeight,
-          viewFacing.direction.startsWith("back"), renderMirror, 0, projection.corrected);
+          viewFacing.direction.startsWith("back"), renderMirror, margin, projection.corrected, motion);
         ctx.restore();
       }
       if (requested !== "death" && !legacyRearView && !equipmentBehindBody) {
@@ -23372,9 +23612,11 @@
     const street = !nearbyPortal && relayThreshold();
     const post = !nearbyPortal && !person && !street && nearbyStreetPost();
     const convoy = !nearbyPortal && !person && !street && !post && nearbyConvoy();
+    const merchant = !nearbyPortal && !person && !street && !post && !convoy && nearbyMerchant();
     const nearby = person ? travellerPrompt(person) : street ? relayPrompt(street)
       : post ? window.KageDailyLife.prompt(post) : convoy
-      ? window.KageConvoys.prompt(convoy, game.side.player.x + game.side.player.w / 2) : nearbyPortal?.prompt;
+      ? window.KageConvoys.prompt(convoy, game.side.player.x + game.side.player.w / 2)
+      : merchant ? window.KageConvoys.tradePrompt(merchant) : nearbyPortal?.prompt;
     const high = activeGallery();
     hudText(dom.hint, high ? controlPrompt("E · Interagir · V pour redescendre")
       : room ? controlPrompt("E · " + (window.KageRooms.nearest(room)?.label || "Interagir au repère"))
@@ -23383,7 +23625,8 @@
         ? `${nearbyPortal.prompt || "E — ENTRER"} · J arme active · K projectile`
         : "A/D avancer · ESPACE sauter · J attaquer · K projectile · E porte")
       : "W/S avancer · A/D esquiver · SOURIS tourner · J arme active · K projectile · E sceller"));
-    hudText(dom.objective, high ? high.title + " · " + controlPrompt(window.KageHeights.objective(high))
+    hudText(dom.objective, high ? (window.KageHeights.inPassage(high) ? high.route.name : high.title)
+      + " · " + controlPrompt(window.KageHeights.objective(high))
       : room?.mine ? room.cellar : room?.player.x < -25 ? room.wingName
       : room ? room.title : controlPrompt(objectiveText()));
     const activeWeapon = currentPlayerWeapon();
@@ -24126,6 +24369,9 @@
       playerFps: { ...currentMission().player },
       fpsMissionId: currentMission().id,
       gallery: activeGallery() ? { title: activeGallery().title, player: { ...activeGallery().player },
+        passage: activeGallery().route.open ? { name: activeGallery().route.name, inside: window.KageHeights.inPassage(activeGallery()),
+          bridge: activeGallery().route.latched, relic: activeGallery().route.found, failures: activeGallery().route.failures,
+          trap: activeGallery().route.focus?.stage || null } : null,
         solved: activeGallery().solved, found: activeGallery().found } : null,
       duelId: game.duel?.id || null,
       bossRushRound: game.duel?.rush ? game.duel.round + 1 : 0,

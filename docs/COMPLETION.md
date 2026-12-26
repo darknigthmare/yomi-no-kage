@@ -6,6 +6,7 @@
 
 ## Où suivre les chiffres
 
+- **Dans « Galeries FPS »**, retrouve les 17 reliques des passages piégés. **Dans « Vie des rues »**, suis les 28 lots, les sept foires et la destination du chargement en cours. Ces objectifs restent en dehors des 100 points de la chronique.
 - **En partie**, ouvrir le refuge avec `C`. Le premier compteur suit la chronique sur 100. Le second indique la part de la route principale parcourue. Les pourcentages sont arrondis à l’entier inférieur.
 - **Dans le journal de terrain**, « Passages cachés » calcule la part ouverte des 14 passerelles et 17 cloisons et liste les lieux restants. « Courrier des voyageurs » suit les sept livraisons et les sept stocks. Ces activités facultatives préservent les scores des anciennes chroniques.
 - **Dans [l’artbook](../assets.html)**, ouvrir « Vues FPS dessinées », puis un acte, une annexe, un sauvetage, une arène, une salle de la procession, un serment, une alliance ou une chasse. Choisir un personnage et « Comparer les 8 vues ». Le choix de l’animation et de la pose s’applique aux huit angles. Sélectionner une vignette pour l’agrandir. Les légendes distinguent les six angles dessinés des deux profils historiques.
@@ -212,10 +213,20 @@ huit yomogi, sept lots de 16 mon, sept tamahaganes et six cendres. La protection
 des ateliers rapporte jusqu’à 28 provisions. Ces récompenses facultatives
 restent en dehors du calcul de la chronique et du parcours économique testé.
 Il en va de même des **560 mon** des 28 convois et des **17 tamahaganes**
-des galeries FPS. Les deux compteurs ont leur propre suivi dans le journal.
+des galeries FPS, ainsi que des **17 cendres du Yomi** des reliques.
+
+Le test de commerce isolé livre chaque lot dans l’ordre de la campagne,
+puis revient à Kai. Il paie 290 mon et reçoit 1 010 mon, dont sept primes
+de 30 mon. Le bénéfice de **720 mon** précède l’achat des spécialités.
+En changeant l’ordre des livraisons, on peut manquer une remise de 3 mon
+chez un conducteur qui n’a pas encore reçu son chargement.
 
 | Domaine | Résultat | Portée de la vérification |
 |---|---|---|
+| [Passages piégés](passages-pieges.jpg) | 17/17 passages, 34 voies, 68 pièges | 2 502 déplacements au clavier et 102 traversées de pièges. Reprise des 17 ponts et des 17 reliques. |
+| [Impacts localisés](impacts-localises.jpg) | 27 216 raccords sur 21/21 combattants en armure | 9 072 points d’attache dans trois états. 144 frappes de contrôle et 24 projections, dont 12 avec collision, à 33 ms et à 60 Hz. |
+| [Commerce](commerce.jpg) | 28/28 achats et livraisons, 7/7 foires | 28 rencontres entre attelages, 27 remises et sept achats de spécialités. Clavier, manette et tactile simulés. |
+| [Averses et lumière](fronts-et-lumiere.jpg) | 28/28 zones, 13 avec averses, 17/17 intérieurs | Reprise de l’humidité et des prévisions, 106 coupes de 53 lianes dans 20 zones. Ombre des passerelles et occultation par les parois. |
 | [Galeries FPS](hauteurs-fps.jpg) | 17/17 étages, 51 balcons et 17 souvenirs | 799 cases parcourues au clavier. Quatre séquences de signes, cinq pesées, cinq jeux de lentilles et trois signaux. Grilles persistantes, coffre à réessayer si la réserve est pleine. |
 | [Mouvements de combat](mouvement-combat.jpg) | 4 600 appuis simulés et 880 images rendues | 3 174 contrôles de prise à deux mains, 176 transitions de parade à riposte, 176 relâchements, 176 reculs et 220 réactions testées à deux cadences. |
 | [Convois](convois.jpg) | 28/28 haltes, sept incidents, six types d’attelages | 1 372 prises de rênes et 3 112 appuis contrôlés. 28 interruptions et reprises, récompense unique, bourse presque pleine, manette et tactile simulés. |
@@ -282,10 +293,10 @@ des galeries FPS. Les deux compteurs ont leur propre suivi dans le journal.
 | Pack modulaire | 34 590 PNG et 509 fichiers JSON | Validation sans erreur après reconstruction du registre et vérification du cache de poses local. |
 | Épreuves FPS | 13/13 duellistes, 6/6 boss de la procession, 6/6 serments, 5/5 alliances, 10/10 chasses et 21/21 arènes | Vérification de la victoire, de la défaite, du repli, de la sauvegarde et des records. Chromium contrôle les deux silhouettes simultanées par alliance et les 21 phases des chasses. |
 | Vues FPS indépendantes | **180/180 en campagne**, **144/144 dans les annexes**, **150/150 en sauvetage**, **78/78 en duel**, **36/36 dans la procession**, **36/36 dans les serments**, **60/60 dans les alliances**, **60/60 dans les chasses**, **630/630 au total (100 %)** | Six orientations par personnage, hors profils. Les 105 personnages utilisés en FPS passent le contrôle strict. Il vérifie 840 banques, 4 200 planches et 25 200 poses, profils inclus. |
-| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 9 surfaces, 55 signaux d’interaction et 3 d’escorte | 235 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
+| Son | 7 motifs et 7 ambiances de campagne, 8 effets météo et d’environnement, 9 variations de boss, 9 surfaces, 64 signaux d’interaction et 3 d’escorte | 244 rendus stéréo sans écrêtage. Cinq sons suivent le trajet des réactions. Les 44 armes de mêlée sont testées sur les trois frappes, le rangement et le dégainage. Les 88 sons tiennent chacun dans leur phase de 0,24 s. Une écoute sur appareil reste nécessaire. |
 | [Rendu tactile](AUDIT_VISUEL.md#mesures-de-rendu-tactile) | 25/25 comparaisons de scènes et 51/51 de couloirs identiques au pixel près | Comparaison avec et sans optimisation sous Chromium. Sur les 51 vues, 39 % de lignes de sol et de plafond en moins à transférer. Vérification des raccourcis, orages et extinctions de quatre sources. La mesure facultative en jeu couvre les 120 derniers intervalles par vue. |
 | Commandes | 21 commandes clavier et 16 boutons de manette réaffectables | Manette simulée, déconnexion, veille, menus et AZERTY. [Écran tactile](petits-ecrans.jpg) sur 16 formats en 2D et FPS, commandes classiques ou inversées agrandies, soit 64 configurations Chromium. Les 992 zones tactiles font au moins 44 × 44 pixels. [Riposte à deux doigts](riposte-tactile.jpg), bascule de course en 2D et permutation pendant la marche. |
-| Chargement | 35,96 Mo puis 7,65 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
+| Chargement | 35,96 Mo puis 7,71 Mo au titre, hors HTML | Mesures locales à froid dans Chromium. Trois PNG au lieu de 47, aucune planche directionnelle. Le registre compressé pèse environ 896 ko. Les tests couvrent la reprise après erreur HTTP 503 et le repli sur le JSON. |
 | Distribution | 5 114/5 114 URL locales accessibles | Les 16 accessoires, les coordonnées du joug d’Aka-Ushi, le catalogue et les deux versions du registre du [commit des dessins](https://github.com/darknigthmare/yomi-no-kage/commit/3fa59c42636873fd8e6c51e4b2e56e0a02966a6f) ont été téléchargés depuis GitHub et comparés octet par octet aux fichiers locaux. Le déploiement du site reste à vérifier. |
 
 En FPS, le pilote lit la grille et l’état des attaques. Il alterne katana et kunais à intervalles de 180 ms ou combat au katana seul à intervalles de 120 ms en laissant passer un premier coup. Le minimum observé en Vétéran est de 65,9 PV dans la Matrice du Yomi aux deux cadences. L’essai a révélé un chargeur qui cherchait encore un flanc à portée de frappe et des tireurs incapables de se défendre au contact. Les deux comportements sont corrigés. Ces essais indépendants ne mesurent ni la difficulté ressentie ni l’épuisement des ressources en campagne continue.
@@ -359,7 +370,7 @@ node tools/capture-fps-levels.cjs http://127.0.0.1:8765/
 python3 tools/capture-2d-spatial.py
 ```
 
-Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 56 suites Chromium.
+Pour contrôler l’objectif artistique complet, lancer séparément `python3 tools/validate-fps-authored-directions.py --max-examples 1`. Le contrôle fonctionnel regroupe les 23 tests JavaScript de la racine, le test d’audit des sources, les parcours de combat 2D et FPS, la campagne continue, les tactiques de groupe, les dix boss en situation isolée et 60 suites Chromium.
 
 ## Conditions encore ouvertes pour la 1.0
 

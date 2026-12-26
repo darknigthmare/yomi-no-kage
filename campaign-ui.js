@@ -479,10 +479,14 @@
     }
     if (dom.heightCount && dom.heightList && snapshot.heights) {
       const entries = snapshot.heights;
-      dom.heightCount.textContent = "Galeries FPS · " + entries.filter(x => x.state === "found").length + "/" + entries.length;
+      dom.heightCount.textContent = "Galeries FPS · " + entries.filter(x => x.state === "found").length + "/" + entries.length
+        + " · Reliques " + entries.filter(x => x.route === "found").length + "/" + entries.length;
       dom.heightList.innerHTML = "<p>Monte aux échelles cyan. Résous les mécanismes sur les balcons roses pour ouvrir la grille dorée.</p>"
-        + entries.map(e => "<p>" + escapeHtml(e.title) + " · " + escapeHtml(e.state === "found" ? e.token
-          : e.state === "open" ? "Grille ouverte" : e.state ? "En cours" : "À trouver") + "</p>").join("");
+        + "<p>Au sud de l’échelle, soulève le sceau violet. Le treuil de la voie basse déploie un pont. Si un piège te touche, tu reviens au fanion sans perdre de vie.</p>"
+        + entries.map(e => "<h4>" + escapeHtml(e.title) + " · " + escapeHtml(e.state === "found" ? e.token
+          : e.state === "open" ? "Grille ouverte" : e.state ? "En cours" : "À trouver") + "</h4><small>"
+          + escapeHtml(e.passage) + " · " + escapeHtml(e.route === "found" ? e.relic : e.route === "bridge"
+            ? "Pont déployé" : e.route ? "Passage ouvert" : "Sceau violet") + "</small>").join("");
     }
     if (dom.passageCount && dom.passageList && snapshot.passages) {
       const { bridges, walls } = snapshot.passages;
@@ -503,11 +507,24 @@
       const streets = snapshot.streets;
       const jobs = streets.reduce((n, s) => n + Number(s.day) + Number(s.night), 0);
       const safe = streets.filter(s => s.protected).length;
-      const departed = Object.values(snapshot.convoys || {}).filter(c => c.state === "safe").length;
+      const carts = Object.values(snapshot.convoys || {});
+      const departed = carts.filter(c => c.state === "safe").length;
+      const shipped = carts.filter(c => c.trade?.sent).length;
+      const fairs = new Set(carts.map(c => c.trade?.fair).filter(Boolean));
+      const load = carts.find(c => c.trade?.action === "return")?.trade;
       dom.streetCount.textContent = `Vie des rues · Services ${jobs}/${streets.length * 2} · Abris ${safe}/${streets.length}`;
       const explain = "<p>Aide les équipes de jour (5 h – 17 h) et de nuit (17 h – 5 h). Préviens ensuite le responsable. Lors des intempéries, rejoins le losange orange et fixe chaque attache depuis le sol.</p>";
       const guide = snapshot.convoys ? `<p>Convois repartis · ${departed}/${streets.length}. Au repère rose, aide le voyageur puis suis le marquage au sol. La prime est de 20 mon.</p>` : "";
-      dom.streetList.innerHTML = explain + guide + streets.map(s => {
+      const contracts = carts.some(c => c.trade) ? `
+        <p><strong>Commerce · ${shipped}/${carts.length} · Foires · ${fairs.size}/7</strong></p>
+        ${load ? `<p>En transit · ${escapeHtml(load.goods)} → ${escapeHtml(load.buyer)}, ${escapeHtml(load.place)} · ${load.price} mon. Retour possible chez ${escapeHtml(load.name)} pour ${load.cost} mon.</p>` : ""}
+        <p>Un lot à la fois. Après le dépannage, rejoins le chariot doré. Vérifie le prix puis confirme ou éloigne-toi. Livre au chariot turquoise. Aide d’abord son conducteur si nécessaire.</p>
+        <small>Chaque livraison réduit le prochain prix d’achat de 3 mon chez le destinataire. Expédie tous les lots d’un acte pour ouvrir sa foire et gagner 30 mon de plus.</small>
+        ${[...fairs].map(fair => {
+          const item = carts.find(c => c.trade.fair === fair).trade.special;
+          return `<p>${escapeHtml(fair)} · ${item ? escapeHtml(item.label) + " · " + item.fee + " mon · Un lot partagé par tous les convois de l’acte" : "Stock épuisé"}</p>`;
+        }).join("")}` : "";
+      dom.streetList.innerHTML = explain + guide + contracts + streets.map(s => {
         const status = s.protected ? "Abri consolidé" : s.ready ? "Prévenir " + s.host
           : s.step ? s.hazard + " · Attache " + s.step + "/" + s.anchors
           : s.day || s.night ? "Risque local · " + s.hazard : "Aider une équipe";
@@ -515,8 +532,13 @@
         const c = snapshot.convoys?.[s.id];
         const convoy = c ? `<p>${escapeHtml(c.name)} · ${escapeHtml(c.goods)} · ${c.state === "safe"
           ? "En route" : c.state === "waiting" ? "Halte" : "Aide en cours"}</p>` : "";
+        const q = c?.contract;
+        const job = q && (c.trade.sent ? "Livré à " + q.buyer
+          : c.trade.action === "return" ? "En route vers " + q.buyer
+          : `${q.purchase} mon → ${q.buyer} · ${q.place} · ${q.price} mon`);
+        const trade = q ? `<small>${escapeHtml(job)}${c.trade.incoming ? " · Reçu de " + escapeHtml(q.supply) : ""}</small>` : "";
         return `<h4>${roman(s.act)} · ${escapeHtml(s.name)}</h4><p>${escapeHtml(s.title)} · ${escapeHtml(s.host)}</p>
-          <small>${team} · ${escapeHtml(status)}</small>${convoy}`;
+          <small>${team} · ${escapeHtml(status)}</small>${convoy}${trade}`;
       }).join("");
     }
     const mail = snapshot.mail || [];

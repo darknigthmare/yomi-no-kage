@@ -43,10 +43,59 @@ window.KageConvoys = (() => {
   const payment = 20;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
+  // Le dernier convoi renvoie ses archives à Kai. Chaque expéditeur
+  // dispose d'un seul lot. Un seul peut être en route dans la partie.
+  const route = window.KageLevels.campaignRuntime.linearRoute;
+  const fairs = ["", "Foire des simples", "Fête des roseaux", "Marché des moissons",
+    "Nuit des lampions", "Foire des scribes", "Dispensaire mobile", "Festival des néons"];
+  const specials = [null, ["yomogi", 2, 18, "Herbes de Kai"],
+    ["yomiAsh", 1, 38, "Encens des roseaux"], ["yomogi", 3, 24, "Infusion des moissons"],
+    ["yomiAsh", 2, 66, "Braises du veilleur"], ["tamahagane", 1, 100, "Acier du palais"],
+    ["yomogi", 5, 40, "Soins du dispensaire"], ["tamahagane", 2, 175, "Alliage du maglev"]];
+  const fairKey = act => "trade:fair:" + act;
+  const routes = new Map(route.map((id, i) => {
+    const act = window.KageLevels.areas[id].actOrder;
+    return [id, { id, act, name: stops[id][2], goods: stops[id][3], place: window.KageLevels.areas[id].label,
+      to: route[(i + 1) % route.length], from: route[(i + route.length - 1) % route.length],
+      cost: 7 + act + i % 3 * 2, price: 18 + act * 2 + i % 3 * 2 }];
+  }));
+  const loadKey = "trade:load";
+  const sold = (d, id) => d["trade:" + id] === "sold";
+  const fairBonus = 30;
+
+  function offer(id, d) {
+    const local = routes.get(id);
+    const source = routes.get(d[loadKey]);
+    const cargo = source && !sold(d, source.id) && d[key(source.id)] === "safe" ? source : null;
+    const lot = cargo || local;
+    const buyer = routes.get(lot.to);
+    const remaining = act => route.filter(k => routes.get(k).act === act && !sold(d, k)).length;
+    const fair = !remaining(local.act) ? fairs[local.act] : "";
+    const [item, quantity, fee, stock] = specials[local.act];
+    const special = Boolean(fair) && d[fairKey(local.act)] !== "bought";
+    const label = quantity + " " + (item === "yomiAsh" ? quantity > 1 ? "cendres du Yomi" : "cendre du Yomi" : item);
+    const action = d[key(id)] !== "safe" ? "help"
+      : cargo ? (buyer === local ? "sell" : cargo === local ? "return" : "travel")
+      : special ? "fair" : sold(d, id) ? "sold" : "buy";
+    const incoming = sold(d, local.from);
+    const discount = sold(d, lot.from) ? 3 : 0;
+    const bonus = remaining(lot.act) === 1 && !sold(d, lot.id) ? fairBonus : 0;
+    return { action, source: lot.id, name: lot.name, goods: lot.goods, from: local.from,
+      to: buyer.id, buyer: buyer.name, place: buyer.place, cost: lot.cost - discount,
+      price: lot.price + bonus, bonus, discount, incoming, sent: sold(d, id),
+      fair, special: special ? { item, quantity, fee, stock, label } : null,
+      nextFair: bonus ? fairs[lot.act] : "" };
+  }
+
   function journal(id, decisions) {
     const row = stops[id];
     if (!row) return;
-    return { name: row[2], goods: row[3], state: decisions[key(id)] || "waiting" };
+    const local = routes.get(id);
+    const next = routes.get(local.to);
+    const t = offer(id, decisions);
+    return { name: row[2], goods: row[3], state: decisions[key(id)] || "waiting", trade: t,
+      contract: { buyer: next.name, place: next.place, supply: routes.get(local.from).name,
+        purchase: local.cost - (t.incoming ? 3 : 0), price: local.price } };
   }
 
   function create(area, doors) {
@@ -63,12 +112,90 @@ window.KageConvoys = (() => {
       if (door.x < halt) left = Math.max(left, door.x + room);
       else right = Math.min(right, door.x - room);
     }
-    const saved = window.KageSave?.load?.()?.decisions?.[key(area.id)];
+    const decisions = window.KageSave?.load?.()?.decisions || {};
+    const saved = decisions[key(area.id)];
     const phase = ["safe", "started", "loaded"].includes(saved) ? saved : "arriving";
     const start = clamp(halt - direction * 225, left, right);
     return { id: area.id, halt, start, left, right, direction, name, goods, thanks, act, phase,
-      x: phase === "arriving" ? start : halt, incident: incidents[act],
+      x: phase === "arriving" ? start : halt, incident: incidents[act], trade: offer(area.id, decisions),
+      review: false, exchange: null, meeting: null,
       clock: 0, stride: 0, wait: 0, moving: false, still: false, scare: 0, effort: 0 };
+  }
+
+  function tradePrompt(c) {
+    const { action, name, buyer, cost, price } = c.trade;
+    if (c.exchange) return c.exchange.message;
+    if (action === "travel") return "Livrer à " + buyer;
+    if (action === "sold") return c.trade.fair ? "Stock de la foire épuisé" : "Lot déjà livré";
+    if (action === "fair") return c.review ? "E · Acheter pour " + c.trade.special.fee + " mon" : "E · Voir l’offre";
+    if (!c.review) return "E · " + (action === "sell" ? "Retrouver " + buyer : "Commerce · " + name);
+    if (action === "sell") return "E · Vendre pour " + price + " mon";
+    if (action === "return") return "E · Restituer pour " + cost + " mon";
+    return "E · Acheter pour " + cost + " mon";
+  }
+
+  function closeTrade(c) {
+    c.review = false;
+    if (!c.exchange) c.meeting = null;
+  }
+
+  function trade(c, px, cue, announce) {
+    if (c.phase !== "safe" || c.scare || c.exchange || Math.abs(c.x - px) > 91) return;
+    const profile = window.KageSave.load();
+    const d = profile.decisions;
+    const t = offer(c.id, d);
+    const old = c.trade;
+    c.trade = t;
+    if (old.action !== t.action || old.source !== t.source || old.cost !== t.cost || old.price !== t.price) {
+      closeTrade(c);
+    }
+    if (t.action === "help") return;
+    if (t.action === "travel") return announce(t.buyer + " · " + t.place);
+    if (t.action === "sold") return announce(t.fair || "Marchandise déjà livrée à " + t.buyer);
+    if (!c.review) {
+      c.review = true;
+      c.purse = profile.currencies.mon;
+      c.moving = false;
+      if (t.action === "sell") {
+        // Les deux attelages tiennent dans le même intervalle de sol
+        // continu. La porte éventuelle ne sera jamais franchie.
+        if (c.direction > 0 ? c.right - c.x < 202 : c.x - c.left < 202) c.direction *= -1;
+        const space = c.direction > 0 ? c.right - c.x : c.x - c.left;
+        const distance = c.still ? 0 : Math.min(space - 202, 98);
+        c.meeting = { act: routes.get(t.source).act, direction: -c.direction,
+          phase: "safe", x: c.x + c.direction * (202 + distance), stride: 0, clock: 0, scare: 0 };
+      }
+      return announce(tradePrompt(c));
+    }
+    // Recalcul au deuxième appui. Aucun montant ni changement de stock
+    // n'est accepté depuis l'affichage ou conservé hors de cette écriture.
+    const sale = t.action === "sell";
+    const fair = t.action === "fair";
+    const amount = sale ? t.price : fair ? -t.special.fee : t.action === "buy" ? -t.cost : t.cost;
+    const balance = profile.currencies.mon + amount;
+    c.purse = profile.currencies.mon;
+    if (balance < 0) return announce("Il manque " + -balance + " mon");
+    if (balance > window.KageSave.currencyLimits.mon) return announce("Bourse pleine · Le lot reste à toi");
+    if (fair) {
+      const { item, quantity } = t.special;
+      if (profile.currencies[item] + quantity > window.KageSave.currencyLimits[item]) {
+        return announce("Réserves pleines · Offre maintenue");
+      }
+      profile.currencies[item] += quantity;
+      d[fairKey(c.act)] = "bought";
+    } else if (amount < 0) d[loadKey] = c.id;
+    else delete d[loadKey];
+    profile.currencies.mon = balance;
+    if (sale) d["trade:" + t.source] = "sold";
+    window.KageSave.save(profile);
+    c.review = false;
+    c.trade = offer(c.id, d);
+    const message = (sale ? "Vente" : amount < 0 ? "Achat" : "Retour") + " · "
+      + (amount > 0 ? "+" : "") + amount + " mon";
+    c.exchange = { ...t, message, age: 0, duration: sale ? 4.5 : 2.2 };
+    cue("playObjectiveCue", sale ? t.bonus ? "trade-alliance" : "trade-sale" : "trade-buy",
+      { pan: clamp((c.x - px) / 320, -1, 1) });
+    announce(message + " · " + (sale ? t.nextFair || t.goods : fair ? t.special.label : amount < 0 ? t.place : t.name));
   }
 
   function offset(c) {
@@ -104,6 +231,23 @@ window.KageConvoys = (() => {
     if (!reduced) c.clock += dt;
     c.scare = alarm ? 1.15 : Math.max(0, c.scare - dt);
     if (c.phase === "safe") {
+      if (c.review && (c.scare || !player.grounded || Math.abs(player.x + player.w / 2 - c.x) > 91)) closeTrade(c);
+      if (c.meeting) {
+        const guest = c.meeting;
+        guest.moving = false;
+        guest.still = reduced;
+        guest.scare = c.scare;
+        if (!reduced && !c.scare) {
+          guest.clock += dt;
+          walk(guest, c.x + 202 * c.direction, 86, dt);
+        }
+      }
+      if (c.exchange) c.exchange.age += dt;
+      if (c.exchange && c.exchange.age >= c.exchange.duration) {
+        c.exchange = null;
+        c.meeting = null;
+      }
+      if (c.review || c.exchange) return;
       // Après la remise en route les mêmes voyageurs continuent leur
       // tournée, sans nouvelle récompense à chaque passage.
       if (c.wait || c.scare || reduced) return;
@@ -168,6 +312,7 @@ window.KageConvoys = (() => {
       }
     }
     profile.decisions[id] = c.phase;
+    c.trade = offer(c.id, profile.decisions);
     window.KageSave.save(profile);
   }
 
@@ -187,6 +332,14 @@ window.KageConvoys = (() => {
   // Même grille de demi-pixels que celle des voyageurs. Les pattes arrière
   // et avant ont des articulations inversées, à appui fixe durant le pas.
   function draw(c, ctx, box, traveller, cat, era, floor) {
+    if (c.meeting) {
+      ctx.save();
+      const departing = c.exchange && !c.still ? clamp((c.exchange.age - 3.8) / 0.7, 0, 1) : 0;
+      ctx.globalAlpha *= (c.still ? 1 : Math.min(1, c.meeting.clock * 3)) * (1 - departing);
+      const foreign = c.meeting.act;
+      draw(c.meeting, ctx, box, traveller, cat, foreign >= 6 ? foreign - 3 : 0, floor);
+      ctx.restore();
+    }
     const act = c.act, t = c.clock, step = c.stride;
     const walking = c.moving, danger = !c.still && c.scare > 0;
     const modern = act > 5, cyber = act === 7;
@@ -423,6 +576,51 @@ window.KageConvoys = (() => {
       }
       pin(x, axle, bright);
     }
+    if (secured && c.trade) {
+      const { fair, sent, incoming, from } = c.trade;
+      // Après livraison, les fanions des deux maisons restent cousus au
+      // pavillon du convoi. Chaque foire ajoute sa guirlande et ses lampes.
+      const top = bed - (modern ? 29 : 38);
+      for (const [x, mark] of [[-54, incoming && routes.get(from).act], [-19, sent && act]]) {
+        if (!mark) continue;
+        line(x, top + 5, x, top - 15, ink, 3);
+        line(x, top + 5, x, top - 15, gold);
+        for (let i = 0; i < 13; i++) {
+          const dy = Math.sin(t * 4 + i * 0.39) * i * 0.15;
+          const h = 10 - Math.max(0, i - 6);
+          box(x - i - 1, top - 15 + dy, 1, h, cloth[mark]);
+          box(x - i - 1, top - 15 + dy, 1, 1, thread[mark]);
+          box(x - i - 1, top - 15 + dy + h, 1, 1, thread[mark]);
+        }
+        box(x - 7, top - 12, 3, 3, rim);
+      }
+      if (fair) {
+        for (let i = 0; i < 47; i++) {
+          const h = top - 12 + Math.sin(i / 46 * Math.PI) * 7;
+          box(-58 + i, h, 1, 1, gold);
+          if (i % 7 === 2) {
+            const sway = Math.sin(t * 3 + i) * 1.6;
+            line(-58 + i, h, -58 + i + sway, h + 5, ink);
+            oval(-58 + i + sway, h + 5, 3, 3, ink);
+            oval(-58 + i + sway, h + 5, 2, 2, i % 2 ? bright : gold);
+          }
+        }
+      }
+      if (c.meeting && c.exchange && !c.scare) {
+        const u = c.still ? 0.5 : clamp((c.exchange.age - 0.48) / 1.6, 0, 1);
+        const x = (1 - u) * (Math.abs(c.meeting.x - c.x) - 78) + u * 78;
+        const h = -27 - Math.sin(Math.PI * u) * 20;
+        if (u < 1) crate(x, h);
+        if (c.exchange.nextFair && c.exchange.age > 1.6) {
+          for (let i = 0; i < 26; i++) {
+            const p = c.still ? i / 26 : ((c.exchange.age - 1.6) * 0.8 + i / 13) % 1;
+            const cx = 101 + (i % 2 ? 1 : -1) * (19 + (i * 43) % 126) * p;
+            const cy = -40 - 32 * Math.sin(Math.PI * p) + 35 * p * p;
+            box(cx, cy, 2, i % 3 + 1, i % 3 === 0 ? gold : i % 2 ? bright : rim);
+          }
+        }
+      }
+    }
     if (act === 2 && !alive) {
       ctx.save();
       ctx.translate(offset(c), 0);
@@ -445,8 +643,87 @@ window.KageConvoys = (() => {
     ctx.restore();
   }
 
+  // Sceaux des sept métiers sur les étiquettes de prix.
+  const seals = ["", "0010000 0111011 0011011 1101100 0111000 0001000 0001000",
+    "0100100 0101010 0010110 1101000 0110100 0100100 1000010",
+    "0001100 0010100 1101000 0111010 0011110 0110000 1000000",
+    "0011100 0100010 1111111 1000001 0111110 0011100 0001000",
+    "1111111 1000001 0111010 0100010 0111110 1000001 1111111",
+    "0011100 0011100 1111111 1111111 1111111 0011100 0011100",
+    "0101010 1111111 0100010 1101011 0100010 1111111 0101010"].map(s => s.replaceAll(" ", ""));
+
+  function placard(c, t) {
+    const delivery = t.name + " → " + t.buyer;
+    const purse = c.purse + " mon · S’éloigner pour quitter";
+    switch (t.action) {
+      case "fair":
+        return [c.exchange ? "Achat de foire" : c.review ? purse : t.fair,
+          t.special.stock + " · " + t.special.fee + " mon",
+          (c.exchange ? "Reçu · " : "Stock partagé · ") + t.special.label];
+      case "sell":
+        if (c.exchange) return [t.nextFair || "Livraison reçue", t.goods, delivery];
+        return [c.review ? purse : "Rendez-vous des convois", t.goods + " · " + t.price + " mon",
+          delivery + (t.bonus ? " · Foire +" + t.bonus : "")];
+      case "return":
+        if (c.exchange) return ["Lot restitué", t.goods, "Lot remis en vente"];
+        return [c.review ? purse : "Retour du lot", t.goods + " · " + t.cost + " mon", t.buyer + " · " + t.place];
+      case "travel": return ["Lot en transit", t.goods, t.buyer + " · " + t.place];
+      case "sold": return [t.fair || "Commerce établi", c.name, "Livré à " + t.buyer];
+      default:
+        if (c.exchange) return ["Lot chargé", t.goods, t.place];
+        return [c.review ? purse : t.discount ? "Réassort · Remise de 3 mon" : "Marché itinérant",
+          t.goods + " · " + t.cost + " mon", t.buyer + " rachète à " + t.price + " mon"];
+    }
+  }
+
+  function tradeMarker(c, ctx, cam, floor, show, control) {
+    const sx = Math.round(c.x - cam);
+    if (sx < -96 || sx > 736) return;
+    const t = c.exchange || c.trade;
+    const origin = routes.get(t.source).act;
+    const color = thread[origin];
+    const y = floor - 86;
+    const coin = t.action === "sell" ? "#92fff3" : t.action === "sold" ? "#98b6cc" : "#ffd077";
+    ctx.save();
+    const rect = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    const bx = sx - 35 * c.direction;
+    rect(bx - 5, y - 2, 11, 13, ink);
+    rect(bx - 7, y, 15, 9, ink);
+    rect(bx - 4, y, 9, 9, coin);
+    rect(bx - 5, y + 1, 11, 7, coin);
+    rect(bx - 1, y + 3, 3, 3, ink);
+    if (show) {
+      const x = clamp(sx + (c.meeting ? c.direction * 101 : 0), 137, 503);
+      const [tag, title, caption] = placard(c, t);
+      const text = (s, x, y, tone, w = 252) => {
+        ctx.fillStyle = tone;
+        ctx.fillText(s, x, y, w);
+      };
+      rect(x - 134, y - 73, 268, 69, "#120e1df7");
+      rect(x - 134, y - 73, 268, 1, color);
+      rect(x - 134, y - 73, 2, 69, cloth[origin]);
+      rect(x - 127, y - 64, 25, 25, cloth[origin]);
+      rect(x - 126, y - 63, 23, 23, ink);
+      for (let i = 0; i < 49; i++) if (seals[origin][i] === "1") {
+        rect(x - 121 + (i % 7) * 2, y - 58 + Math.floor(i / 7) * 2, 2, 2, color);
+      }
+      rect(x - 130, y - 23, 260, 16, "#292438");
+      ctx.font = "bold 10px monospace";
+      ctx.textAlign = "center";
+      text(tag.toUpperCase(), x + 12, y - 59, color, 212);
+      text(title, x + 12, y - 44, "#fff6dc", 221);
+      text(caption, x, y - 29, "#d5d4e4");
+      text(control(tradePrompt(c)), x, y - 12, coin);
+    }
+    ctx.restore();
+  }
+
   function marker(c, ctx, cam, floor, px, show, control) {
-    if (c.phase === "safe" || c.scare || c.phase === "arriving") return;
+    if (c.scare || c.phase === "arriving") return;
+    if (c.phase === "safe") return tradeMarker(c, ctx, cam, floor, show, control);
     const sx = c.halt - cam;
     if (sx < -5 || sx > 645) return;
     const x = Math.round(target(c) - cam);
@@ -485,7 +762,8 @@ window.KageConvoys = (() => {
   function state(c) {
     return { id: c.id, x: c.x, phase: c.phase, halt: c.halt, target: target(c),
       left: c.left, right: c.right, danger: c.scare > 0, name: c.name, incident: c.incident,
-      goods: c.goods, mount: skins[c.act], effort: c.effort };
+      goods: c.goods, mount: skins[c.act], effort: c.effort,
+      trade: { ...c.trade, review: c.review, exchange: c.exchange?.action || null, partnerX: c.meeting?.x ?? null } };
   }
-  return Object.freeze({ create, journal, tick, draw, prompt, help, marker, state });
+  return Object.freeze({ create, journal, tick, draw, prompt, help, marker, state, tradePrompt, closeTrade, trade });
 })();

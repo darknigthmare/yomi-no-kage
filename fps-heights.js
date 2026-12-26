@@ -37,9 +37,204 @@
   const width = 19, height = 15, gate = 14;
   const access = new WeakMap();
 
+  // Chaque voie part de (3,7) et finit en (15,7). Indiquer successivement
+  // la profondeur du palier et l'abscisse du prochain virage, en cases.
+  // Pieux, Hache, Feu, Laser et Bois vermoulu, d'ouest en est sur chaque voie.
+  const PASSAGES = {
+    "contaminated-sanctuary": ["Les cordes de deuil", "Nœud de lin", "HPBF", [3, 8, 1], [10, 4, 12, 10, 9]],
+    "kurokawa-donjon": ["La galerie des archers", "Plume de héron", "PHBP", [5, 4, 2, 10, 5], [12, 8, 10]],
+    "kurokawa-sick-house": ["Les bains de soufre", "Ampoule d’ambre", "FBFP", [2, 8, 5], [9, 4, 13, 14, 11]],
+    "market-road-shrine": ["Le passage des porteurs", "Jeton de pèlerin", "BHFP", [4, 10, 1], [10, 4, 12, 8, 9, 14, 13]],
+    "daimyo-archive": ["Les rayons interdits", "Sceau d’encre", "HFHP", [1, 4, 4, 8, 2], [12, 10, 9]],
+    "forest-root-heart": ["Les racines creuses", "Écorce gravée", "BPBH", [5, 8, 2, 14, 5], [10, 4, 13, 10, 11]],
+    "bamboo-moon-sanctum": ["Les roseaux tranchants", "Éclat de nacre", "PHHB", [3, 4, 1, 10, 4], [11, 8, 9, 14, 13]],
+    "fields-granary-cellar": ["La meule sous le silo", "Dent de meule", "HBBP", [1, 8, 4, 14, 2], [12, 4, 10, 10, 13]],
+    "city-firewatch-vault": ["Les fourneaux", "Tison de veille", "FFBH", [4, 8, 2, 14, 5], [13, 8, 10]],
+    "castle-yomi-threshold": ["Les oubliettes du roi", "Anneau du geôlier", "HPPF", [2, 10, 5, 14, 3], [9, 4, 12, 8, 10]],
+    "modern-lab-containment": ["Le sas de sécurité", "Badge scellé", "LFFL", [4, 8, 1, 14, 3], [13, 10, 9]],
+    "cyber-yomi-mainframe": ["La mémoire fantôme", "Clé de silicium", "LLPL", [1, 4, 5, 10, 2], [10, 8, 12]],
+    "rescue-watchfire": ["Le flanc du brasier", "Briquet de silex", "FHPB", [2, 4, 5, 8, 3], [12, 8, 10, 14, 12]],
+    "rescue-wind": ["L’escalier du vent", "Pale de cyprès", "BPHB", [3, 10, 1, 14, 5], [13, 4, 9, 10, 12]],
+    "rescue-mill": ["Le bief asséché", "Verrou d’écluse", "PBHP", [5, 4, 3, 8, 1], [9, 8, 13, 14, 11]],
+    "rescue-platform": ["Les rails de service", "Plaque de quai", "PLLF", [2, 8, 4], [10, 4, 13, 8, 9, 14, 12]],
+    "rescue-relay": ["La boucle de secours", "Puce de routage", "LFPL", [1, 10, 4, 14, 2], [11, 4, 9, 8, 12]],
+  };
+  const secretKey = id => "height-route:" + id;
+  const violet = "#cf9aff";
+  const traps = {
+    H: { name: "Hache", live: 0.9 },
+    F: { name: "Brûleur", live: 1.6 },
+    L: { name: "Laser", live: 1.2 },
+    B: { name: "Plancher", pressure: true, live: 2 },
+    P: { name: "Pieux", pressure: true, live: 1.1 },
+  };
+  const cadence = {
+    story:    { warn: 1.65, rest: 3.6 },
+    standard: { warn: 1.18, rest: 2.45 },
+    veteran:  { warn: 0.86, rest: 1.65 },
+  };
+  // Seul le couloir occidental rejoint la pièce annexe. Les balcons sud
+  // de la galerie initiale descendent eux aussi jusqu'à la ligne 13.
+  const inPassage = h => h.route.open && (h.player.y >= 14 || h.player.x < 2 && h.player.y >= 10);
+  const passageGate = (h, x, y) => y < 14 && x === gate && !h.solved;
+  const point = d => ({ x: d.x + 0.5, y: d.y + 0.5, z: d.z });
+
+  // La travée du sud est physiquement raccordée au palier par son escalier.
+  // Les anciennes cartes gardent leurs dimensions jusqu'au premier passage.
+  function extend(h) {
+    const r = h.route;
+    const [, , types, north, south] = PASSAGES[h.id];
+    const add = (x, y, z) => h.cells[y][x] = { x, y, z };
+    const middle = 0.72;
+    if (!r.open) {
+      r.open = true;
+      for (let y = height; y < 29; y++) h.cells.push(Array(width).fill(null));
+      for (let y = 10; y <= 21; y++) add(1, y, Math.min(middle, (y - 9) * 0.12));
+      for (let x = 2; x <= 3; x++) add(x, 21, middle);
+      for (let x = 15; x <= 17; x++) for (let y = 20; y <= 22; y++) add(x, y, middle);
+      r.fork = point(h.cells[21][3]);
+      r.relic = point(h.cells[21][16]);
+      r.traps = [];
+      r.lanes = [north, south].map((turns, i) => {
+        const path = [];
+        let x = 3, y = 7;
+        for (const [j, end] of [...turns, 15, 7].entries()) {
+          while ((j % 2 ? x : y) !== end) {
+            if (j % 2) x += Math.sign(end - x);
+            else y += Math.sign(end - y);
+            const slope = (i ? -1 : 1) * Math.min(1, Math.abs(y - 7) / 3);
+            path.push(add(x, y + 14, middle + slope * (0.42 + (h.seed % 3) * 0.06)));
+          }
+        }
+        for (const x of [6, 12]) {
+          const d = path.find(cell => cell.x === x);
+          const type = types[r.traps.length];
+          const trap = { ...point(d), type, stage: "idle", left: 0, progress: 0, radius: 0.5 };
+          d.trap = trap;
+          if (type === "F") {
+            const dir = x === 6 ? 1 : -1;
+            trap.radius = 1;
+            trap.x += dir * 0.5;
+            h.cells[d.y][x + dir].trap = trap;
+          }
+          r.traps.push(trap);
+        }
+        return path;
+      });
+      const stand = r.lanes[1].find(cell => cell.x === 9);
+      r.winch = point(stand);
+      r.checkpoint = r.fork;
+    }
+    // Le treuil du bas déploie un demi-pont. L'autre moitié s'abaisse
+    // quand on a pris la relique, permettant les futurs allers-retours.
+    if (r.latched) {
+      const row = Math.floor(r.winch.y);
+      for (let y = 22; y < row; y++) add(9, y, middle + (r.winch.z - middle) * (y - 21) / (row - 21));
+      for (let x = r.found ? 4 : 9; x < 15; x++) add(x, 21, middle);
+    }
+    h.map = acousticMap(h);
+  }
+
+  function recordRoute(h, state) {
+    const r = h.route;
+    const p = window.KageSave.load();
+    const id = secretKey(h.id);
+    if (p.decisions[id] === "found") state = "found";
+    else if (state === "found") {
+      if (p.currencies.yomiAsh >= window.KageSave.currencyLimits.yomiAsh) return false;
+      p.currencies.yomiAsh++;
+    }
+    p.decisions[id] = state;
+    window.KageSave.save(p);
+    r.found = state === "found";
+    r.latched = r.found || state === "bridge";
+    extend(h);
+    return true;
+  }
+
+  function useRoute(h, action, play) {
+    const r = h.route;
+    h.timer = 2.6;
+    if (action === "open") {
+      recordRoute(h, "open");
+      h.message = "Passage ouvert · Suis le fil violet au sud";
+      play("playObjectiveCue", "passage");
+    } else if (action === "bridge") {
+      recordRoute(h, "bridge");
+      h.message = "Pont abaissé · Rejoins le centre vers le nord";
+      play("playObjectiveCue", "escape-trap");
+    } else if (action === "return") {
+      Object.assign(h.player, r.door, { angle: -Math.PI / 2 });
+      r.focus = null;
+      h.message = "Retour à la galerie · " + h.title;
+      play("playObjectiveCue", "passage");
+    } else if (recordRoute(h, "found")) {
+      r.focus = null;
+      h.message = r.token + " · +1 cendre du Yomi";
+      play("playObjectiveCue", "escape-trap");
+      play("playPickup");
+    } else h.message = "Réserve pleine · Reviens chercher la cendre";
+  }
+
+  function stage(t, name, seconds) {
+    t.stage = name;
+    t.left = seconds;
+    t.duration = seconds;
+    t.progress = 0;
+  }
+
+  function updatePassage(h, dt, still, play, difficulty, moving) {
+    const r = h.route, p = h.player;
+    r.still = still;
+    r.focus = null;
+    if (r.found || p.y < 14) return;
+    const timing = cadence[difficulty] || cadence.standard;
+    // Le ralenti allonge le préavis sans jamais arrêter un cycle dangereux.
+    const extra = still ? 0.45 : 0;
+    for (const t of r.traps) {
+      const d = dist(p, t);
+      if (d > 3.45) {
+        stage(t, "idle", 0);
+        continue;
+      }
+      const spec = traps[t.type];
+      const underfoot = Math.abs(p.x - t.x) < t.radius && Math.abs(p.y - t.y) < 0.5;
+      if (!r.focus || d < dist(p, r.focus)) r.focus = t;
+      if (t.stage !== "idle") {
+        t.left = Math.max(0, t.left - dt);
+        t.progress = still ? 0 : 1 - t.left / t.duration;
+      }
+      if (!t.left) {
+        if (t.stage === "warning") stage(t, "live", spec.live);
+        else if (t.stage === "live") stage(t, "rest", timing.rest + extra);
+        else if (spec.pressure && !underfoot) stage(t, "idle", 0);
+        else {
+          stage(t, "warning", timing.warn + extra);
+          play("playObjectiveCue", "warning-trap");
+        }
+      }
+      if (underfoot && t.stage === "live" && (t.type !== "L" || moving)) {
+        // Un échec ne retire ni vie ni butin à la mission de combat.
+        const toNorth = r.checkpoint === r.winch || t.y < 21;
+        Object.assign(p, r.checkpoint, { angle: (toNorth ? -1 : 1) * Math.PI / 2 });
+        r.lock = 0.35;
+        r.failures++;
+        h.timer = 1.9;
+        h.message = spec.name + " · Rappel au fanion bleu";
+        r.focus = null;
+        for (const trap of r.traps) stage(trap, "idle", 0);
+        play("playObjectiveCue", "warning-trap");
+        return;
+      }
+    }
+    if (dist(p, r.fork) < 0.7) r.checkpoint = r.fork;
+    if (r.latched && dist(p, r.winch) < 0.7) r.checkpoint = r.winch;
+  }
+
   function journal(decisions) {
     return Object.entries(HALLS).map(([id, [title, token]]) => ({
       title, token, state: decisions[key(id)] || "",
+      passage: PASSAGES[id][0], relic: PASSAGES[id][1], route: decisions[secretKey(id)] || "",
     }));
   }
 
@@ -83,17 +278,21 @@
   // vide. Les piliers et la grille arrêtent les deux types de rayons.
   function acousticMap(h) {
     return h.cells.map((row, y) => row.map((d, x) => {
-      const outer = x === 0 || y === 0 || x === width - 1 || y === height - 1;
+      const outer = x === 0 || y === 0 || x === width - 1 || y === h.cells.length - 1;
       const column = !d && (x % 4 === 2 && (y === 4 || y === 10)
-        || x === gate && Math.abs(y - 7) === 1);
-      return outer || column || x === gate && !h.solved ? "1" : "0";
+        || x === gate && Math.abs(y - 7) === 1
+        || y === 14 || x === 1 && y === 10
+        || y > 14 && x % 4 === 1 && y % 4 === 1);
+      return outer || column || passageGate(h, x, y) ? "1" : "0";
     }));
   }
 
   function build(m) {
     const [title, token, color, kind, ...arms] = HALLS[m.id];
     const seed = Object.keys(HALLS).indexOf(m.id);
-    const state = window.KageSave.load().decisions[key(m.id)];
+    const decisions = window.KageSave.load().decisions;
+    const state = decisions[key(m.id)];
+    const route = decisions[secretKey(m.id)];
     const solved = state === "open" || state === "found";
     const cells = Array.from({ length: height }, () => Array(width).fill(null));
     const spine = x => 7 + (x >= 6 && x <= 10 ? (seed % 3 - 1) : 0);
@@ -128,8 +327,12 @@
       order: [0, 1, 2].map(n => (seed + (seed % 2 ? 2 : 1) * n) % 3),
       pointers: [0, 1, 2].map(n => 1 + (seed + n) % 3),
       message: "", timer: 0,
+      route: { door: point(cells[9][1]), name: PASSAGES[m.id][0], token: PASSAGES[m.id][1],
+        open: false, found: route === "found", latched: route === "bridge" || route === "found",
+        lock: 0, failures: 0 },
     };
-    h.map = acousticMap(h);
+    if (route) extend(h);
+    else h.map = acousticMap(h);
     if (!state) remember(h, "visited");
     return h;
   }
@@ -158,6 +361,12 @@
 
   function at(h) {
     const p = h.player;
+    const r = h.route;
+    if (!r.open && dist(p, r.door) < 1.15) return { route: "open", label: "Soulever le sceau violet" };
+    if (r.open && dist(p, r.winch) < 1 && !r.latched) return { route: "bridge", label: "Abaisser le pont central" };
+    if (r.open && dist(p, r.relic) < 1.1) return r.found
+      ? { route: "return", label: "Retour à la galerie" }
+      : { route: "relic", label: "Prendre la relique" };
     if (dist(p, h.origin) < 0.93) return { label: "Redescendre" };
     if (h.solved && dist(p, h.chest) < 1.13) return { label: h.found ? h.token : "Fouiller le coffre", treasure: true };
     if (h.solved) return null;
@@ -176,6 +385,12 @@
   }
 
   function objective(h) {
+    if (inPassage(h)) {
+      if (h.route.found) return "Pont sécurisé · V pour redescendre";
+      if (h.route.latched) return "Pont central ouvert · Rejoins le losange doré";
+      if (h.player.x < 2.1) return "Tourne à gauche au bout de la passerelle";
+      return "Nord · épreuves   /   Sud · treuil du pont";
+    }
     if (h.found) return h.token + " · V pour redescendre";
     if (h.solved) return "Grille ouverte · Rejoins le coffre doré";
     return [
@@ -188,6 +403,7 @@
 
   function interact(h, play) {
     const action = at(h);
+    if (action?.route) return useRoute(h, action.route, play);
     if (!action) {
       h.timer = 1.5;
       h.message = "Approche un repère · V pour redescendre";
@@ -231,12 +447,13 @@
     play("playObjectiveCue", h.solved ? "height-vault" : "mechanism");
   }
 
-  function walk(h, dt, forward, strafe, turn, sprint, still, play) {
+  function walk(h, dt, forward, strafe, turn, sprint, still, play, difficulty) {
     if (!still) h.time += dt;
     h.timer = Math.max(0, h.timer - dt);
     const p = h.player;
     p.angle += turn * dt * 1.9;
-    const speed = (sprint ? 3.2 : 2.25) * dt / Math.max(1, Math.hypot(forward, strafe));
+    h.route.lock = Math.max(0, h.route.lock - dt);
+    const speed = h.route.lock ? 0 : (sprint ? 3.2 : 2.25) * dt / Math.max(1, Math.hypot(forward, strafe));
     const dx = (Math.cos(p.angle) * forward - Math.sin(p.angle) * strafe) * speed;
     const dy = (Math.sin(p.angle) * forward + Math.cos(p.angle) * strafe) * speed;
     const cell = (x, y) => h.cells[Math.floor(y)][Math.floor(x)];
@@ -244,7 +461,7 @@
       const here = cell(p.x, p.y);
       for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) {
         const d = cell(x + a, y + b);
-        if (!d || d.x === gate && !h.solved || Math.abs(d.z - here.z) > 0.21) return false;
+        if (!d || h.map[d.y][d.x] === "1" || Math.abs(d.z - here.z) > 0.21) return false;
       }
       return true;
     };
@@ -258,6 +475,7 @@
       play("playFootstep", h.color >= 5 ? "metal" : "wood");
       h.foot -= 0.78;
     }
+    if (h.route.open) updatePassage(h, dt, still, play, difficulty, x !== p.x || y !== p.y);
   }
 
   // Garde un tampon de profondeur par pixel. Une poutre ajourée, un bord
@@ -282,7 +500,7 @@
     const [ground, brick, wood, panel] = textures;
     let col;
     depth.fill(100);
-    function paint(y, d, texture, u, v, light, glow = 0) {
+    function paint(y, d, texture, u, v, light, glow = 0, signal) {
       const pixel = col + y * W;
       if (d >= depth[pixel] || d < 0.025) return;
       depth[pixel] = d;
@@ -291,9 +509,9 @@
       const haze = Math.min(1, d * 0.054);
       const shade = light * (1 - 0.8 * haze);
       const fog = haze * 0.09 + glow * (1 - 0.68 * haze);
-      pixels[slot] = (texture ? texture[tx] : 42) * shade + red * fog + 5;
-      pixels[slot + 1] = (texture ? texture[tx + 1] : 36) * shade + green * fog + 6;
-      pixels[slot + 2] = (texture ? texture[tx + 2] : 48) * shade + blue * fog + 15;
+      pixels[slot] = (texture ? texture[tx] : 42) * shade + (signal ? signal >> 16 : red) * fog + 5;
+      pixels[slot + 1] = (texture ? texture[tx + 1] : 36) * shade + (signal ? signal >> 8 & 255 : green) * fog + 6;
+      pixels[slot + 2] = (texture ? texture[tx + 2] : 48) * shade + (signal ? signal & 255 : blue) * fog + 15;
       pixels[slot + 3] = 255;
     }
     function face(d, u, bottom, top, tex, light, kind = "") {
@@ -330,9 +548,11 @@
       let tx = ax * (sx > 0 ? x + 1 - player.x : player.x - x);
       let ty = ay * (sy > 0 ? y + 1 - player.y : player.y - y);
       let near = 0.001;
-      for (let n = 0; n < 38; n++) {
+      for (let n = 0; n < width + h.cells.length; n++) {
         const here = h.cells[y]?.[x];
-        const high = here?.z ?? -1.6;
+        const trap = !h.route.found && here?.trap;
+        const fallen = trap?.type === "B" && trap.stage === "live";
+        const high = fallen ? -1.6 : here?.z ?? -1.6;
         const far = Math.min(tx, ty);
         const dist = (eye - high) * focal;
         if (dist > 0) {
@@ -342,7 +562,23 @@
             const d = dist / (j - horizon);
             const u = player.x + dx * d, v = player.y + dy * d;
             const rim = u % 1 < 0.024 || v % 1 < 0.024;
-            if (here) {
+            if (trap) {
+              const u0 = Math.abs(u % 1 - 0.5), v0 = Math.abs(v % 1 - 0.5);
+              const band = Math.max(u0, v0) > 0.4;
+              const stripe = band && (u + v) * 7 % 1 < 0.52;
+              const ring = Math.abs(u0 + v0 - 0.32) < 0.024;
+              const ink = trap.stage === "live" ? 0xff293a : trap.stage === "rest" ? 0x66ffb4 : 0xffb238;
+              const grain = trap.type === "B" && (u * 6 % 1 < 0.06 || v0 < 0.05 && u0 < 0.3);
+              paint(j, d, trap.type === "B" ? wood : panel, u, v, fallen ? 0.11 : band || grain ? 0.22 : 0.62,
+                fallen ? 0.18 : stripe || ring ? 1.06 : 0.1, ink);
+            } else if (here && (y > 13 || x === 1 && y >= 9)) {
+              const shaft = x === 1;
+              const bridge = y === 21 && x >= 4 && x < 15;
+              const stripe = shaft ? Math.abs(u - 1.5) < 0.035 : bridge
+                ? Math.abs(v - 21.5) < 0.04 : rim && (u + v) * 4 % 1 < 0.58;
+              paint(j, d, bridge ? wood : ground, u, v, rim ? 0.62 : 1.05, stripe ? 0.75 : 0,
+                shaft ? 0xbd66ff : bridge ? 0xffbf55 : 0x82bbcb);
+            } else if (here) {
               const stripe = Math.abs(v - 7.5) < 0.036 && Math.floor(u * 2) % 3;
               paint(j, d, ground, u, v, rim ? 0.65 : 1.05, stripe ? 0.56 : 0);
             } else paint(j, d, brick, u / 2, v / 2, 0.18, 0.08 + 0.05 * Math.sin(2 * u + 2 * v + h.time));
@@ -364,8 +600,8 @@
         const u = (side ? player.y + dy * far : player.x + dx * far) % 1;
         const incoming = h.cells[y]?.[x];
         if (h.map[y][x] === "1") {
-          const locked = !h.solved && x === gate;
-          const column = x > 0 && y > 0 && x < width - 1 && y < height - 1;
+          const locked = passageGate(h, x, y);
+          const column = x > 0 && y > 0 && x < width - 1 && y < h.cells.length - 1;
           face(far, u, -1.61, 3.16, locked ? panel : column ? wood : brick,
             side ? 1.05 : 0.82, locked ? "gate" : "wall");
           break;
@@ -512,12 +748,171 @@
     }
   }
 
+  const dark = "#110e21", steel = "#9cabbc", hot = "#ff535b";
+  const signalColor = t => t.stage === "rest" ? green : t.stage === "live" ? hot : gold;
+
+  function framePosts(c, color, neon) {
+    for (const x of [-45, 37]) {
+      box(c, x - 2, -110, 12, 110, dark);
+      box(c, x, -108, 8, 104, neon ? "#405068" : "#7d3726");
+      box(c, x, -108, 2, 102, neon ? "#708db0" : "#cc703e");
+      box(c, x - 4, -14, 16, 14, dark);
+      for (const y of [-98, -82, -18, -10]) box(c, x - 2, y, 12, 2, color);
+    }
+    box(c, -54, -111, 108, 10, dark);
+    box(c, -52, -108, 104, 3, color);
+    if (!neon) {
+      box(c, -53, -96, 106, 6, "#47202b");
+      for (const x of [-53, 47]) box(c, x, -116, 6, 8, dark);
+      box(c, -33, -114, 66, 4, dark);
+    }
+  }
+
+  function seal(c, color, raised, neon) {
+    framePosts(c, color, neon);
+    if (raised) return;
+    for (let x = -36; x < 36; x += 8) {
+      box(c, x, -92, 7, 92, "#281f36");
+      box(c, x, -90, 2, 88, "#463147");
+    }
+    box(c, -37, -71, 74, 3, color);
+    box(c, -37, -33, 74, 3, color);
+    c.save();
+    c.translate(0, -51);
+    c.rotate(Math.PI / 4);
+    box(c, -20, -20, 40, 40, color);
+    box(c, -18, -18, 36, 36, dark);
+    box(c, -10, -10, 20, 20, color);
+    box(c, -5, -5, 10, 10, dark);
+    c.restore();
+    glow(c, 0, -51, 49, color);
+  }
+
+  function fanion(c, r, lever) {
+    const color = lever && !r.latched ? violet : cyan;
+    box(c, -9, -6, 18, 6, dark);
+    box(c, -4, -103, 8, 98, dark);
+    box(c, -2, -101, 2, 96, "#b47d4d");
+    box(c, -18, -94, 36, 46, dark);
+    box(c, -15, -92, 30, 41, color);
+    box(c, -12, -89, 24, 35, "#20243e");
+    box(c, -20, -97, 40, 4, "#bb9956");
+    text(c, lever ? r.latched ? "✓" : "↕" : "⚑", 0, -65, color, 19);
+    if (lever) {
+      box(c, -27, -32, 54, 29, "#211726");
+      box(c, -23, -29, 46, 22, "#804936");
+      for (let x = -16; x < 18; x += 6) box(c, x, -28, 4, 20, "#b3885b");
+      for (const x of [-26, 19]) box(c, x, -36, 7, 30, dark);
+      const y = r.latched ? -20 : -46;
+      box(c, 24, y, 5, 29, "#d4ab71");
+      box(c, 22, y, 12, 5, color);
+    }
+    glow(c, 0, -70, 38, color);
+  }
+
+  function drawTrap(c, t, r) {
+    const live = t.stage === "live", color = signalColor(t);
+    const progress = r.still ? 0.5 : t.progress;
+    const neon = t.type === "L";
+    if (t.type === "H" || neon) framePosts(c, color, neon);
+    else {
+      for (const x of [-44, 37]) {
+        box(c, x - 2, -40, 11, 40, dark);
+        box(c, x, -38, 7, 33, "#635273");
+        box(c, x - 1, -35, 9, 8, color);
+        box(c, x - 3, -7, 13, 7, dark);
+      }
+    }
+    if (t.type === "H") {
+      c.save();
+      c.translate(0, -102);
+      const swing = live ? (0.5 - progress) * 0.92 : t.stage === "warning" ? 0.45 : -0.45;
+      c.rotate(r.still ? live ? 0 : -0.39 : swing);
+      box(c, -4, 0, 8, 54, dark);
+      box(c, -2, 0, 3, 54, "#a48451");
+      for (let j = 0; j < 17; j++) {
+        const d = 7 + j;
+        const y = 41 + j * 2;
+        box(c, -d - 2, y, 2 * d + 4, 4, dark);
+        box(c, -d, y, d, 2, "#45577a");
+        box(c, 0, y, d, 2, steel);
+        box(c, -d, y, 2, 2, "#d4efff");
+      }
+      for (let j = -24; j < 24; j++) {
+        const y = 75 - Math.round(j * j * 0.011);
+        box(c, j, y - 3, 1, 6, "#eefbff");
+        box(c, j, y + 3, 1, 2, color);
+      }
+      box(c, -3, 48, 6, 6, dark);
+      c.restore();
+    } else if (t.type === "L") {
+      for (let j = 0; j < 5; j++) {
+        const y = -12 - j * 17;
+        for (const x of [-40, 34]) {
+          box(c, x - 2, y - 4, 10, 10, dark);
+          box(c, x, y - 2, 6, 5, color);
+        }
+        if (live) {
+          box(c, -34, y - 2, 68, 5, "#ff152dc2");
+          box(c, -34, y, 68, 1, "#ffffdc");
+        } else if (t.stage === "warning") {
+          for (let x = -34; x <= 32; x += 7) box(c, x, y, 4, 1, gold);
+        }
+      }
+    } else if (t.type === "P") {
+      for (let x = -30; x <= 30; x += 15) {
+        const a = live ? 13 : 3;
+        for (let i = 0; i < a; i++) {
+          const w = Math.ceil(6 * (a - i) / a);
+          box(c, x - w, -5 - i * 5, w, 5, steel);
+          box(c, x, -5 - i * 5, w, 5, "#506688");
+          box(c, x - w, -5 - i * 5, 1, 5, live ? hot : "#cfe0eb");
+        }
+      }
+    } else if (t.type === "F") {
+      box(c, -38, -7, 76, 7, dark);
+      for (let j = 0; j < 9; j++) {
+        const x = j * 8 - 32;
+        const wind = Math.sin(j * 3.8 + progress * 16);
+        const size = live ? 16 + Math.floor(5 * wind) : t.stage === "warning" ? 2 : 0;
+        for (let k = 0; k < size; k++) {
+          const dx = Math.round(k * wind / 2);
+          box(c, x + dx - 5, -10 - 4 * k, 10, 4, "#e93224");
+          if (k < size * 0.78) box(c, x + dx - 4, -10 - 4 * k, 8, 4, "#ff942e");
+          if (k < size * 0.4) box(c, x + dx - 3, -10 - 4 * k, 6, 4, "#fff397");
+        }
+      }
+    } else {
+      for (const x of [-44, 29]) {
+        box(c, x, -53, 16, 16, dark);
+        text(c, "↓", x + 8, -40, color, 14);
+      }
+    }
+    if (live || t.stage === "warning") glow(c, 0, -35, 56, color);
+  }
+
+  function warning(t) {
+    const spec = traps[t.type];
+    const left = (Math.ceil(t.left * 10) / 10).toFixed(1).replace(".", ",") + " s";
+    if (t.stage === "idle") return spec.name + " · Traverse sans t’arrêter";
+    if (t.stage === "warning") return spec.name + " · " + (spec.pressure ? "Quitte la dalle · " : "Danger dans ") + left;
+    if (t.stage === "rest") return "Voie libre · " + left;
+    return (t.type === "L" ? "Laser · Reste immobile" : spec.name + " · Attends") + " · " + left;
+  }
+
   function draw(h, c, texture, prop) {
     c.save();
     const world = geometry(h, texture);
     c.imageSmoothingEnabled = false;
     c.drawImage(world, 0, 0, 640, 360);
     const items = [[h.origin, c => beacon(c, false)], [h.chest, c => chest(c, h)]];
+    const r = h.route;
+    items.push([{ ...r.door, y: 9.88 }, c => seal(c, violet, r.open, h.color >= 5)]);
+    if (r.open && h.player.y > 8) {
+      items.push([r.fork, c => fanion(c, r, false)], [r.winch, c => fanion(c, r, true)],
+        [r.relic, c => chest(c, { found: r.found, color: h.color })]);
+      if (!r.found) for (const t of r.traps) items.push([t, c => drawTrap(c, t, r)]);
+    }
     h.nodes.forEach(node => items.push([node, c => pedestal(c, h, node.n)]));
     const set = [
       ["moss-stone-lantern", "mushroom-stump"], ["jizo-moss", "bambous-coupes"],
@@ -525,6 +920,11 @@
       ["armure-vide", "ratelier-vide"], ["traffic-cones", "emergency-generator"],
       ["cyber-shrine-lantern", "battery-bank"],
     ][h.color];
+    if (r.open && h.player.y > 14) {
+      for (let j = 0; j < 2; j++) {
+        items.push([point(h.cells[20 + j * 2][17]), () => prop(set[j], 0, 0, 68, 87)]);
+      }
+    }
     for (const [x, y] of [[2, 5], [2, 9], [4, 6], [8, 8], [12, 6], [16, 5], [16, 9]]) {
       const cell = h.cells[y][x];
       if (!cell) continue;
@@ -536,18 +936,34 @@
   }
 
   function overlay(h, c, prompt) {
+    const r = h.route;
+    const first = !inPassage(h) ? 0 : h.player.y >= 15 ? 14 : Math.floor(h.player.y) - 7;
     c.save();
     c.translate(12, 51);
-    box(c, -3, -3, width * 5 + 6, height * 5 + 20, "#080813e8");
+    box(c, -3, -3, width * 5 + 6, height * 5 + 33, "#080813e8");
+    text(c, "+" + h.player.z.toFixed(2) + " m", 47, 86, cyan, 10, 92);
+    text(c, inPassage(h) ? r.found ? "Pont sécurisé" : r.latched ? "Pont déployé" : "◆ Treuil au sud"
+      : r.open ? "◆ Passage sud" : "◆ Sceau au sud", 47, 99, violet, 9, 92);
+    c.beginPath();
+    c.rect(0, 0, width * 5, height * 5);
+    c.clip();
+    c.translate(0, -first * 5);
     for (const row of h.cells) for (const d of row) if (d) {
-      box(c, d.x * 5, d.y * 5, 5, 5, d.x === gate && !h.solved ? "#bc463a"
+      box(c, d.x * 5, d.y * 5, 5, 5, passageGate(h, d.x, d.y) ? "#bc463a"
+        : d.trap && !r.found ? signalColor(d.trap) : d.y === 21 && d.x > 3 && d.x < 15 ? "#7dad8c"
         : d.z > 1.1 ? "#566480" : d.z > 0.5 ? "#485064" : "#333749");
     }
     for (const point of [h.origin, ...h.nodes, h.chest]) {
       box(c, point.x * 5 - 2.5, point.y * 5 - 2.5, 5, 5,
         point === h.origin ? cyan : point === h.chest ? gold : active(h, point.n) ? green : "#fd72c0");
     }
-    text(c, "+" + h.player.z.toFixed(2) + " m", 47, 86, cyan, 10, 92);
+    const mark = (p, color) => box(c, p.x * 5 - 2.5, p.y * 5 - 2.5, 5, 5, color);
+    mark(r.door, violet);
+    if (r.open) {
+      mark(r.relic, r.found ? green : gold);
+      mark(r.fork, cyan);
+      mark(r.winch, r.latched ? cyan : violet);
+    }
     c.translate(h.player.x * 5, h.player.y * 5);
     c.rotate(h.player.angle);
     c.fillStyle = "#fff4d5";
@@ -556,11 +972,16 @@
     c.restore();
     c.save();
     const a = at(h);
-    const label = prompt(h.timer ? h.message : a ? "E · " + a.label : objective(h));
+    const t = !a && r.focus;
+    const label = prompt(t ? warning(t) : h.timer ? h.message : a ? "E · " + a.label : objective(h));
     const size = clamp(label.length * 7 + 22, 130, 410);
     box(c, 320 - size / 2, 268, size, 22, "#0b0914ed");
-    text(c, label, 320, 283, a ? cyan : "#fff3c9", 11, size - 8);
+    text(c, label, 320, 283, t ? signalColor(t) : a ? cyan : "#fff3c9", 11, size - 8);
+    if (t && t.stage !== "idle") {
+      box(c, 320 - size / 2, 290, size, 3, "#200f18");
+      box(c, 320 - size / 2, 290, size * (1 - t.progress), 3, signalColor(t));
+    }
     c.restore();
   }
-  window.KageHeights = { landing, build, walk, interact, objective, at, journal, draw, overlay, beacon };
+  window.KageHeights = { landing, build, walk, interact, objective, at, journal, draw, overlay, beacon, inPassage };
 })();

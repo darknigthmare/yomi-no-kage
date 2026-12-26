@@ -22,7 +22,8 @@ const effects = {
     "pincer", "watch-cover", "chronicle-boss", "chronicle-era", "chronicle-win", "brush-fire", "douse",
     "hatch", "vault-open", "duo-call", "plate-fall", "street-call", "street-thanks",
     "street-alarm", "street-safe", "boss-counter", "body-fall", "ascent", "mechanism",
-    "height-vault", "convoy-arrival", "convoy-leave"],
+    "height-vault", "convoy-arrival", "convoy-leave", "passage", "warning-trap", "escape-trap",
+    "trade-buy", "trade-sale", "trade-alliance", "guard-torn", "wall-stun", "fronds"],
   playWeapon: ["katana", "shortBlade", "heavy", "polearm", "staff", "flexible", "capture", "fan", "bow", "throwing", "firearm"],
 };
 

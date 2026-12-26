@@ -45,6 +45,10 @@ route complète de la forêt de Kai au Shogun Zero :
 | Sauvetages FPS | 5 missions et 10 lanternes |
 | [Galeries FPS](docs/hauteurs-fps.jpg) | 17 étages, 51 balcons et 17 souvenirs |
 | [Convois](docs/convois.jpg) | 28 haltes, 7 incidents et 6 types d’attelages |
+| [Passages piégés](docs/passages-pieges.jpg) | Deux voies par galerie, 68 pièges et 17 reliques |
+| [Impacts localisés](docs/impacts-localises.jpg) | Épaule et cuisse, trois matériaux de protection, projection contre les parois |
+| [Commerce](docs/commerce.jpg) | 28 livraisons, 7 foires persistantes et 7 spécialités |
+| [Lumière et végétation](docs/fronts-et-lumiere.jpg) | 13 zones d’averses, 53 lianes et 17 intérieurs éclairés |
 | Défi des treize | 4 arènes et 13 duels FPS chronométrés |
 | La procession des six | 6 nouvelles salles et 6 boss en série |
 | Serments de minuit | 6 arènes avec objectifs de combat et records séparés |
@@ -339,11 +343,13 @@ Critères de sortie :
 
 ### P1.3 — enrichir les objectifs
 
-Les 17 intérieurs permettent de monter à l’étage, résoudre une énigme et
-redescendre au même endroit. Les 28 rues proposent chacune un dépannage
-de convoi. Ces objectifs restent facultatifs. Vérifier en partie libre si
-les joueurs distinguent le chariot rose des autres services et repèrent
-l’échelle cyan sans quitter leur trajectoire de combat.
+Dans chacun des 17 intérieurs, le palier donne accès à l’énigme et à
+deux chemins piégés vers une relique. Dans les 28 rues, le dépannage
+débloque un échange avec le prochain convoi. Ces objectifs restent
+facultatifs. Vérifier en partie libre si les joueurs repèrent le sceau
+violet, comprennent le retour au fanion et retrouvent l’acheteur après
+une interruption. Comparer les visites des foires avant et après le
+dernier trajet vers Kai.
 
 Le runtime contient déjà 28 objectifs :
 
@@ -501,7 +507,7 @@ les cinq sauvetages. Deux fanions matérialisent chaque héritage.
 
 - mesurer le temps de découverte du pupitre, du loquet et des deux puits de sortie
 - observer les parades et les dégâts des trois attaques en duo auprès de joueurs de chaque difficulté
-- suivre les achats et la consommation de provisions après les 56 services et les 28 réparations
+- suivre les achats après les 56 services et les 28 réparations, puis comparer les dépenses avec et sans les 720 mon du circuit commercial complet effectué dans l’ordre
 - mesurer la fluidité en soirée avec pluie, reflets, feux et ombres sur téléphone physique
 - relire les répliques des gardiens et vérifier la durée des sous-titres avec des joueurs ;
 - ajouter dialogues de refuge, survivants et antagonistes ;
@@ -537,9 +543,10 @@ Critères de sortie :
 
 Le [passage sous abri](docs/brume-et-pluie.jpg) filtre la pluie. Les
 réflexions des pas et des impacts suivent la distance aux deux parois.
-Les 235 rendus stéréo automatisés incluent cinq signaux pour les galeries
-et les convois. Vérifier à l’écoute le passage de la rue à une salle,
-puis la distinction entre clochettes du convoi et alertes de combat.
+Les 244 rendus stéréo automatisés incluent neuf nouveaux signaux pour les
+passages, le commerce, les impacts et les lianes. Vérifier à l’écoute le
+passage de la rue à une salle, puis la distinction entre clochettes du
+convoi, avertissements des pièges et alertes de combat.
 
 - remplacer ou compléter les boucles Web Audio par une direction musicale
   authored ;
