@@ -87,11 +87,11 @@ async function open(browser, quality) {
       await visit("fields-burning-granary", fire.x + fire.width + 90);
       KageGame.pause();
       motion(true);
-      out.status = debug.renderStatus();
       const camera = debug.worldSnapshot().bounds.cameraX;
       const fx = Math.round((fire.x + fire.width / 2 - camera) / 2);
       const near = [Math.max(0, fx - 45), 152, 90, 4], far = [Math.min(270, fx + 150), 152, 40, 4];
       const lit = await shot();
+      out.status = debug.renderStatus();
       out.still = drift(lit, await shot());
       setQuality("low");
       out.low = debug.renderStatus().tier;
@@ -114,6 +114,15 @@ async function open(browser, quality) {
       await visit("forest-root-sanctuary", door.x - 250);
       out.streamed = debug.assetStatus().parallaxBackgrounds[1];
 
+      // Braises instanciées, moins nombreux au palier moyen.
+      await visit("fields-burning-granary", 900);
+      await shot();
+      out.high = debug.renderStatus().particles;
+      setQuality("medium");
+      await shot();
+      out.reduced = debug.renderStatus().particles;
+      setQuality("high");
+
       // Perte du pilote en pleine partie : une image, sans erreur.
       for (const gl of window.testGl) gl.getExtension("WEBGL_lose_context").loseContext();
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -121,7 +130,8 @@ async function open(browser, quality) {
       out.afterLoss = mean(await shot(), [0, 0, 320, 180]).reduce((a, b) => a + b);
       return out;
     });
-    assert.deepEqual(result.status, { quality: "high", tier: "high", accelerated: true, interiorLight: false, postfx: true });
+    assert.deepEqual(result.status, { quality: "high", tier: "high", accelerated: true, interiorLight: false, postfx: true, particles: 0 });
+    assert.ok(result.high > result.reduced && result.reduced > 0, `particules instanciées : ${result.high} puis ${result.reduced}`);
     assert.ok(result.still <= 2, result.still + " — image fixe en pause et en mouvement réduit");
     assert.equal(result.low, "low");
     assert.equal(result.medium, "medium");
