@@ -11361,6 +11361,7 @@
     if (sideEmitters || (scene && currentAtmosphere())) {
       // La lumière porte sur le monde. Les repères de jeu restent au-dessus.
       ctx.translate(cam, 0);
+      post?.albedo(ctx);
       if (scene) {
         drawPuddles(cam);
         if (!game.settings?.reducedMotion) currentAtmosphere()?.drawTracks(ctx, cam);
@@ -12599,6 +12600,11 @@
         if (day) window.KageAtmosphere.drawHour(c, day, sideClimate(), sky, index);
         if (scene && !cache) drawVolumetricSky(index, sky, day);
         if (scene?.weather === "storm") weather?.lightning(c, cam);
+        const post = !cache && skySource && rendering.post?.recording ? rendering.post : null;
+        const plane = (placement, distance) => placement && post?.plane(scenerySurface(placement.image), placement, distance);
+        plane(sky, 1);
+        plane(far, 0.62);
+        plane(mid, 0.3);
         paintLayer(c, far);
         if (day) {
           c.save();
@@ -12620,12 +12626,19 @@
         veil.addColorStop(1, "#0c0c1973");
         c.fillStyle = veil;
         c.fillRect(0, 0, W, SIDE_GROUND_Y);
+        if (post && sky) {
+          const { rainfall, cover } = sideClimate();
+          post.air(ctx, { sun: skySource.sun, sunTint: skySource.color, height: day?.sun || 0.5, horizon,
+            haze: Math.min(1, cover * 0.5 + rainfall * 0.6), force: day?.sun > 0 ? 0.6 + 0.4 * Math.min(1, day.sun * 3) : 0.22 });
+        }
         if (cache) { cache.scene = scene; cache.key = key; }
       }
       if (cache) ctx.drawImage(cache.canvas, 0, 0, W, H);
       landscape?.far(ctx, cam, weather, day, game.settings?.reducedMotion);
       if (scene) drawLightShafts(cam, scene, weather);
-      paintLayer(ctx, parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20));
+      const near = parallaxPlacement(layers.near, cam, 0.205 * depth, focus, 0.925, 322, 20);
+      paintLayer(ctx, near);
+      if (near && skySource && rendering.post?.recording) rendering.post.plane(scenerySurface(near.image), near, 0);
     }
     if (scene) {
       const { bank, canopy } = sideSceneryStrips(scene);
@@ -12710,7 +12723,29 @@
     const { sun, color } = skySource || { sun: [430, -60], color: [0.5, 0.5, 0.5] };
     const force = skySource ? (1 - climate.cover * 0.55) * (day.sun > 0 ? 0.45 + 0.55 * day.sun : 0.3) : 0;
     const env = SKY_LIGHTS[currentSideEnvironmentIndex()] || SKY_LIGHTS[0];
+    const atmosphere = currentAtmosphere();
+    const air = atmosphere.air;
+    const specks = [];
+    if (!still) {
+      const water = { tintA: [0.76, 0.9, 1], tintB: [0.55, 0.72, 0.95], glows: 0, rises: 0 };
+      const jets = atmosphere.jets(cam, window.KagePostfx.MAX_JETS);
+      if (air.rainfall > 0.05) {
+        const fall = air.rainfall * (0.5 + air.intensity * 0.6);
+        specks.push({ ...water, mode: 0, count: 1500 * fall, speed: 330, streak: 5.5 },
+          { ...water, mode: 1, count: 900 * fall });
+      }
+      if (air.kind) {
+        const heavy = air.kind === "leaves" || air.kind === "data";
+        specks.push({ mode: 0, count: heavy ? 50 : 150, tintA: unitColor(air.light), tintB: unitColor(air.tint),
+          glows: air.glows ? 1 : 0, rises: air.rises ? 1 : 0, streak: 0,
+          speed: air.kind === "snow" ? 29 : air.kind === "data" ? 47 : air.rises ? 21 : 9 });
+      }
+      if (jets.length) specks.push({ ...water, mode: 2, count: jets.length * 84, jets, jetCount: jets.length });
+    }
     post.side(ctx, {
+      specks, roofs: atmosphere.roofs(cam), wind: air.wind, slant: -0.12 + air.sway * 0.12,
+      ambient: env.tint.map(c => 0.1 + c * 0.35),
+      beams: skySource ? (day.sun > 0 ? 1.3 + day.twilight * 0.8 : 0.55) * (1 - 0.7 * air.rainfall) : 0,
       lightmap: rendering.engine.lightmap, lightX: rendering.engine.lightX(cam), cam,
       sun, sunTint: color.map(c => c * force * 0.8), outdoor: force,
       ground: SIDE_GROUND_Y, wet: Math.min(1, climate.puddle), time: climate.time, still: still ? 1 : 0,
@@ -12730,7 +12765,19 @@
       .sort((a, b) => a.d - b.d).slice(0, MAX_LAMPS).map(({ s }) => s);
     const actors = fpsActors.sort((a, b) => a[2] - b[2]).slice(0, MAX_ACTORS);
     const wet = interior.air === "drip" ? 1 : 0;
+    const map = interior.mission.map;
+    const duel = Boolean(game.duel);
+    // Corps qui arrêtent la lumière, même hors champ : x, y, rayon, hauteur.
+    const blockers = [[p.x, p.y, 0.13, 0.62],
+      ...interior.mission.enemies.filter(e => isEnemyVisible(e) && isEnemyAlive(e))
+        .map(e => [e.x, e.y, isMassiveEnemy(e) ? 0.27 : 0.15, fpsEnemyWorldHeight(e) * 0.72]),
+      ...(duel ? [] : interior.props.filter(prop => !game.brokenScenery.has(prop.id) && bitmapReady(prop.image)).map(prop => {
+        const { w, h } = opaqueGroundBoundsForImage(prop.image);
+        return [prop.x, prop.y, prop.width * 0.42, Math.min(0.9, prop.width * h / w)];
+      }))];
+    const specks = still ? [] : fpsSpecks(interior, p);
     post.fps(ctx, {
+      specks, blockers, open: (x, y) => isFpsWalkableCell(map[y]?.[x]), ambient: [0.05, 0.05, 0.06],
       depths: Float32Array.from(game.fps.zBuffer), baked: interior.light,
       eye: [p.x, p.y, Math.cos(p.angle), Math.sin(p.angle)],
       room: [interior.mission.map[0].length, interior.mission.map.length], plane: Math.tan(FOV / 2),
@@ -12741,6 +12788,30 @@
     });
   }
   let fpsActors = [];
+
+  const unitColor = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
+
+  // Poussières de la salle et couronnes des gouttes qui touchent le sol.
+  function fpsSpecks(interior, p) {
+    const { air, lamp, cells } = interior;
+    const lampTint = lamp.map(c => c / 255);
+    const tint = { ember: [1, 0.5, 0.2], data: [0.3, 0.9, 1], spark: [0.55, 0.85, 1], spore: [0.8, 0.5, 1], petal: [1, 0.72, 0.8] }[air] || lampTint;
+    const glows = air === "ember" || air === "data" || air === "spark" ? 1 : 0;
+    const specks = [{ mode: 0, count: 900, tintA: tint, tintB: glows ? tint : lampTint, glows,
+      rises: air === "ember" || air === "spore" ? 1 : 0, speed: FPS_AIR[air].speed * 2 }];
+    if (air !== "drip") return specks;
+    // Même horloge que la goutte peinte par drawFpsAtmosphere().
+    const jets = [];
+    for (const cell of cells) {
+      if (!cell.lit || Math.hypot(cell.x - p.x, cell.y - p.y) > 6) continue;
+      const age = ((game.elapsed * 0.68 + cell.phase) % 1 - 0.75) / 0.68;
+      const seed = cell.phase * TAU;
+      if (age > 0) jets.push([cell.x + Math.cos(seed) * 0.31, cell.y + Math.sin(seed * 2) * 0.32, age, 1]);
+    }
+    const near = jets.slice(0, window.KagePostfx.MAX_JETS);
+    if (near.length) specks.push({ mode: 1, count: near.length * 26, tintA: [0.75, 0.92, 1], tintB: [0.6, 0.85, 1], glows: 0, rises: 0, jets: near, jetCount: near.length });
+    return specks;
+  }
 
   // En mouvement réduit, le ciel et les lampes restent éclairés mais figés.
   function sideClimate() {
@@ -13105,6 +13176,8 @@
       ctx.fillRect(0, 0, W, SIDE_GROUND_Y);
     }
     ctx.globalAlpha = climate ? Math.min(1, 0.95 - climate.cover * 0.8 + climate.flash) : 0.47;
+    // La passe finale calcule les vrais rayons depuis l'astre.
+    if (skySource && rendering.post?.recording) ctx.globalAlpha *= 0.75;
     sideSceneryStrips(scene).shafts?.(cam);
     ctx.restore();
   }
@@ -23120,7 +23193,7 @@
       const skew = fpsShadowDirection(fpsInterior, enemy);
       projectSilhouette(modularEnemy[animation], frame, crop || null, projection.screenX, projection.groundY,
         renderWidth, renderHeight, renderMirror ? -1 : 1, skew, Math.min(0.22, 0.48 / projection.corrected),
-        0.33 + Math.abs(skew) * 0.38, fpsInterior.gloss);
+        (0.33 + Math.abs(skew) * 0.38) * (rendering.post?.recording ? 0.8 : 1), fpsInterior.gloss);
     }
     // Trois bandes centrées sur les pieds dessinent un ovale sans flou.
     ctx.fillStyle = "rgba(0, 0, 0, .2)";
@@ -24636,6 +24709,7 @@
         accelerated: Boolean(rendering.engine && !rendering.engine.lost),
         interiorLight: Boolean(fpsInterior?.light),
         postfx: Boolean(activePostfx()),
+        particles: activePostfx()?.particles || 0,
       }),
       assetLoadMetrics: () => ({
         ...bitmapLoadMetrics,

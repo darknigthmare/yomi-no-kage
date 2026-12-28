@@ -1191,7 +1191,7 @@
     weapon({
       id: "marteau-ganseki",
       anchor: Object.freeze([0.233, 0.776]),
-      name: "Marteau de carrière de Ganseki",
+      name: "Marteau de Ganseki",
       subtitle: "Trophée de titan",
       category: "heavy",
       family: "hammer",

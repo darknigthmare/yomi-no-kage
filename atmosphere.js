@@ -573,6 +573,11 @@
       }
     }
     if (area?.id === "fields-drowned-paddies") basin(218, 138);
+    // Bassins et roues projettent des embruns en continu.
+    const springs = (area?.props || []).flatMap(p => {
+      const at = { "forest-spring-basin": [0.45, 0.7], "irrigation-water-wheel": [0.06, 1.1], "irrigation-sluice": [0.05, 0.8] }[p.file];
+      return at ? [{ x: p.x + p.width / 2, y: (p.bottomY ?? ground) - p.width * at[0], power: at[1] }] : [];
+    });
     if (rainZone || leak) {
       for (let cell = 0; cell * 74 < area.width; cell++) {
         const size = fract(Math.sin(cell * 12.9898 + seed) * 43758.5453);
@@ -1300,6 +1305,23 @@
       // Nappes visibles : centre à l'écran, demi-largeur, intensité.
       pools: cam => water.filter(w => w.half && Math.abs(w.x - cam - width / 2) < width / 2 + w.half)
         .map(w => [w.x - cam, w.half, w.permanent ? 1 : Math.min(1, 0.35 + puddle)]),
+      // Première surface sous le ciel, colonne par colonne de l'écran.
+      roofs: cam => Float32Array.from({ length: width }, (_, x) => top?.[x + cam] ?? ground),
+      // Points d'eau vive : x, y à l'écran, âge du choc (-1 : continu), force.
+      jets(cam, limit) {
+        const near = x => x > cam - 30 && x < cam + width + 30;
+        const list = tracks.filter(t => t.liquid && near(t.x)).map(t => [t.x - cam, t.y, time - t.start, 0.6 + t.power]);
+        for (const s of springs) if (near(s.x)) list.push([s.x - cam, s.y, -1, s.power]);
+        if (rainZone && rainfall > 0.36) for (const d of drops) {
+          if (d.origin != null && d.y - d.origin >= 27 && near(d.x)) list.push([d.x - cam, d.y, -1, (rainfall - 0.2) * 0.8]);
+        }
+        return list.slice(-limit);
+      },
+      get air() {
+        return { light, tint, wind, sway, rainfall, intensity, kind: wet || leak ? null : kind,
+          rises: kind === "embers" || kind === "spores" || kind === "sparks",
+          glows: kind === "embers" || kind === "sparks" || kind === "motes" || kind === "data" || kind === "spores" };
+      },
       get wet() { return rainZone && puddle > 0.23; },
       // État commun du ciel, des nuages et de l'éclairage.
       get climate() {

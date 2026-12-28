@@ -76,11 +76,22 @@ for (const id of [
   );
   for (const [animation, frames] of Object.entries(sprite.animations)) {
     assert.equal(frames.length, 6, `${id}/${animation}: six frames attendues`);
-    for (const frame of frames) {
-      assert.ok(
-        fs.existsSync(path.join(__dirname, entry.folder, frame.file)),
-        `${id}/${animation}: frame absente ${frame.file}`,
-      );
+    // Comme loadAnimationSet, lire les planches livrées. Les images séparées
+    // de frames/ sont des intermédiaires de production absents du jeu.
+    const sheet = path.join(entry.folder, "sheets", animation + ".png");
+    assert.equal(entry.paths.sheets[animation], sheet.split(path.sep).join("/"));
+    const png = fs.readFileSync(path.join(__dirname, sheet));
+    assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a", sheet);
+    assert.equal(png.readUInt32BE(16), frames.length * sprite.frameWidth, sheet);
+    assert.equal(png.readUInt32BE(20), sprite.frameHeight, sheet);
+    const row = Object.keys(sprite.animations).indexOf(animation);
+    for (const [index, frame] of frames.entries()) {
+      assert.equal(frame.index, index, sheet);
+      assert.equal(frame.nonEmpty, true, sheet);
+      assert.deepEqual(frame.rect, [
+        index * sprite.frameWidth, row * sprite.frameHeight,
+        sprite.frameWidth, sprite.frameHeight,
+      ], sheet);
     }
   }
   assert.equal(sprite.weaponsBakedIntoBody, false, `${id}: arme integree au corps interdite`);

@@ -463,7 +463,18 @@ reprend chaque image avant l’interface, en 2D et en FPS :
   Les creux, les angles des salles et les points de contact s’assombrissent.
 - **Contours et peau.** Un reflet de Fresnel détache les corps du fond. La
   peau et les feuilles à contre-jour laissent passer un peu de lumière.
+- **Albédo.** La couleur propre des matières est relevée avant l’éclairage. Le
+  relief, les reflets et la peau ne prennent plus une lueur pour une forme.
+- **Cartes d’ombre FPS.** Chaque lampe proche projette sur les murs et le sol
+  l’ombre d’Akio, des ennemis et du mobilier, même hors champ.
+- **Diffusion atmosphérique.** L’air voile les montagnes selon la distance et
+  l’angle du soleil (Rayleigh et Mie). Le couchant rougit les lointains.
+- **Rayons de l’astre.** Le soleil et la lune percent entre les toits, les
+  arbres, les nuages et les personnages. Les rais peints passent au second plan.
 - **Eau.** Les flaques reflètent la scène et projettent des caustiques.
+- **Embruns et particules.** Pluie, éclaboussures, roues à eau, pas dans les
+  flaques, braises et poussières : jusqu’à quelques milliers de grains, dessinés
+  par la carte graphique en un appel instancié par famille.
 - **Brume et grain.** Une brume volumétrique passe dans la lumière des lampes.
   Un bruit procédural brise la répétition des sols et des murs FPS.
 - **Couleur.** Les sources débordent en halo, puis une courbe ACES ramène
@@ -472,6 +483,8 @@ reprend chaque image avant l’interface, en 2D et en FPS :
 Les dessins restent des images 2D. Leur relief est déduit de leurs pixels, pas
 d’un modèle 3D. Les pièces annexes en 2D et les galeries en hauteur gardent
 l’ancien rendu.
+
+**[Air, rayons et ombres, avant et après](docs/lumiere-avant-apres.jpg).**
 
 Le réglage **Paramètres → Qualité graphique** propose Automatique, Élevée,
 Moyenne et Économe. En automatique, le jeu descend d’un palier sous
